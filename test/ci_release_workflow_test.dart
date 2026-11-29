@@ -19,6 +19,16 @@ void main() {
     );
     expect(jobs['native']['needs'], ['verify']);
     expect(jobs['package']['needs'], unorderedEquals(['verify', 'native']));
+    expect(jobs['verify']['strategy']['fail-fast'], isFalse);
+    expect(
+      (jobs['verify']['strategy']['matrix']['shard'] as YamlList).length,
+      greaterThan(1),
+    );
+    expect(jobs['package']['strategy']['fail-fast'], isFalse);
+    expect(
+      (jobs['package']['strategy']['matrix']['target'] as YamlList).length,
+      greaterThanOrEqualTo(1),
+    );
     expect(
       jobs['release']['needs'],
       unorderedEquals(['verify', 'native', 'package']),
@@ -34,7 +44,7 @@ void main() {
     expect(step('verify', 'Analyze')['run'], 'flutter analyze');
     expect(
       step('verify', 'Flutter smoke and regression tests')['run'],
-      contains('flutter test'),
+      contains('--total-shards'),
     );
     expect(
       step(

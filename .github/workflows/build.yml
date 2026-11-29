@@ -16,9 +16,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Fail closed: Flutter checks -> native checks -> APK -> official release.
-  # There is no package-only path; a failed or cancelled check skips every
-  # downstream job before an installable APK can be built or published.
+  # Fail closed: parallel Flutter test shards -> native checks -> parallel build
+  # targets -> official release. A failed or cancelled fan-out skips everything
+  # downstream.
   native:
     needs: [verify]
     # The Storage Access Framework root is the app's own directory, and the
@@ -82,6 +82,10 @@ jobs:
           ./gradlew ":app:$task" --tests 'com.azx8788.opencode.mini.*'
 
   verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -122,19 +126,15 @@ jobs:
         run: flutter analyze
 
       - name: Flutter smoke and regression tests
-        # The whole suite: it takes well under a minute and the hand-picked
-        # list this replaced silently skipped every test added after it was
-        # written (the native-string pairing and the release-tooling checks
-        # among them).
         run: |
           python3 tool/prepare_usage_qa_fonts.py
-          flutter test
+          flutter test --total-shards 4 --shard-index ${{ matrix.shard }}
 
       - name: Upload conversation layout captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: conversation-layout-${{ github.sha }}
+          name: conversation-layout-${{ github.sha }}-shard-${{ matrix.shard }}
           path: build/qa/conversation-*.png
           if-no-files-found: ignore
           retention-days: 7
@@ -143,7 +143,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: usage-layout-${{ github.sha }}
+          name: usage-layout-${{ github.sha }}-shard-${{ matrix.shard }}
           path: build/qa/usage-*.png
           if-no-files-found: ignore
           retention-days: 7
@@ -152,7 +152,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: memory-layout-${{ github.sha }}
+          name: memory-layout-${{ github.sha }}-shard-${{ matrix.shard }}
           path: build/qa/memory-*.png
           if-no-files-found: ignore
           retention-days: 7
@@ -161,7 +161,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: timing-layout-${{ github.sha }}
+          name: timing-layout-${{ github.sha }}-shard-${{ matrix.shard }}
           path: |
             build/qa/elapsed-*.png
             build/qa/request-timeline-*.png
@@ -170,6 +170,13 @@ jobs:
 
   package:
     needs: [verify, native]
+    strategy:
+      fail-fast: false
+      # One target exists today; new ABIs/targets can be added independently.
+      matrix:
+        target:
+          - name: android-arm64
+            flutter: android-arm64
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -204,14 +211,14 @@ jobs:
           SHORT_SHA="${GITHUB_SHA:0:7}"
           if [[ "${GITHUB_REF}" == refs/heads/main || "${GITHUB_REF}" == refs/tags/v* ]]; then
             CHANNEL=""
-            ARTIFACT="opencode-plus-${VERSION}-arm64"
+            ARTIFACT="opencode-plus-${VERSION}-${{ matrix.target.name }}"
           else
             CHANNEL="-dev-${SHORT_SHA}"
-            ARTIFACT="opencode-plus-${VERSION}${CHANNEL}-arm64"
+            ARTIFACT="opencode-plus-${VERSION}${CHANNEL}-${{ matrix.target.name }}"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "artifact=${ARTIFACT}" >> "$GITHUB_OUTPUT"
-          echo "apk=opencode-plus-${VERSION}${CHANNEL}-arm64-v8a.apk" >> "$GITHUB_OUTPUT"
+            echo "apk=opencode-plus-${VERSION}${CHANNEL}-${{ matrix.target.name }}-v8a.apk" >> "$GITHUB_OUTPUT"
           echo "Building ${ARTIFACT} (app version ${VERSION})"
 
       - name: Set up JDK 17
@@ -271,7 +278,7 @@ jobs:
         run: flutter pub get
 
       - name: Build arm64 release APK
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform ${{ matrix.target.flutter }}
 
       - name: Verify and package the APK
         run: |
