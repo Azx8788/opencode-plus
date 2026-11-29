@@ -85,8 +85,24 @@ build that needs a new code must run the bump itself — or use
 
 ### Cutting a release
 
-Every push and every tag builds and tests, but only a tag publishes. The tag
-must be `v` plus the **whole** `pubspec.yaml` version, build number included:
+Finish the task, run its tests locally, bump `pubspec.yaml` to an unused version
+and submit it to CI. The pipeline is strictly ordered:
+
+```text
+Flutter analysis + smoke/regression tests
+  -> Android native regression tests
+  -> signed arm64 release APK + signature/ABI/checksum verification
+  -> official GitHub Release (Latest, not a prerelease or draft)
+```
+
+A failed or cancelled stage stops the downstream jobs. There is no skip-tests
+or package-only option. A push to `main` publishes automatically after all
+stages pass; CI creates `v<whole-pubspec-version>` at that exact commit. A reused
+version fails before testing, so every new `main` submission needs a version bump.
+Official releases require the release signing secrets, never a debug-key fallback.
+
+An explicit version tag can also trigger the same pipeline. It must be `v`
+plus the **whole** `pubspec.yaml` version, build number included:
 
 ```sh
 # version: 0.3.27+35
@@ -94,10 +110,8 @@ git tag -a "v0.3.27+35" -m "OpenCode Plus 0.3.27+35"
 git push origin "v0.3.27+35"
 ```
 
-`v0.3.27` is rejected by the `Check the tag matches pubspec` step, and that
-failure happens *before* packaging: the run goes red and carries no APK
-artifact, which reads like "the build produced no install package". A correct
-tag publishes on its own — the release job writes the notes, attaches
+`v0.3.27` is rejected by the release-version preflight before testing or
+packaging. A correct tag publishes on its own — the release job writes the notes, attaches
 `opencode-plus-<version>-arm64-v8a.apk` and `SHA256SUMS`, and marks it Latest,
 so there is no draft to remember to publish.
 
@@ -107,8 +121,8 @@ install" should not depend on knowing which button creates a release:
 | Build | Where the APK is |
 | --- | --- |
 | tag `v<version>` | the release for that tag |
-| push to `main` | [Releases → Development build](https://github.com/Azx8788/opencode-plus/releases/tag/dev-latest), one rolling prerelease, file name fixed so it is replaced rather than piled up |
-| any other branch | artifact on the run, zipped by `actions/upload-artifact` |
+| push to `main` | a new official version in [Releases](https://github.com/Azx8788/opencode-plus/releases/latest) after tests and build succeed |
+| pull request or manual run on another branch | tested APK artifact on the run, zipped by `actions/upload-artifact`; never an official release |
 
 The run summary of the `package` job also prints the file name, size and
 SHA256 of what it built, so a run answers "is there an APK" without opening

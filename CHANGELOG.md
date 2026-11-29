@@ -2,6 +2,19 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.33+42 — 2026-11-29
+
+  * **Long command output stays available.** The transcript still shows a bounded
+    preview, but output over 200 lines or 20000 characters now opens in the full
+    reader instead of silently losing its tail. The action remains available
+    when an expanded streaming preview grows past those limits; full output
+    keeps the existing credential masking.
+  * **Test, then build, then publish.** Flutter analysis and regression tests
+    must pass before native checks, and both must pass before APK packaging.
+    Successful `main` builds now publish a signed official release automatically,
+    not a rolling prerelease. The skip-tests switch is removed; reused versions
+    and missing official signing credentials fail closed.
+
 ## 0.3.32+41 — 2026-11-26
 
   * **The answer to "when is the agent done" is no longer a flag.** A turn now
