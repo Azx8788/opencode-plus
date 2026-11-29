@@ -27,6 +27,7 @@ import '../platform/platform_capabilities.dart';
 // A plain value type (no widgets): the person's effect choices.
 import 'effects.dart' show KitEffects, KitTextSize;
 import 'app_preferences.dart';
+import 'chat_font.dart';
 import '../domain/settings_scope.dart';
 import 'model_library.dart';
 import 'interaction_defaults.dart';
@@ -106,6 +107,7 @@ class ProfileStore {
 
   AppPreferencesStore get appPreferences =>
       AppPreferencesStore.forPreferences(prefs);
+  ChatFontStore get chatFont => ChatFontStore.forPreferences(prefs);
   final FlutterSecureStorage secure;
   final ByoHostSigner? byoHostSigner;
   final Future<void> Function(String)? agentHostCleanup;

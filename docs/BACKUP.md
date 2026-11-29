@@ -53,6 +53,10 @@ Attachments and images referenced by messages are **not** included. They live
 in the project folders, which the separate *Export projects* action in
 This phone already covers.
 
+Imported chat font files are not included. If a restored selection names a
+font that is not already on this device, the chat uses the default font until
+you import the font again in Settings → Conversations → Chat font.
+
 ## Privacy
 
 `config/secrets.json` is plain text. Anyone who opens the archive can use the

@@ -18,6 +18,7 @@ const settingsGroupRowIds = <SettingsGroup, List<String>>{
     'settings-memory',
     'settings-show-reasoning',
     'settings-show-timestamps',
+    'settings-chat-font',
     'settings-phrase-chips',
     'default-shell-settings-entry',
     'settings-voice',
@@ -300,6 +301,7 @@ class _SettingsGroupBodyState extends State<_SettingsGroupBody> {
                 unawaited(controller.setTranscriptTimestampsVisible(value)),
           ),
         ),
+        row('settings-chat-font'),
         row(
           'settings-phrase-chips',
           builder: (_) => PhraseChipsSettingsRow(controller: controller),

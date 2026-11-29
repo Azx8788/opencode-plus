@@ -653,7 +653,11 @@ class _TeamProjectConversationState extends State<TeamProjectConversation> {
                       if (m.actor == 'person')
                         KitMessage.prompt(
                           bubbleWidth: KitBubbleWidth.compact,
-                          body: KitMarkdown(m.text, selectable: false),
+                          body: KitMarkdown(
+                            m.text,
+                            selectable: false,
+                            useChatFont: true,
+                          ),
                           time: DateTime.tryParse(m.at),
                         )
                       else if (m.actor == 'team')
@@ -662,6 +666,7 @@ class _TeamProjectConversationState extends State<TeamProjectConversation> {
                           body: KitMarkdown(
                             m.text,
                             role: KitTextRole.secondary,
+                            useChatFont: true,
                           ),
                           expanded: _expanded.contains(m.id),
                           onExpansionChanged: (v) => setState(() {
@@ -673,7 +678,9 @@ class _TeamProjectConversationState extends State<TeamProjectConversation> {
                           }),
                         )
                       else
-                        KitMessage.reply(body: KitMarkdown(m.text)),
+                        KitMessage.reply(
+                          body: KitMarkdown(m.text, useChatFont: true),
+                        ),
                     if (planning) _planCard(p, t, phase),
                     if (phase != null &&
                         (t.status == 'failed' ||

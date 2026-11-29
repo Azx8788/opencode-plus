@@ -549,7 +549,16 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
                                         : effects,
                                     // The Style's own ground (design schools,
                                     // hook H6); Solid keeps the theme as is.
-                                    child: kitStyleTheme(child: navigator!),
+                                    child: ValueListenableBuilder(
+                                      valueListenable:
+                                          _controller.store.chatFont,
+                                      builder: (context, font, child) =>
+                                          KitChatFont(
+                                            family: font.family,
+                                            child: child!,
+                                          ),
+                                      child: kitStyleTheme(child: navigator!),
+                                    ),
                                   );
                                 },
                                 child: child ?? const SizedBox.shrink(),

@@ -705,10 +705,7 @@ double? _hugWidth(BuildContext context, KitMarkdown body, double maxWidth) {
   // code is a chip with an inset either side.
   final shown = kitMarkdownDisplay(data);
   final painter = TextPainter(
-    text: TextSpan(
-      text: shown.text,
-      style: KitText.styleOf(context, body.role, tone: body.tone),
-    ),
+    text: TextSpan(text: shown.text, style: body.proseStyleOf(context)),
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),
   )..layout(maxWidth: maxWidth);

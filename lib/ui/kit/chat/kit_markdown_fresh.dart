@@ -160,7 +160,15 @@ class _KitMdFreshState extends State<_KitMdFresh>
               as TextSpan;
     }
     final trailing = widget.trailing;
-    if (trailing != null) span = TextSpan(children: [span, trailing]);
+    final family = widget.role == KitTextRole.mono
+        ? null
+        : _KitMdScope.of(context).proseFontFamily;
+    if (family != null || trailing != null) {
+      span = TextSpan(
+        style: family == null ? null : TextStyle(fontFamily: family),
+        children: [span, ?trailing],
+      );
+    }
     return KitText.rich(
       span,
       role: widget.role,

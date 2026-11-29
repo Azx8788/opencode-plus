@@ -577,7 +577,7 @@ extension _TeamConversationActions on _TeamConversationScreenState {
             turnKey: const ValueKey('team-conversation-turn'),
             prompt: KitMessage.prompt(
               key: const ValueKey('team-conversation-prompt'),
-              body: KitMarkdown(prompt, selectable: false),
+              body: KitMarkdown(prompt, selectable: false, useChatFont: true),
             ),
             phase: phase,
             since: run?.startedAt ?? widget.pending?.sentAt,
@@ -674,7 +674,11 @@ extension _TeamConversationActions on _TeamConversationScreenState {
             KitTurn(
               key: ValueKey('team-conversation-message-${record.key}'),
               prompt: KitMessage.prompt(
-                body: KitMarkdown(record.request.text ?? '', selectable: false),
+                body: KitMarkdown(
+                  record.request.text ?? '',
+                  selectable: false,
+                  useChatFont: true,
+                ),
               ),
               // The message's own receipt; the team's answer arrives in the
               // task's turn above (the lead's lines and the workers' state).

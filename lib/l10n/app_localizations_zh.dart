@@ -9,6 +9,63 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get chatFontTitle => '聊天字体';
+
+  @override
+  String get chatFontSearch => '自定义字体 字体 衬线 等宽 字形 消息文字 聊天记录 TTF OTF TTC';
+
+  @override
+  String get chatFontDescription => '调整聊天消息的字体。代码和应用中的其他文字仍使用原来的字体。';
+
+  @override
+  String get chatFontDefault => '默认';
+
+  @override
+  String get chatFontSerif => '衬线';
+
+  @override
+  String get chatFontMonospace => '等宽';
+
+  @override
+  String get chatFontCustom => '自定义';
+
+  @override
+  String get chatFontFileHelp =>
+      '可导入不超过 32 MB 的 .ttf、.otf 或 .ttc 文件。字体副本仅保存在本设备。';
+
+  @override
+  String get chatFontImport => '导入字体';
+
+  @override
+  String get chatFontReplace => '替换字体';
+
+  @override
+  String get chatFontRemove => '移除字体';
+
+  @override
+  String get chatFontInvalid => '无法读取此 TTF、OTF 或 TTC 字体，原有设置未改变。';
+
+  @override
+  String get chatFontTooLarge => '此字体超过 32 MB，请选择较小的文件。';
+
+  @override
+  String get chatFontImportFailed => '无法导入此字体，原有设置未改变。';
+
+  @override
+  String get chatFontSaveFailed => '无法保存字体设置，请重试。';
+
+  @override
+  String get chatFontUnavailable =>
+      '无法加载已导入的字体。请替换或移除该字体。若已选中自定义，聊天消息暂用默认字体显示。';
+
+  @override
+  String get chatFontPreviewTitle => '预览';
+
+  @override
+  String get chatFontPreview =>
+      '敏捷的棕色狐狸跳过了懒狗。Aa Bb 0123456789\n\n行内`代码`仍使用原来的字体。';
+
+  @override
   String get insightsTitle => 'AI 任务与使用统计';
 
   @override

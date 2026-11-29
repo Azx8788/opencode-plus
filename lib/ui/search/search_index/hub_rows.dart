@@ -266,6 +266,18 @@ extension _IndexHubRows on _IndexBuild {
         open: _hubAt(SettingsGroup.chat, 'settings-show-timestamps'),
       ),
       SearchEntry(
+        id: 'settings-chat-font',
+        kind: SearchEntryKind.hubRow,
+        group: SettingsGroup.chat,
+        icon: AppIconography.text,
+        title: l10n.chatFontTitle,
+        keywords: l10n.chatFontSearch,
+        pages: const ['chat-font-settings'],
+        open: _screen(
+          (scope) => ChatFontScreen(store: scope.controller.store.chatFont),
+        ),
+      ),
+      SearchEntry(
         id: 'default-shell-settings-entry',
         kind: SearchEntryKind.hubRow,
         group: SettingsGroup.chat,

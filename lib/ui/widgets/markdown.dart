@@ -249,6 +249,7 @@ class _MarkdownTextState extends State<MarkdownText> {
         onOpenCode: _openCode,
         codeLanguage: widget.codeBlockLanguage,
         streaming: widget.streaming,
+        useChatFont: true,
       ),
     );
   }

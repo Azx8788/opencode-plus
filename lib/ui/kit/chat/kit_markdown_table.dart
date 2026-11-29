@@ -275,7 +275,11 @@ class _KitMdTableState extends State<_KitMdTable> {
     final tokens = KitTokens.of(context);
     final pad = tokens.space3 * 2;
     final scaler = MediaQuery.textScalerOf(context);
-    final body = KitText.styleOf(context, scope.role, tone: scope.tone);
+    final body = KitText.styleOf(
+      context,
+      scope.role,
+      tone: scope.tone,
+    ).copyWith(fontFamily: scope.proseFontFamily);
     final header = body.copyWith(fontWeight: FontWeight.w600);
     final mono = KitText.styleOf(context, KitTextRole.mono);
     double measure(String text, TextStyle style) {

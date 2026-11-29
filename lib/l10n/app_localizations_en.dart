@@ -9,6 +9,68 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get chatFontTitle => 'Chat font';
+
+  @override
+  String get chatFontSearch =>
+      'custom font typeface typography serif monospace transcript TTF OTF TTC';
+
+  @override
+  String get chatFontDescription =>
+      'Choose how messages look. Code and the rest of the app keep their usual fonts.';
+
+  @override
+  String get chatFontDefault => 'Default';
+
+  @override
+  String get chatFontSerif => 'Serif';
+
+  @override
+  String get chatFontMonospace => 'Monospace';
+
+  @override
+  String get chatFontCustom => 'Custom';
+
+  @override
+  String get chatFontFileHelp =>
+      'Import a .ttf, .otf or .ttc file up to 32 MB. The app keeps a copy on this device.';
+
+  @override
+  String get chatFontImport => 'Import font';
+
+  @override
+  String get chatFontReplace => 'Replace font';
+
+  @override
+  String get chatFontRemove => 'Remove font';
+
+  @override
+  String get chatFontInvalid =>
+      'This isn’t a readable TTF, OTF or TTC font. Your previous choice is unchanged.';
+
+  @override
+  String get chatFontTooLarge =>
+      'This font is larger than 32 MB. Choose a smaller file.';
+
+  @override
+  String get chatFontImportFailed =>
+      'Couldn’t import this font. Your previous choice is unchanged.';
+
+  @override
+  String get chatFontSaveFailed => 'Couldn’t save the font choice. Try again.';
+
+  @override
+  String get chatFontUnavailable =>
+      'The imported font couldn’t be loaded. Replace or remove it. If Custom is selected, messages use the default font for now.';
+
+  @override
+  String get chatFontPreviewTitle => 'Preview';
+
+  @override
+  String get chatFontPreview =>
+      'The quick brown fox jumps over the lazy dog. 0123456789\n\nInline `code` keeps its usual font.';
+
+  @override
   String get insightsTitle => 'AI tasks and usage';
 
   @override

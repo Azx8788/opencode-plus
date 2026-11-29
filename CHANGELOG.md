@@ -2,6 +2,14 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.34+43 — 2026-11-29
+
+  * **Choose a chat font.** Settings → Conversations → Chat font previews
+    the default, serif, monospace or a local TTF, OTF or TTC font. The font
+    applies to message prose, not code or app controls, and the app keeps
+    its own copy until you replace or remove it. Inspired by
+    [RikkaHub's chat font settings](https://github.com/rikkahub/rikkahub/blob/c08d720036857445038249220a9168009e3160a0/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesUIPage.kt).
+
 ## 0.3.33+42 — 2026-11-29
 
   * **Long command output stays available.** The transcript still shows a bounded
