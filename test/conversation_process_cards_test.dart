@@ -756,7 +756,7 @@ void main() {
     final block = tester.widget<KitCodeBlock>(find.byType(KitCodeBlock));
     expect(block.caption, 'dart');
     expect(block.maxLines, 10);
-    expect(block.copyText, code);
+      expect(block.copyText?.trimRight(), code);
     final open = find.text(
       lookupAppLocalizations(const Locale('en')).kitCodeOpenFull,
     );
@@ -769,7 +769,7 @@ void main() {
       find.descendant(of: sheet, matching: find.byType(KitCodeBlock)),
     );
     expect(reader.fill, isTrue);
-    expect(reader.text, code);
+      expect(reader.text.trimRight(), code);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

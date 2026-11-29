@@ -179,7 +179,7 @@ class KitToolExcerpt extends StatelessWidget {
           horizontal: tokens.space2,
           vertical: tokens.space1,
         ),
-        child: KitText.mono(excerpt, cut: KitMonoCut.end, maxLines: lines),
+        child: KitText.mono(excerpt, maxLines: lines),
       ),
     );
   }

@@ -316,8 +316,9 @@ class _ToolCardState extends State<ToolCard> {
   KitStepPreview? _previewOf(_ToolContract contract, {required bool compact}) {
     if (!KitStepTimeline.inside(context)) return null;
     final state = widget.state;
-    if (identical(_previewFor, state) && _compactPreview == compact)
+    if (identical(_previewFor, state) && _compactPreview == compact) {
       return _preview;
+    }
     _previewFor = state;
     _compactPreview = compact;
     final limit = compact ? 10 : KitStepPreview.maxShown;
