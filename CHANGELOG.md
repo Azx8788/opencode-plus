@@ -4,6 +4,9 @@ This project is in public alpha. Only the newest preview is supported.
 
 ## Unreleased integration
 
+  * The QQ manager agent can use models already connected in Providers. Its
+    settings no longer ask for a separate endpoint or API key, and its model
+    selection does not change the executor's model.
   * Telegram receiving uses JSON POST and reuses a healthy connection. A
     dropped or timed-out long poll automatically retries with a shorter wait.
     Errors identify the API method and DNS, TLS, timeout or response failure;

@@ -30,9 +30,9 @@ of losing its servers and its Ubuntu.
   plus brief progress notices. Pair from a Telegram link or by username;
   manual numeric ID setup still works. The bot token stays in Android secure storage.
   See [docs/TELEGRAM_BOT.md](docs/TELEGRAM_BOT.md) for setup and limits.
-- **A manager agent for the chat side (optional)**: a separate model reads each
-  channel message, decides whether to hand it to the executor, and writes what
-  the person sees — with `submit_task` / `send_message` / `get_task_status`
+- **A manager agent for QQ (optional)**: select a model from your existing
+  providers to review messages, decide what goes to the executor, and write
+  what the person sees — with `submit_task` / `send_message` / `get_task_status`
   tools that cannot address another chat or approve a permission. Off by
   default; when it is on but unreachable, the plain relay runs as a fallback.
   Tasks and their delivery are recorded separately, so "the agent finished" and

@@ -84,6 +84,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     final telegram = _telegram.snapshot;
     final official = _channels.snapshotFor(ChannelProviderIds.officialQq);
     final oneBot = _channels.snapshotFor(ChannelProviderIds.oneBot11);
+    final managerReady = _channels.managerReady;
+    final managerEnabled = _channels.managerAgentConfig.enabled;
     final implementation = switch (_channels.oneBotConfig.backend) {
       OneBotBackend.snowLuma => 'SnowLuma',
       OneBotBackend.napcat => 'NapCat',
@@ -236,17 +238,21 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                 title: _text('Manager agent', '管理代理'),
                 supporting: TextSpan(
                   text: _text(
-                    'A separate model decides what the person reads',
-                    '独立模型决定用户看到什么',
+                    'Use a configured provider to manage QQ replies',
+                    '复用已配置的供应商处理 QQ 渠道回复',
                   ),
                 ),
                 leading: KitRow.icon(context, AppIconography.sparkle),
                 trailing: KitStatusTag(
-                  label: _channels.managerReady
-                      ? _text('on', '已启用')
-                      : _text('off', '未启用'),
-                  tone: _channels.managerReady
+                  label: managerReady
+                      ? _text('On', '已启用')
+                      : managerEnabled
+                      ? _text('Model unavailable', '模型不可用')
+                      : _text('Off', '未启用'),
+                  tone: managerReady
                       ? KitStatusTagTone.done
+                      : managerEnabled
+                      ? KitStatusTagTone.needsYou
                       : KitStatusTagTone.failed,
                 ),
                 onTap: () =>

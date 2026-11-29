@@ -16,6 +16,7 @@ import 'channel_tasks.dart';
 import 'manager/manager_agent.dart';
 import 'manager/manager_client.dart';
 import 'manager/manager_config.dart';
+import 'manager/opencode_manager_model.dart';
 import 'channel_outbox.dart';
 import 'channel_provider.dart';
 import 'channel_sessions.dart';
@@ -80,6 +81,9 @@ class ChannelHub extends ChangeNotifier {
     required bool Function() supported,
     required void Function(VoidCallback listener) addHostListener,
     required void Function(VoidCallback listener) removeHostListener,
+    Future<String> Function(String profileID, ModelRef model, String prompt)?
+    generateManagerText,
+    bool Function(String profileID, ModelRef model)? managerModelAvailable,
   }) : _preferences = preferences,
        _agent = agent,
        _events = events,
@@ -88,7 +92,9 @@ class ChannelHub extends ChangeNotifier {
        _workspace = workspace,
        _supported = supported,
        _addHostListener = addHostListener,
-       _removeHostListener = removeHostListener {
+       _removeHostListener = removeHostListener,
+       _generateManagerText = generateManagerText,
+       _managerModelAvailable = managerModelAvailable {
     config = ChannelConfigStore(
       preferences: preferences,
       secureStorage: secureStorage,
@@ -111,6 +117,13 @@ class ChannelHub extends ChangeNotifier {
   final bool Function() _supported;
   final void Function(VoidCallback listener) _addHostListener;
   final void Function(VoidCallback listener) _removeHostListener;
+  final Future<String> Function(
+    String profileID,
+    ModelRef model,
+    String prompt,
+  )?
+  _generateManagerText;
+  final bool Function(String profileID, ModelRef model)? _managerModelAvailable;
 
   late final ChannelConfigStore config;
   late final ChannelInbox inbox;
@@ -145,7 +158,9 @@ class ChannelHub extends ChangeNotifier {
   ManagerAgentConfig get managerAgentConfig => _manager;
 
   /// True when the manager is on and has everything it needs to run.
-  bool get managerReady => _managerAgent != null;
+  bool get managerReady =>
+      _managerAgent != null &&
+      (_manager.usesLegacy || _canUseConfiguredModel(_manager));
 
   OneBot11Config get oneBotConfig => _oneBotConfig;
 
@@ -172,8 +187,8 @@ class ChannelHub extends ChangeNotifier {
     _officialConfig = config.loadOfficialQq();
     _oneBotConfig = config.loadOneBot11();
     _manager = managerConfig.load();
-    _managerAgent = await _buildManagerAgent(_manager);
     _ownerProfile = _profileID();
+    await _applyManager(_manager);
     _initialized = true;
     await _applyOfficial();
     await _applyOneBot();
@@ -197,7 +212,7 @@ class ChannelHub extends ChangeNotifier {
     _officialConfig = config.loadOfficialQq();
     _oneBotConfig = config.loadOneBot11();
     _manager = managerConfig.load();
-    _managerAgent = await _buildManagerAgent(_manager);
+    await _applyManager(_manager);
     await _applyOfficial();
     await _applyOneBot();
     _notify();
@@ -404,29 +419,75 @@ class ChannelHub extends ChangeNotifier {
     ManagerAgentConfig config,
   ) async {
     if (!config.ready) return null;
-    final key = await managerConfig.loadApiKey();
-    if (key.trim().isEmpty) return null;
+    if (config.providerModel case final model?) {
+      final owner = config.profileID!;
+      final generate = _generateManagerText;
+      if (generate == null || owner != _profileID()) return null;
+      return ChannelManagerAgent(
+        client: OpenCodeManagerModel(
+          generate: (prompt) {
+            if (_disposed ||
+                !identical(_manager, config) ||
+                !_canUseConfiguredModel(config)) {
+              throw const ManagerModelError('所选管理模型不可用，请检查本机 OpenCode 的供应商设置。');
+            }
+            return generate(owner, model, prompt);
+          },
+        ),
+        maxSteps: config.maxSteps,
+      );
+    }
+
+    // Do not silently move an existing relay to a different endpoint on upgrade.
+    final String key;
+    try {
+      key = await managerConfig.loadLegacyApiKey();
+    } on Object {
+      return null;
+    }
+    if (key.isEmpty) return null;
     return ChannelManagerAgent(
       client: ManagerModelClient(
-        baseUrl: config.baseUrl,
+        baseUrl: config.legacyBaseUrl,
         apiKey: key,
-        model: config.model,
+        model: config.legacyModel,
       ),
       maxSteps: config.maxSteps,
     );
   }
 
-  /// Saves the manager configuration and applies it to the running channels.
-  Future<void> saveManagerAgent(
-    ManagerAgentConfig config, {
-    String? apiKey,
-  }) async {
-    if (apiKey != null) await managerConfig.saveApiKey(apiKey);
+  bool _canUseConfiguredModel(ManagerAgentConfig config) {
+    final owner = config.profileID;
+    final model = config.providerModel;
+    return owner != null &&
+        owner == _profileID() &&
+        model != null &&
+        _managerModelAvailable?.call(owner, model) == true;
+  }
+
+  Future<void> _applyManager(ManagerAgentConfig config) async {
+    final manager = await _buildManagerAgent(config);
+    if (_disposed || !identical(_manager, config)) {
+      manager?.client.close();
+      return;
+    }
+    _managerAgent?.client.close();
+    _managerAgent = manager;
+    _officialEngine?.manager = manager;
+    _oneBotEngine?.manager = manager;
+  }
+
+  /// Saves only the model selection, then applies it without reconnecting QQ.
+  Future<void> saveManagerAgent(ManagerAgentConfig config) async {
+    if (config.enabled &&
+        config.providerModel != null &&
+        !_canUseConfiguredModel(config)) {
+      throw const FormatException('所选管理模型不可用，请从当前本机 OpenCode 的供应商中选择模型。');
+    }
     await managerConfig.save(config);
+    if (_disposed) return;
     _manager = config;
-    _managerAgent = await _buildManagerAgent(config);
-    _officialEngine?.manager = _managerAgent;
-    _oneBotEngine?.manager = _managerAgent;
+    await _applyManager(config);
     _notify();
   }
 
@@ -644,6 +705,7 @@ class ChannelHub extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _managerAgent?.client.close();
     _removeHostListener(_hostChanged);
     unawaited(_eventSubscription?.cancel());
     unawaited(_officialEngine?.stop());

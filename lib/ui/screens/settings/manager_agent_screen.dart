@@ -5,16 +5,18 @@ import 'package:flutter/material.dart';
 import '../../../channels/channel_hub.dart';
 import '../../../channels/channel_tasks.dart';
 import '../../../channels/manager/manager_config.dart';
+import '../../../domain/models.dart';
+import '../../../domain/provider_presentation.dart';
+import '../../../domain/server_gateway.dart' show CatalogModel;
 import '../../../state/connection.dart';
 import '../../app_iconography.dart';
 import '../../app_theme.dart' show AppStatusTone;
 import '../../kit/kit.dart';
+import '../library_screen.dart' show IntegrationsMode, IntegrationsScreen;
 
 /// The manager model's settings, and what the channels have been doing.
 ///
-/// Kept apart from the executor's model on purpose: the manager decides what
-/// the person reads, the executor writes the code, and a phone can reasonably
-/// want a small fast model for one and a large one for the other.
+/// The model can differ from the executor's, but both use the same providers.
 class ManagerAgentScreen extends StatefulWidget {
   const ManagerAgentScreen({super.key, required this.controller});
 
@@ -25,16 +27,15 @@ class ManagerAgentScreen extends StatefulWidget {
 }
 
 class _ManagerAgentScreenState extends State<ManagerAgentScreen> {
-  late final ChannelHub _hub = widget.controller.channels;
-  late final TextEditingController _url = TextEditingController();
-  late final TextEditingController _model = TextEditingController();
-  late final TextEditingController _key = TextEditingController();
-  late final TextEditingController _steps = TextEditingController(text: '6');
+  ConnectionController get _controller => widget.controller;
+  late final ChannelHub _hub = _controller.channels;
+  final _steps = TextEditingController(text: '6');
 
   bool _enabled = false;
-  bool _hasKey = false;
-  bool _replacingKey = false;
+  bool _loaded = false;
   bool _busy = false;
+  ModelRef? _draft;
+  String? _draftOwner;
   String? _notice;
   String? _error;
 
@@ -45,64 +46,200 @@ class _ManagerAgentScreenState extends State<ManagerAgentScreen> {
   void initState() {
     super.initState();
     _hub.addListener(_changed);
-    widget.controller.addListener(_changed);
-    unawaited(_hub.initialize().then((_) => _load()));
+    _controller.addListener(_changed);
+    unawaited(_load());
+    unawaited(_controller.ensureCatalog());
   }
 
   void _changed() {
     if (mounted) setState(() {});
   }
 
-  void _load() {
+  Future<void> _load() async {
+    await _hub.initialize();
     if (!mounted) return;
     final config = _hub.managerAgentConfig;
-    _url.text = config.baseUrl;
-    _model.text = config.model;
-    _steps.text = '${config.maxSteps}';
-    _enabled = config.enabled;
-    setState(() {});
-    unawaited(
-      _hub.managerConfig.loadApiKey().then((value) {
-        if (!mounted) return;
-        setState(() => _hasKey = value.trim().isNotEmpty);
-      }),
-    );
+    setState(() {
+      _steps.text = '${config.maxSteps}';
+      _enabled = config.enabled;
+      _loaded = true;
+    });
   }
 
   @override
   void dispose() {
     _hub.removeListener(_changed);
-    widget.controller.removeListener(_changed);
-    _url.dispose();
-    _model.dispose();
-    _key.dispose();
+    _controller.removeListener(_changed);
     _steps.dispose();
     super.dispose();
   }
 
+  static ModelRef _ref(CatalogModel model) =>
+      ModelRef(providerID: model.providerID, modelID: model.id);
+
+  static CatalogModel? _find(List<CatalogModel> models, ModelRef? ref) => models
+      .where(
+        (model) =>
+            model.providerID == ref?.providerID && model.id == ref?.modelID,
+      )
+      .firstOrNull;
+
+  String _providerName(String id) => presentedProviderRouteName(
+    id,
+    _controller.catalog?.providers
+        .where((provider) => provider.id == id)
+        .firstOrNull
+        ?.name,
+  );
+
+  /// An existing/default model fills the draft, not the live setting. An
+  /// unavailable saved choice is never silently replaced by another provider.
+  ModelRef? _selection(String? owner, List<CatalogModel> models) {
+    if (owner == null) return null;
+    if (_draftOwner == owner && _draft != null) return _draft;
+    final saved = _hub.managerAgentConfig;
+    if (saved.providerModel != null) {
+      return saved.profileID == owner ? saved.providerModel : null;
+    }
+    final current = _find(models, _controller.selectedModel?.normalized);
+    if (current != null) return _ref(current);
+    return models.length == 1 ? _ref(models.single) : null;
+  }
+
+  Future<void> _pickModel() async {
+    final owner = _controller.channelManagerProfileID;
+    final models = _controller.channelManagerModels;
+    if (owner == null || models.isEmpty) return;
+    final title = _text('Choose manager model', '选择管理模型');
+    final selected = _find(models, _selection(owner, models));
+    final searchable = KitSearchField.worthShowing(models.length);
+    var query = '';
+    final choice = await showKitSheet<CatalogModel>(
+      context,
+      title: title,
+      subtitle: _text('Models from your configured providers', '来自已配置的供应商'),
+      height: searchable ? KitSheetHeight.full : KitSheetHeight.content,
+      body: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final visible = models
+              .where(
+                (model) =>
+                    '${model.name} ${model.id} ${_providerName(model.providerID)}'
+                        .toLowerCase()
+                        .contains(query),
+              )
+              .toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (searchable)
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: KitTokens.of(context).space3,
+                  ),
+                  child: KitSearchField(
+                    label: _text('Search models or providers', '搜索模型或供应商'),
+                    resultCount: visible.length,
+                    onChanged: (value) =>
+                        setSheetState(() => query = value.trim().toLowerCase()),
+                  ),
+                ),
+              KitChoiceList<CatalogModel>.single(
+                semanticsLabel: title,
+                choices: [
+                  for (final model in visible)
+                    KitChoice(
+                      key: ValueKey(
+                        'manager-pick-${model.providerID}/${model.id}',
+                      ),
+                      value: model,
+                      title: model.name,
+                      supporting:
+                          '${_providerName(model.providerID)} · ${model.id}',
+                    ),
+                ],
+                selected: selected,
+                onSelected: (value) => Navigator.of(sheetContext).pop(value),
+                empty: KitStateView(
+                  size: KitStateSize.inline,
+                  icon: AppIconography.search,
+                  title: _text('No matching models', '没有匹配的模型'),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!mounted ||
+        choice == null ||
+        owner != _controller.channelManagerProfileID) {
+      return;
+    }
+    final ref = _ref(choice);
+    if (_find(_controller.channelManagerModels, ref) == null) return;
+    setState(() {
+      _draft = ref;
+      _draftOwner = owner;
+      _error = null;
+      _notice = null;
+    });
+  }
+
+  Future<void> _openProviders() async {
+    await Navigator.of(context).push<void>(
+      KitPageRoute<void>(
+        builder: (_) => IntegrationsScreen(
+          controller: _controller,
+          mode: IntegrationsMode.providers,
+        ),
+      ),
+    );
+    if (mounted) await _controller.ensureCatalog();
+  }
+
   Future<void> _save() async {
-    if (_busy) return;
+    if (_busy || !_loaded) return;
     setState(() {
       _busy = true;
       _error = null;
       _notice = null;
     });
     try {
-      await _hub.saveManagerAgent(
-        ManagerAgentConfig(
-          enabled: _enabled,
-          baseUrl: _url.text.trim(),
-          model: _model.text.trim(),
-          maxSteps: int.tryParse(_steps.text.trim()) ?? 6,
-        ),
-        apiKey: _key.text.trim().isEmpty ? null : _key.text.trim(),
-      );
+      final owner = _controller.channelManagerProfileID;
+      final models = _controller.channelManagerModels;
+      final selection = _selection(owner, models);
+      if (_enabled && _find(models, selection) == null) {
+        throw FormatException(
+          owner == null
+              ? _text(
+                  'Connect to this phone’s OpenCode server first.',
+                  '请先连接本机 OpenCode 服务器。',
+                )
+              : _text(
+                  'Choose a model from a configured provider first.',
+                  '请先从已配置的供应商中选择模型。',
+                ),
+        );
+      }
+      final maxSteps = int.tryParse(_steps.text.trim()) ?? 6;
+      final next = _enabled || (_draft != null && _draftOwner == owner)
+          ? ManagerAgentConfig(
+              enabled: _enabled,
+              providerModel: selection,
+              profileID: owner,
+              maxSteps: maxSteps,
+            )
+          : _hub.managerAgentConfig.copyWith(
+              enabled: false,
+              maxSteps: maxSteps,
+            );
+      await _hub.saveManagerAgent(next);
       if (!mounted) return;
       setState(() {
         _notice = _text('Saved.', '已保存。');
-        _key.clear();
-        _replacingKey = false;
-        _hasKey = _hasKey || _hub.managerReady;
+        _draft = null;
+        _draftOwner = null;
       });
     } on FormatException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -121,6 +258,11 @@ class _ManagerAgentScreenState extends State<ManagerAgentScreen> {
   Widget build(BuildContext context) {
     final tokens = KitTokens.of(context);
     final tasks = _hub.tasks.recent(limit: 12);
+    final owner = _controller.channelManagerProfileID;
+    final models = _controller.channelManagerModels;
+    final selection = _selection(owner, models);
+    final selected = _find(models, selection);
+    final editing = _loaded && !_busy;
 
     return KitScreen(
       topBar: KitTopBar(title: _text('Manager agent', '管理代理')),
@@ -130,8 +272,8 @@ class _ManagerAgentScreenState extends State<ManagerAgentScreen> {
         children: [
           KitText(
             _text(
-              'The manager reads each channel message, decides whether to hand it to the executor, and writes what the person sees. It is a separate model from the one the executor runs.',
-              '管理代理阅读每条渠道消息，决定是否交给执行 Agent，并决定用户看到什么。它使用独立于执行 Agent 的模型。',
+              'The manager reviews QQ messages before handing work to the executor. Choose a model from Providers; it can be the same as the executor’s or a different one.',
+              '管理代理先处理 QQ 渠道消息，再决定是否交给执行 Agent。它复用「供应商」里的配置，模型可以和执行 Agent 相同，也可以单独选择。',
             ),
             role: KitTextRole.body,
           ),
@@ -144,59 +286,77 @@ class _ManagerAgentScreenState extends State<ManagerAgentScreen> {
               '关闭时：渠道沿用原有方式，转发执行 Agent 的最后一条消息。',
             ),
             value: _enabled,
-            onChanged: _busy
-                ? null
-                : (value) => setState(() => _enabled = value),
+            onChanged: editing
+                ? (value) => setState(() => _enabled = value)
+                : null,
           ),
           SizedBox(height: tokens.space4),
-          KitField(
-            key: const ValueKey('manager-url'),
-            label: _text('Endpoint', '接口地址'),
-            controller: _url,
-            enabled: !_busy,
-            disabledReason: _busy ? _text('Saving', '正在保存') : null,
-            hint: 'https://api.example.com/v1',
-            helper: _text(
-              'An OpenAI-compatible Chat Completions endpoint. `/v1` or the full `/chat/completions` URL.',
-              '兼容 OpenAI Chat Completions 的接口。填到 `/v1` 或完整的 `/chat/completions` 均可。',
+          KitRowGroup(
+            margin: EdgeInsets.zero,
+            children: [
+              KitRow(
+                key: const ValueKey('manager-model'),
+                title: _text('Manager model', '管理模型'),
+                supporting: TextSpan(
+                  text: switch ((selected, selection)) {
+                    (final model?, _) =>
+                      '${model.name} · ${_providerName(model.providerID)}',
+                    (_, final ref?) => _text(
+                      '${ref.wireName} (unavailable)',
+                      '${ref.wireName}（不可用）',
+                    ),
+                    _ when owner == null => _text(
+                      'Connect to this phone’s OpenCode server',
+                      '请先连接本机 OpenCode 服务器',
+                    ),
+                    _ when _controller.catalogLoading => _text(
+                      'Loading models…',
+                      '正在读取模型…',
+                    ),
+                    _ when _controller.catalogError != null => _text(
+                      'Could not load models. Refresh to try again.',
+                      '未能读取模型，请刷新重试',
+                    ),
+                    _ when models.isEmpty => _text(
+                      'No models from configured providers',
+                      '暂无可用的供应商模型',
+                    ),
+                    _ => _text('Choose from your providers', '从已有供应商中选择'),
+                  },
+                ),
+                leading: KitRow.icon(context, AppIconography.sparkle),
+                onTap: editing && models.isNotEmpty ? _pickModel : null,
+              ),
+            ],
+          ),
+          if (_hub.managerAgentConfig.usesLegacy)
+            KitGroupNote(
+              message: _text(
+                'Your old manager is unchanged until you save a provider model.',
+                '旧版独立配置仍保留；选择供应商模型并保存后才会切换。',
+              ),
             ),
-          ),
-          SizedBox(height: tokens.space3),
-          KitField(
-            key: const ValueKey('manager-model'),
-            label: _text('Model', '模型'),
-            controller: _model,
-            enabled: !_busy,
-            disabledReason: _busy ? _text('Saving', '正在保存') : null,
-            hint: 'gpt-4o-mini',
-          ),
-          SizedBox(height: tokens.space3),
-          KitField.secret(
-            key: const ValueKey('manager-key'),
-            label: _text('API key', 'API Key'),
-            controller: _key,
-            saved: _hasKey && !_replacingKey,
-            onReplace: () => setState(() => _replacingKey = true),
-            enabled: !_busy,
-            disabledReason: _busy ? _text('Saving', '正在保存') : null,
-            helper: _hasKey
-                ? _text(
-                    'A key is stored. Leave blank to keep it.',
-                    '已保存密钥，留空表示不修改。',
-                  )
-                : _text(
-                    'Stored in Android secure storage, never in preferences.',
-                    '保存在 Android 安全存储中，不写入偏好设置。',
-                  ),
-          ),
+          if (owner != null && !_controller.isIsolated)
+            KitButton.tertiary(
+              key: const ValueKey('manager-providers'),
+              label: _text('Provider settings', '供应商设置'),
+              onPressed: editing ? _openProviders : null,
+            ),
+          if (owner != null && models.isEmpty && !_controller.catalogLoading)
+            KitButton.tertiary(
+              label: _text('Refresh models', '刷新模型'),
+              onPressed: editing ? _controller.refreshCatalog : null,
+            ),
           SizedBox(height: tokens.space3),
           KitField(
             key: const ValueKey('manager-steps'),
             label: _text('Tool steps per request', '每次请求的工具步数上限'),
             kind: KitFieldKind.number,
             controller: _steps,
-            enabled: !_busy,
-            disabledReason: _busy ? _text('Saving', '正在保存') : null,
+            enabled: editing,
+            disabledReason: editing
+                ? null
+                : _text('Settings not ready', '设置尚未就绪'),
             hint: '6',
             helper: _text(
               'A manager that keeps calling tools is a bug, not a conversation.',
@@ -215,7 +375,7 @@ class _ManagerAgentScreenState extends State<ManagerAgentScreen> {
           KitButton.primary(
             key: const ValueKey('manager-save'),
             label: _text('Save', '保存'),
-            onPressed: _busy ? null : _save,
+            onPressed: editing ? _save : null,
             working: _busy,
           ),
           SizedBox(height: tokens.space6),
