@@ -37,6 +37,8 @@ import 'kit_markdown.dart';
 import 'kit_step_timeline.dart';
 import 'kit_turn.dart';
 
+part 'kit_tool_row_summary.dart';
+
 /// What kind of step it was. It picks the glyph only (one glyph per verb,
 /// COPY-18); the words are the host's [KitToolRow.title].
 enum KitToolKind {
@@ -161,6 +163,8 @@ class KitToolRow extends StatefulWidget {
     this.onOpen,
     this.openLabel,
     this.onRetry,
+    this.summary,
+    this.summaryOnly = false,
   }) : assert(
          onOpen == null || note == null,
          'KitToolRow: a step either opens elsewhere (onOpen) or folds its '
@@ -198,6 +202,8 @@ class KitToolRow extends StatefulWidget {
        expanded = null,
        onExpansionChanged = null,
        onRetry = null,
+       summary = null,
+       summaryOnly = false,
        _agent = true;
 
   /// The glyph; `.agent` is always [KitToolKind.agent].
@@ -250,6 +256,10 @@ class KitToolRow extends StatefulWidget {
   /// [KitStepTimeline], as a card under the step while it is closed; a tap
   /// opens the step (its [body] is the full view). Null draws none.
   final KitStepPreview? preview;
+
+  /// A bounded transcript excerpt, with the full step opened by [onOpen].
+  final Widget? summary;
+  final bool summaryOnly;
 
   /// Non-null: controlled (the host's expansion store); a tap only reports
   /// through [onExpansionChanged].
@@ -364,7 +374,8 @@ class _KitToolRowState extends State<KitToolRow>
   );
 
   bool get _opens =>
-      widget.note != null || widget.body.isNotEmpty || widget.command != null;
+      !widget.summaryOnly &&
+      (widget.note != null || widget.body.isNotEmpty || widget.command != null);
 
   bool get _open => _opens && (widget.expanded ?? _own);
 
@@ -409,6 +420,7 @@ class _KitToolRowState extends State<KitToolRow>
   Widget _buildContent(BuildContext context) {
     final inTimeline = KitStepTimeline.inside(context);
     if (widget._agent) return _buildAgent(context, inTimeline);
+    if (widget.summaryOnly) return _buildSummaryStep(context);
     return inTimeline ? _buildTimelineStep(context) : _buildStep(context);
   }
 

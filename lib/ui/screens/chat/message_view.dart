@@ -551,12 +551,14 @@ class _MessageView extends StatelessWidget {
           key: ValueKey('reply-model-${m.info.id}'),
           children: [
             if (m.info.providerID != null)
-              ProviderLogo(m.info.providerID!, size: 28),
+              ProviderLogo(m.info.providerID!, size: 24),
             SizedBox(width: KitTokens.of(context).space2),
             Expanded(
               child: KitText(
                 _modelLabel(m.info) ?? m.info.modelID!,
                 role: KitTextRole.rowTitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
@@ -672,6 +674,7 @@ class _MessageView extends StatelessWidget {
           );
 
     final Widget turn = KitTurn(
+      compactTranscript: true,
       segment: endsTurn ? KitTurnSegment.last : KitTurnSegment.middle,
       phase: phase,
       since: createdAt == null

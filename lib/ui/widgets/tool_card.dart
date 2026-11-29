@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -19,13 +20,17 @@ import '../kit/kit_image.dart';
 import '../kit/kit_key_value.dart';
 import '../kit/kit_layout.dart';
 import '../kit/kit_notice.dart';
+import '../kit/kit_redact.dart';
 import '../kit/kit_row.dart';
 import '../kit/kit_row_parts.dart';
+import '../kit/kit_segmented.dart';
+import '../kit/kit_sheet.dart';
 import '../kit/kit_status_mark.dart';
 import '../kit/kit_tappable.dart';
 import '../kit/kit_technical_value.dart';
 import '../kit/kit_text.dart';
 import '../kit/kit_tokens.dart';
+import '../kit/kit_viewer.dart';
 import 'file_preview.dart';
 import 'mobile_task_view.dart';
 import 'product_states.dart' show productErrorText;
@@ -34,6 +39,7 @@ import 'shizuku_receipt_copy.dart';
 part 'tool_card_contract.dart';
 part 'tool_card_body.dart';
 part 'tool_card_parts.dart';
+part 'tool_card_transcript.dart';
 
 /// A step its turn cut off: the app's and the server's note "Tool execution
 /// interrupted", not the tool's own error. Its row says Stopped.
@@ -63,13 +69,10 @@ AppLocalizations _chatL10n(BuildContext context) =>
 // The chat transcript (a `part` of chat_screen.dart) opens file diffs through
 // this library, which it already imports; tool cards render diffs too.
 
-typedef ToolOutputFileLoader = Future<FilePreviewData> Function(
-  ToolOutputFile file,
-);
-typedef ToolOutputFileAction = Future<void> Function(
-  ToolOutputFile file,
-  FilePreviewData data,
-);
+typedef ToolOutputFileLoader =
+    Future<FilePreviewData> Function(ToolOutputFile file);
+typedef ToolOutputFileAction =
+    Future<void> Function(ToolOutputFile file, FilePreviewData data);
 
 /// One tool invocation as one line of the reply (a [KitToolRow]): what it
 /// did, where, and how it went, opening to its note and what it produced.
@@ -261,16 +264,27 @@ class _ToolCardState extends State<ToolCard> {
   Future<FilePreviewData> _loadPreview(ToolOutputFile file) async {
     try {
       final url = file.url;
+      final loader = widget.filePreviewLoader;
+      final hasPath = file.path?.isNotEmpty == true;
+      FilePreviewData? embedded;
+      if (url != null && url.startsWith('data:')) {
+        embedded = FilePreviewData.fromDataUrl(
+          name: file.displayName,
+          mimeType: file.mimeType,
+          url: url,
+        );
+        if (embedded.error == null) return embedded;
+      }
+      // A remote URL is not inline data. If the call also gave us a path,
+      // use the existing project-file transport, never fetch the URL here.
+      if (loader != null && hasPath) return await loader(file);
+      if (embedded != null) return embedded;
       if (url?.isNotEmpty == true) {
         return FilePreviewData.fromDataUrl(
           name: file.displayName,
           mimeType: file.mimeType,
           url: url,
         );
-      }
-      final loader = widget.filePreviewLoader;
-      if (loader != null && file.path?.isNotEmpty == true) {
-        return await loader(file);
       }
       return FilePreviewData(
         name: file.displayName,
@@ -294,19 +308,24 @@ class _ToolCardState extends State<ToolCard> {
   }
 
   ToolState? _previewFor;
+  bool? _compactPreview;
   KitStepPreview? _preview;
 
   /// A few lines of what a write, edit or patch changed, for the timeline's
   /// preview card. Built once per call state, and only on a timeline.
-  KitStepPreview? _previewOf(_ToolContract contract) {
+  KitStepPreview? _previewOf(_ToolContract contract, {required bool compact}) {
     if (!KitStepTimeline.inside(context)) return null;
     final state = widget.state;
-    if (identical(_previewFor, state)) return _preview;
+    if (identical(_previewFor, state) && _compactPreview == compact)
+      return _preview;
     _previewFor = state;
+    _compactPreview = compact;
+    final limit = compact ? 10 : KitStepPreview.maxShown;
     final metadata = state.metadata ?? const <String, dynamic>{};
     KitStepPreview? preview;
     switch (contract.kind) {
       case _ToolKind.write:
+        if (compact) break;
         final content = _rawString(state.input['content']);
         if (content?.trim().isNotEmpty == true) {
           preview = KitStepPreview.fromText(content!);
@@ -318,9 +337,13 @@ class _ToolCardState extends State<ToolCard> {
         final oldText = _rawString(state.input['oldString']);
         final newText = _rawString(state.input['newString']);
         if (diff?.trim().isNotEmpty == true) {
-          preview = KitStepPreview.fromPatch(diff!);
+          preview = KitStepPreview.fromPatch(diff!, maxLines: limit);
         } else if (oldText != null || newText != null) {
-          preview = KitStepPreview.fromTexts(before: oldText, after: newText);
+          preview = KitStepPreview.fromTexts(
+            before: oldText,
+            after: newText,
+            maxLines: limit,
+          );
         }
       case _ToolKind.patch:
         String? diff;
@@ -335,7 +358,7 @@ class _ToolCardState extends State<ToolCard> {
             _rawString(metadata['diff']) ??
             _rawString(state.input['patchText']);
         if (diff?.trim().isNotEmpty == true) {
-          preview = KitStepPreview.fromPatch(diff!);
+          preview = KitStepPreview.fromPatch(diff!, maxLines: limit);
         }
       default:
         break;
@@ -460,6 +483,8 @@ class _ToolCardState extends State<ToolCard> {
       l10n: l10n,
     );
     final status = _statusOf(contract);
+    final interleaved = _interleavedSegments;
+    final compact = KitStepTimeline.compactOf(context) && interleaved == null;
     final rowKey = widget.embedded ? const Key('embedded-tool-row') : null;
 
     // A sub-agent the host can open: the plain agent line that matches the
@@ -522,7 +547,6 @@ class _ToolCardState extends State<ToolCard> {
       detail = words.isEmpty ? null : words.join(' · ');
     }
 
-    final interleaved = _interleavedSegments;
     // A shell step already ends with "Run this command again"; a second
     // "Try again" under the title would be the same action twice.
     final VoidCallback? retry =
@@ -544,54 +568,65 @@ class _ToolCardState extends State<ToolCard> {
         !(widget.onRerunCommand != null &&
             widget.state.executed &&
             !widget.state.inFlight);
-    final Widget row = KitToolRow(
-      onRetry: retry,
-      command: command,
-      rowKey: rowKey,
-      kind: contract.rowKind,
-      title: heading ?? title,
-      status: status,
-      path: path,
-      pathCut: isShell ? KitMonoCut.end : KitMonoCut.middle,
-      detail: detail,
-      added: contract.added,
-      removed: contract.removed,
-      // The row shows it only once finished (and reads it for a failure).
-      duration: widget.state.duration,
-      startedAt: status == KitToolStatus.running
-          ? widget.state.startedAt
-          : null,
-      note: (widget.note?.isNotEmpty ?? false)
-          ? KitMarkdown(
-              widget.note!,
-              key: const Key('step-note'),
-              role: KitTextRole.secondary,
-              tone: KitTextTone.secondary,
-              selectable: false,
-            )
-          : null,
-      preview: _previewOf(contract),
-      body: hasBody && !bodyIsEmpty
-          ? [
-              _ToolBody(
-                contract: contract,
-                state: widget.state,
-                embedded: widget.embedded,
-                // Facts the line had no room for (it shows the path).
-                facts: path == null ? const [] : contract.details,
-                // Output already shown in order under the line; the body
-                // keeps the input only.
-                suppressOutput: interleaved != null,
-                wrap: _wrap,
-                onRerunCommand: widget.onRerunCommand,
-                onEnableConnectorCatalogue: widget.onEnableConnectorCatalogue,
-              ),
-            ]
-          : const [],
-      expanded: _expanded,
-      onExpansionChanged: _setExpanded,
-      menu: _showsDiff(contract) ? [_wrapItem(context, l10n)] : const [],
-    );
+    final note = (widget.note?.isNotEmpty ?? false)
+        ? KitMarkdown(
+            widget.note!,
+            key: const Key('step-note'),
+            role: KitTextRole.secondary,
+            tone: KitTextTone.secondary,
+            selectable: false,
+          )
+        : null;
+    final body = hasBody && !bodyIsEmpty
+        ? _ToolBody(
+            contract: contract,
+            state: widget.state,
+            embedded: widget.embedded,
+            facts: path == null ? const [] : contract.details,
+            suppressOutput: interleaved != null,
+            wrap: compact ? false : _wrap,
+            full: compact,
+            onRerunCommand: widget.onRerunCommand,
+            onEnableConnectorCatalogue: widget.onEnableConnectorCatalogue,
+          )
+        : null;
+    final preview = _previewOf(contract, compact: compact);
+    final Widget row = compact
+        ? _transcriptStep(
+            contract: contract,
+            title: title,
+            status: status,
+            command: command,
+            path: rawPath,
+            note: note,
+            body: body,
+            preview: preview,
+            rowKey: rowKey,
+          )
+        : KitToolRow(
+            onRetry: retry,
+            command: command,
+            rowKey: rowKey,
+            kind: contract.rowKind,
+            title: heading ?? title,
+            status: status,
+            path: path,
+            pathCut: isShell ? KitMonoCut.end : KitMonoCut.middle,
+            detail: detail,
+            added: contract.added,
+            removed: contract.removed,
+            // The row shows it only once finished (and reads it for a failure).
+            duration: widget.state.duration,
+            startedAt: status == KitToolStatus.running
+                ? widget.state.startedAt
+                : null,
+            note: note,
+            preview: preview,
+            body: [?body],
+            expanded: _expanded,
+            onExpansionChanged: _setExpanded,
+            menu: _showsDiff(contract) ? [_wrapItem(context, l10n)] : const [],
+          );
 
     // What the call produced (images, files, or text and files in order)
     // stays visible under the line, one indent level in, folded or not.

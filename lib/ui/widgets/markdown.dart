@@ -13,9 +13,11 @@ import '../app_iconography.dart';
 import '../kit/chat/kit_markdown.dart';
 import '../kit/kit_buttons.dart';
 import '../kit/kit_code_block.dart';
+import '../kit/kit_layout.dart';
 import '../kit/kit_page_route.dart';
 import '../kit/kit_screen.dart';
 import '../kit/kit_shape.dart';
+import '../kit/kit_sheet.dart';
 import '../kit/kit_surface.dart';
 import '../kit/kit_text.dart';
 import '../kit/kit_top_bar.dart';
@@ -105,6 +107,7 @@ class MarkdownText extends StatefulWidget {
 
   /// The reply is still being written: [KitMarkdown.streaming].
   final bool streaming;
+  final bool compactCode;
 
   const MarkdownText(
     this.data, {
@@ -114,6 +117,7 @@ class MarkdownText extends StatefulWidget {
     this.selectable = true,
     this.onChoice,
     this.streaming = false,
+    this.compactCode = false,
   });
 
   /// Counts full block re-parses; reads [KitMarkdown.debugParseCount].
@@ -181,16 +185,28 @@ class _MarkdownTextState extends State<MarkdownText> {
     final live = _readerLive ??= ValueNotifier(true);
     _readersOpen++;
     try {
-      await pushKitPage<void>(
-        context,
-        (_) => _CodeReaderPage(
-          code: code,
-          language: language,
-          initialWrap: store?.value.wrapCode,
-          onWrapChanged: store == null ? null : _saveWrap,
-          live: live,
-        ),
+      final reader = _CodeReaderPage(
+        code: code,
+        language: language,
+        initialWrap: store?.value.wrapCode,
+        onWrapChanged: store == null ? null : _saveWrap,
+        live: live,
+        inSheet: widget.compactCode,
       );
+      if (widget.compactCode) {
+        await showKitFramedSheet<void>(
+          context,
+          sheetKey: const ValueKey('chat-code-reader-sheet'),
+          useSafeArea: true,
+          builder: (context) => SizedBox(
+            height:
+                MediaQuery.sizeOf(context).height * KitLayout.sheetFullHeight,
+            child: reader,
+          ),
+        );
+      } else {
+        await pushKitPage<void>(context, (_) => reader);
+      }
     } finally {
       _readersOpen--;
       if (!mounted && _readersOpen == 0 && !_readerLiveDisposed) {
@@ -245,6 +261,7 @@ class _MarkdownTextState extends State<MarkdownText> {
         highlighter: TranscriptHighlight.decorate,
         fileLinks: _fileLinks(MarkdownFileLinks.maybeOf(context)),
         codeWrap: preferences?.value.wrapCode,
+        codePreviewLines: widget.compactCode ? 10 : null,
         onCodeWrapChanged: preferences == null ? null : _saveWrap,
         onOpenCode: _openCode,
         codeLanguage: widget.codeBlockLanguage,
@@ -254,8 +271,7 @@ class _MarkdownTextState extends State<MarkdownText> {
   }
 }
 
-/// The full-screen code reader a capped block opens: the snapshot taken at
-/// the tap, filling the page.
+/// An uncapped code snapshot, read in a transcript sheet or its own page.
 class _CodeReaderPage extends StatefulWidget {
   const _CodeReaderPage({
     required this.code,
@@ -263,12 +279,14 @@ class _CodeReaderPage extends StatefulWidget {
     required this.initialWrap,
     required this.onWrapChanged,
     required this.live,
+    required this.inSheet,
   });
 
   final String code;
   final String? language;
   final bool? initialWrap;
   final ValueChanged<bool>? onWrapChanged;
+  final bool inSheet;
 
   /// False once the source reply is inert or gone: no Copy, Wrap or
   /// selection on what is left of it.
@@ -296,6 +314,7 @@ class _CodeReaderPageState extends State<_CodeReaderPage> {
             header: [
               KitTopBar(
                 title: l10n.markdownReaderTitle,
+                exit: widget.inSheet ? KitTopBarExit.close : KitTopBarExit.auto,
                 actions: [
                   if (live) ...[
                     KitAction(
