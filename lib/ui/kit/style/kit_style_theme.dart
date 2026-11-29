@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app_font_theme.dart';
 import '../../theme_roles.dart';
 import '../kit_effects.dart';
 import '../kit_tokens.dart';
@@ -67,7 +68,11 @@ class _KitStyleTheme extends StatelessWidget {
         for (final extension in theme.extensions.values)
           if (extension is! ThemeRoles && extension is! KitTokens) extension,
         roles,
-        KitTokens.fromRoles(roles, theme.textTheme),
+        KitTokens.fromRoles(
+          roles,
+          theme.textTheme,
+          appFontFamily: AppFontTheme.familyOf(theme),
+        ),
       ],
     );
     _sourceOf[roles] = theme;

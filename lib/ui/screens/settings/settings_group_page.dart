@@ -18,7 +18,6 @@ const settingsGroupRowIds = <SettingsGroup, List<String>>{
     'settings-memory',
     'settings-show-reasoning',
     'settings-show-timestamps',
-    'settings-chat-font',
     'settings-phrase-chips',
     'default-shell-settings-entry',
     'settings-voice',
@@ -30,6 +29,7 @@ const settingsGroupRowIds = <SettingsGroup, List<String>>{
     'settings-category-notifications',
     'settings-category-background',
     'settings-category-appearance',
+    'settings-app-fonts',
     'settings-category-language',
     'settings-category-privacy',
     'settings-backup',
@@ -301,7 +301,6 @@ class _SettingsGroupBodyState extends State<_SettingsGroupBody> {
                 unawaited(controller.setTranscriptTimestampsVisible(value)),
           ),
         ),
-        row('settings-chat-font'),
         row(
           'settings-phrase-chips',
           builder: (_) => PhraseChipsSettingsRow(controller: controller),
@@ -332,6 +331,7 @@ class _SettingsGroupBodyState extends State<_SettingsGroupBody> {
           'settings-category-appearance',
           value: appearanceLabel(controller.appearance.value, context),
         ),
+        row('settings-app-fonts'),
         row(
           'settings-category-language',
           builder: (_) => LanguageSettingsRow(controller: controller),

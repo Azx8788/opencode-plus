@@ -9,66 +9,92 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get chatFontTitle => 'Chat font';
+  String get appFontTitle => 'App font';
 
   @override
-  String get chatFontSearch =>
-      'custom font typeface typography serif monospace transcript TTF OTF TTC';
+  String get appFontSearch =>
+      'appearance font library custom fonts chat font typeface typography serif monospace transcript TTF OTF TTC';
 
   @override
-  String get chatFontDescription =>
-      'Choose how messages look. Code and the rest of the app keep their usual fonts.';
+  String get appFontDescription =>
+      'Choose one font for the whole app, including chats and code. Default restores the original fonts.';
 
   @override
-  String get chatFontDefault => 'Default';
+  String get appFontDefault => 'Default';
 
   @override
-  String get chatFontSerif => 'Serif';
+  String get appFontSerif => 'Serif';
 
   @override
-  String get chatFontMonospace => 'Monospace';
+  String get appFontMonospace => 'Monospace';
 
   @override
-  String get chatFontCustom => 'Custom';
+  String get appFontFileHelp =>
+      'Import up to 16 local .ttf, .otf or .ttc files, up to 32 MB each. The first font imported in a batch is applied.';
 
   @override
-  String get chatFontFileHelp =>
-      'Import a .ttf, .otf or .ttc file up to 32 MB. The app keeps a copy on this device.';
+  String get appFontImport => 'Import fonts';
 
   @override
-  String get chatFontImport => 'Import font';
+  String get appFontRemove => 'Remove font';
 
   @override
-  String get chatFontReplace => 'Replace font';
+  String get appFontRemoveAction => 'Remove';
 
   @override
-  String get chatFontRemove => 'Remove font';
+  String appFontRemoveBody(String name) {
+    return 'Remove the app’s copy of $name? The original file stays where it is. If this font is in use, the app will switch to Default.';
+  }
 
   @override
-  String get chatFontInvalid =>
-      'This isn’t a readable TTF, OTF or TTC font. Your previous choice is unchanged.';
+  String get appFontInvalid => 'Choose a readable TTF, OTF or TTC font file.';
 
   @override
-  String get chatFontTooLarge =>
+  String get appFontTooLarge =>
       'This font is larger than 32 MB. Choose a smaller file.';
 
   @override
-  String get chatFontImportFailed =>
-      'Couldn’t import this font. Your previous choice is unchanged.';
+  String get appFontLibraryFull =>
+      'The font library is full. Remove a font to import another.';
 
   @override
-  String get chatFontSaveFailed => 'Couldn’t save the font choice. Try again.';
+  String get appFontImportFailed =>
+      'Couldn’t import the selected fonts. Your current font is unchanged.';
 
   @override
-  String get chatFontUnavailable =>
-      'The imported font couldn’t be loaded. Replace or remove it. If Custom is selected, messages use the default font for now.';
+  String get appFontSaveFailed =>
+      'Couldn’t save changes to your fonts. Try again.';
 
   @override
-  String get chatFontPreviewTitle => 'Preview';
+  String get appFontUnavailable =>
+      'Font file unavailable. Try importing it again.';
 
   @override
-  String get chatFontPreview =>
-      'The quick brown fox jumps over the lazy dog. 0123456789\n\nInline `code` keeps its usual font.';
+  String get appFontActiveUnavailable =>
+      'The selected font couldn’t be loaded. The app is using its default fonts.';
+
+  @override
+  String appFontImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Imported $count fonts.',
+      one: 'Imported one font.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String appFontPartial(int added, int skipped) {
+    return 'Fonts imported: $added. Couldn’t import: $skipped.';
+  }
+
+  @override
+  String get appFontPreviewTitle => 'Preview';
+
+  @override
+  String get appFontPreview =>
+      'The quick brown fox jumps over the lazy dog. 0123456789\n\nCode sample: `print(\'Hello\')`';
 
   @override
   String get insightsTitle => 'AI tasks and usage';

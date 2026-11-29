@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart' as xterm;
 
 import '../../l10n/app_localizations.dart';
+import '../app_font_theme.dart';
 import '../desktop/desktop_interaction.dart';
 import '../theme_roles.dart';
 import 'kit_buttons.dart';
@@ -281,6 +282,10 @@ class KitTerminalView extends StatelessWidget {
   Widget _live(BuildContext context, xterm.Terminal terminal) {
     final tokens = KitTokens.of(context);
     final roles = tokens.roles;
+    final customFont = AppFontTheme.familyOf(Theme.of(context)) != null;
+    final type = customFont
+        ? KitText.styleOf(context, KitTextRole.mono)
+        : KitText.styleFor(KitTextRole.mono);
     // A mouse says nothing about whether a tablet has a physical keyboard.
     // Keep its IME and extra keys available. Desktop builds take hardware
     // keys only, so a keystroke never arrives twice (key event and IME).
@@ -311,10 +316,12 @@ class KitTerminalView extends StatelessWidget {
               backgroundOpacity: calm ? 0 : 1,
               textStyle: xterm.TerminalStyle.fromTextStyle(
                 calm
-                    ? KitText.styleFor(
-                        KitTextRole.mono,
-                      ).copyWith(fontSize: calmFontSize, height: calmLineHeight)
-                    : KitText.styleFor(KitTextRole.mono),
+                    ? type.copyWith(
+                        fontSize: calmFontSize,
+                        height: calmLineHeight,
+                      )
+                    : type,
+                fitGlyphsToCells: customFont,
               ),
               // The face grows with the person's text size up to 2x: beyond
               // it, 40 columns no longer fit a phone (A11Y-8).

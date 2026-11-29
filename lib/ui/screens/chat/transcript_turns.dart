@@ -253,7 +253,6 @@ KitMarkdown _proseMarkdown(
   text,
   role: role,
   tone: role == KitTextRole.secondary ? KitTextTone.secondary : null,
-  useChatFont: true,
   selectable: false,
   interactive: MarkdownInteractionScope.enabledOf(context),
   highlighter: TranscriptHighlight.decorate,

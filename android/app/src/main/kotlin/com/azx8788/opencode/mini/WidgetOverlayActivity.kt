@@ -13,6 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 /** Isolated transparent route host; never initializes MainActivity's connection handlers. */
 class WidgetOverlayActivity : FlutterActivity() {
     private var bridge: MethodChannel? = null
+    private var fontValidation: MethodChannel? = null
     private var mode = "configure"
     private lateinit var session: WidgetOverlaySession
 
@@ -35,6 +36,8 @@ class WidgetOverlayActivity : FlutterActivity() {
         bridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oc/widgets").also { channel ->
             channel.setMethodCallHandler(session::handle)
         }
+        fontValidation?.setMethodCallHandler(null)
+        fontValidation = registerChatFontValidation(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     @Deprecated("Android activity result compatibility API")
@@ -56,6 +59,8 @@ class WidgetOverlayActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         bridge?.setMethodCallHandler(null)
         bridge = null
+        fontValidation?.setMethodCallHandler(null)
+        fontValidation = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

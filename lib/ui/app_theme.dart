@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_font_theme.dart';
 import 'app_iconography.dart';
 import 'kit/kit_text.dart';
 import 'kit/kit_tokens.dart';
@@ -85,8 +86,9 @@ abstract final class AppTheme {
   /// Latin display metrics. Zero tracking preserves connected glyph shaping.
   static ThemeData forLocale(ThemeData theme, Locale locale) {
     if (locale.languageCode != 'ar') return theme;
+    final selected = AppFontTheme.familyOf(theme);
     TextStyle? arabic(TextStyle? style) => style?.copyWith(
-      fontFamily: 'sans-serif',
+      fontFamily: selected ?? 'sans-serif',
       fontFamilyFallback: const [
         'Noto Sans Arabic',
         'Noto Naskh Arabic',
@@ -138,7 +140,7 @@ abstract final class AppTheme {
       // The kit's styles follow the face.
       extensions: [
         ...theme.extensions.values,
-        KitTokens.fromRoles(rolesOf(theme), text),
+        KitTokens.fromRoles(rolesOf(theme), text, appFontFamily: selected),
       ],
     );
   }
@@ -214,42 +216,63 @@ abstract final class AppTheme {
 
   /// [partner] is the Accent swatch the person picked (null: the pack's
   /// own partner colour).
-  static ThemeData dark([ThemePack? pack, Color? partner]) => fromPalette(
+  static ThemeData dark([
+    ThemePack? pack,
+    Color? partner,
+    String? fontFamily,
+  ]) => fromPalette(
     (pack ?? themePack(ThemePackId.opencode)).dark,
     partner: partner,
+    fontFamily: fontFamily,
   );
 
-  static ThemeData light([ThemePack? pack, Color? partner]) => fromPalette(
+  static ThemeData light([
+    ThemePack? pack,
+    Color? partner,
+    String? fontFamily,
+  ]) => fromPalette(
     (pack ?? themePack(ThemePackId.opencode)).light,
     partner: partner,
+    fontFamily: fontFamily,
   );
 
   /// Saver: the pack's dark theme on a true black ground
   /// ([ThemeRoles.saver]).
-  static ThemeData saver([ThemePack? pack, Color? partner]) => fromPalette(
+  static ThemeData saver([
+    ThemePack? pack,
+    Color? partner,
+    String? fontFamily,
+  ]) => fromPalette(
     (pack ?? themePack(ThemePackId.opencode)).dark,
     partner: partner,
     saver: true,
+    fontFamily: fontFamily,
   );
 
   static ThemeData fromPalette(
     ThemePalette palette, {
     Color? partner,
     bool saver = false,
+    String? fontFamily,
   }) {
     var roles = palette.themeRoles;
     if (partner != null) roles = roles.withPartner(partner);
     if (saver) roles = roles.saver;
-    return fromRoles(roles, base: palette.scheme);
+    return fromRoles(roles, base: palette.scheme, fontFamily: fontFamily);
   }
 
   /// The whole theme from a role set: the seam a custom theme uses
   /// (`AppTheme.fromRoles(deriveRoles(accent: …, ground: …, …))`).
-  static ThemeData fromRoles(ThemeRoles roles, {ColorScheme? base}) {
+  static ThemeData fromRoles(
+    ThemeRoles roles, {
+    ColorScheme? base,
+    String? fontFamily,
+  }) {
     final dark = roles.isDark;
     return _build(
       roles: roles,
       scheme: schemeFromRoles(roles, base: base),
+      fontFamily: fontFamily,
       overlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
@@ -265,6 +288,7 @@ abstract final class AppTheme {
   static ThemeData _build({
     required ThemeRoles roles,
     required ColorScheme scheme,
+    required String? fontFamily,
     required SystemUiOverlayStyle overlayStyle,
   }) {
     final r = roles;
@@ -272,7 +296,8 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: scheme.brightness,
       colorScheme: scheme,
-      fontFamily: sansFamily,
+      fontFamily: fontFamily ?? sansFamily,
+      fontFamilyFallback: fontFamily == null ? null : const [sansFamily],
       scaffoldBackgroundColor: r.ground,
       canvasColor: r.ground,
       dividerColor: r.hairline,
@@ -296,11 +321,12 @@ abstract final class AppTheme {
     // A button's style replaces the ambient text style, so it carries the
     // face itself.
     final button = text.labelLarge!.merge(KitText.styleFor(KitTextRole.button));
-    final kit = KitTokens.fromRoles(r, text);
+    final kit = KitTokens.fromRoles(r, text, appFontFamily: fontFamily);
 
     final theme = base.copyWith(
       extensions: [
         AppSemanticColors(success: r.success),
+        AppFontTheme(fontFamily),
         r,
         kit,
       ],

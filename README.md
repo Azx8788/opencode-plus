@@ -22,8 +22,8 @@ of losing its servers and its Ubuntu.
 - **Approve from anywhere**: notification, home-screen widget or the chat.
 - **See the result**: built-in terminal, in-app preview, phone-sized diffs.
 - **Scheduled prompts**, widgets, voice input, and multi-agent teams are kept.
-- **Chat font** (Settings → Conversations): preview a preset or import a local
-  TTF, OTF or TTC font for messages. Code and app controls keep their own fonts.
+- **App font library** (Settings → This app → App font): import several local
+  TTF, OTF or TTC fonts, preview them and apply one to the entire app.
 - **Optional Telegram relay** for the on-phone OpenCode server: send text
   instructions from one allowlisted private account and receive agent replies
   plus brief progress notices. The bot token stays in Android secure storage.

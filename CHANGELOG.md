@@ -2,6 +2,13 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.35+44 — 2026-11-29
+
+  * **A font library for the whole app.** Settings → This app → App font
+    saves multiple local TTF, OTF and TTC files. Pick any saved font to
+    change the app’s text, including chats, settings, code and the terminal.
+    The last release’s imported font and selection carry over automatically.
+
 ## 0.3.34+43 — 2026-11-29
 
   * **Choose a chat font.** Settings → Conversations → Chat font previews

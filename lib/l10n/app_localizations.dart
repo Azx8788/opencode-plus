@@ -98,113 +98,137 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
-  /// No description provided for @chatFontTitle.
+  /// No description provided for @appFontTitle.
   ///
   /// In en, this message translates to:
-  /// **'Chat font'**
-  String get chatFontTitle;
+  /// **'App font'**
+  String get appFontTitle;
 
-  /// No description provided for @chatFontSearch.
+  /// No description provided for @appFontSearch.
   ///
   /// In en, this message translates to:
-  /// **'custom font typeface typography serif monospace transcript TTF OTF TTC'**
-  String get chatFontSearch;
+  /// **'appearance font library custom fonts chat font typeface typography serif monospace transcript TTF OTF TTC'**
+  String get appFontSearch;
 
-  /// No description provided for @chatFontDescription.
+  /// No description provided for @appFontDescription.
   ///
   /// In en, this message translates to:
-  /// **'Choose how messages look. Code and the rest of the app keep their usual fonts.'**
-  String get chatFontDescription;
+  /// **'Choose one font for the whole app, including chats and code. Default restores the original fonts.'**
+  String get appFontDescription;
 
-  /// No description provided for @chatFontDefault.
+  /// No description provided for @appFontDefault.
   ///
   /// In en, this message translates to:
   /// **'Default'**
-  String get chatFontDefault;
+  String get appFontDefault;
 
-  /// No description provided for @chatFontSerif.
+  /// No description provided for @appFontSerif.
   ///
   /// In en, this message translates to:
   /// **'Serif'**
-  String get chatFontSerif;
+  String get appFontSerif;
 
-  /// No description provided for @chatFontMonospace.
+  /// No description provided for @appFontMonospace.
   ///
   /// In en, this message translates to:
   /// **'Monospace'**
-  String get chatFontMonospace;
+  String get appFontMonospace;
 
-  /// No description provided for @chatFontCustom.
+  /// No description provided for @appFontFileHelp.
   ///
   /// In en, this message translates to:
-  /// **'Custom'**
-  String get chatFontCustom;
+  /// **'Import up to 16 local .ttf, .otf or .ttc files, up to 32 MB each. The first font imported in a batch is applied.'**
+  String get appFontFileHelp;
 
-  /// No description provided for @chatFontFileHelp.
+  /// No description provided for @appFontImport.
   ///
   /// In en, this message translates to:
-  /// **'Import a .ttf, .otf or .ttc file up to 32 MB. The app keeps a copy on this device.'**
-  String get chatFontFileHelp;
+  /// **'Import fonts'**
+  String get appFontImport;
 
-  /// No description provided for @chatFontImport.
-  ///
-  /// In en, this message translates to:
-  /// **'Import font'**
-  String get chatFontImport;
-
-  /// No description provided for @chatFontReplace.
-  ///
-  /// In en, this message translates to:
-  /// **'Replace font'**
-  String get chatFontReplace;
-
-  /// No description provided for @chatFontRemove.
+  /// No description provided for @appFontRemove.
   ///
   /// In en, this message translates to:
   /// **'Remove font'**
-  String get chatFontRemove;
+  String get appFontRemove;
 
-  /// No description provided for @chatFontInvalid.
+  /// No description provided for @appFontRemoveAction.
   ///
   /// In en, this message translates to:
-  /// **'This isn’t a readable TTF, OTF or TTC font. Your previous choice is unchanged.'**
-  String get chatFontInvalid;
+  /// **'Remove'**
+  String get appFontRemoveAction;
 
-  /// No description provided for @chatFontTooLarge.
+  /// No description provided for @appFontRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the app’s copy of {name}? The original file stays where it is. If this font is in use, the app will switch to Default.'**
+  String appFontRemoveBody(String name);
+
+  /// No description provided for @appFontInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a readable TTF, OTF or TTC font file.'**
+  String get appFontInvalid;
+
+  /// No description provided for @appFontTooLarge.
   ///
   /// In en, this message translates to:
   /// **'This font is larger than 32 MB. Choose a smaller file.'**
-  String get chatFontTooLarge;
+  String get appFontTooLarge;
 
-  /// No description provided for @chatFontImportFailed.
+  /// No description provided for @appFontLibraryFull.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t import this font. Your previous choice is unchanged.'**
-  String get chatFontImportFailed;
+  /// **'The font library is full. Remove a font to import another.'**
+  String get appFontLibraryFull;
 
-  /// No description provided for @chatFontSaveFailed.
+  /// No description provided for @appFontImportFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t save the font choice. Try again.'**
-  String get chatFontSaveFailed;
+  /// **'Couldn’t import the selected fonts. Your current font is unchanged.'**
+  String get appFontImportFailed;
 
-  /// No description provided for @chatFontUnavailable.
+  /// No description provided for @appFontSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'The imported font couldn’t be loaded. Replace or remove it. If Custom is selected, messages use the default font for now.'**
-  String get chatFontUnavailable;
+  /// **'Couldn’t save changes to your fonts. Try again.'**
+  String get appFontSaveFailed;
 
-  /// No description provided for @chatFontPreviewTitle.
+  /// No description provided for @appFontUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Font file unavailable. Try importing it again.'**
+  String get appFontUnavailable;
+
+  /// No description provided for @appFontActiveUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected font couldn’t be loaded. The app is using its default fonts.'**
+  String get appFontActiveUnavailable;
+
+  /// No description provided for @appFontImported.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Imported one font.} other{Imported {count} fonts.}}'**
+  String appFontImported(int count);
+
+  /// No description provided for @appFontPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Fonts imported: {added}. Couldn’t import: {skipped}.'**
+  String appFontPartial(int added, int skipped);
+
+  /// No description provided for @appFontPreviewTitle.
   ///
   /// In en, this message translates to:
   /// **'Preview'**
-  String get chatFontPreviewTitle;
+  String get appFontPreviewTitle;
 
-  /// No description provided for @chatFontPreview.
+  /// No description provided for @appFontPreview.
   ///
   /// In en, this message translates to:
-  /// **'The quick brown fox jumps over the lazy dog. 0123456789\n\nInline `code` keeps its usual font.'**
-  String get chatFontPreview;
+  /// **'The quick brown fox jumps over the lazy dog. 0123456789\n\nCode sample: `print(\'Hello\')`'**
+  String get appFontPreview;
 
   /// No description provided for @insightsTitle.
   ///

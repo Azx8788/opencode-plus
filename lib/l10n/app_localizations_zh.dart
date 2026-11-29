@@ -9,61 +9,83 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get chatFontTitle => '聊天字体';
+  String get appFontTitle => '应用字体';
 
   @override
-  String get chatFontSearch => '自定义字体 字体 衬线 等宽 字形 消息文字 聊天记录 TTF OTF TTC';
+  String get appFontSearch => '外观 字体库 自定义字体 应用字体 聊天字体 衬线 等宽 字形 TTF OTF TTC';
 
   @override
-  String get chatFontDescription => '调整聊天消息的字体。代码和应用中的其他文字仍使用原来的字体。';
+  String get appFontDescription => '选择一款字体，应用到包括聊天和代码在内的整个界面。选择「默认」可恢复原有字体。';
 
   @override
-  String get chatFontDefault => '默认';
+  String get appFontDefault => '默认';
 
   @override
-  String get chatFontSerif => '衬线';
+  String get appFontSerif => '衬线';
 
   @override
-  String get chatFontMonospace => '等宽';
+  String get appFontMonospace => '等宽';
 
   @override
-  String get chatFontCustom => '自定义';
+  String get appFontFileHelp =>
+      '可导入最多 16 款 .ttf、.otf 或 .ttc 字体，每个文件不超过 32 MB。批量导入后会启用第一款成功导入的字体。';
 
   @override
-  String get chatFontFileHelp =>
-      '可导入不超过 32 MB 的 .ttf、.otf 或 .ttc 文件。字体副本仅保存在本设备。';
+  String get appFontImport => '导入字体';
 
   @override
-  String get chatFontImport => '导入字体';
+  String get appFontRemove => '移除字体';
 
   @override
-  String get chatFontReplace => '替换字体';
+  String get appFontRemoveAction => '移除';
 
   @override
-  String get chatFontRemove => '移除字体';
+  String appFontRemoveBody(String name) {
+    return '移除应用内的字体副本「$name」？原文件不会删除。若此字体正在使用，应用会恢复默认字体。';
+  }
 
   @override
-  String get chatFontInvalid => '无法读取此 TTF、OTF 或 TTC 字体，原有设置未改变。';
+  String get appFontInvalid => '请选择可读取的 TTF、OTF 或 TTC 字体文件。';
 
   @override
-  String get chatFontTooLarge => '此字体超过 32 MB，请选择较小的文件。';
+  String get appFontTooLarge => '此字体超过 32 MB，请选择较小的文件。';
 
   @override
-  String get chatFontImportFailed => '无法导入此字体，原有设置未改变。';
+  String get appFontLibraryFull => '字体库已满。移除一款字体后可继续导入。';
 
   @override
-  String get chatFontSaveFailed => '无法保存字体设置，请重试。';
+  String get appFontImportFailed => '无法导入所选字体，当前字体未改变。';
 
   @override
-  String get chatFontUnavailable =>
-      '无法加载已导入的字体。请替换或移除该字体。若已选中自定义，聊天消息暂用默认字体显示。';
+  String get appFontSaveFailed => '无法保存字体设置，请重试。';
 
   @override
-  String get chatFontPreviewTitle => '预览';
+  String get appFontUnavailable => '字体文件不可用，请尝试重新导入。';
 
   @override
-  String get chatFontPreview =>
-      '敏捷的棕色狐狸跳过了懒狗。Aa Bb 0123456789\n\n行内`代码`仍使用原来的字体。';
+  String get appFontActiveUnavailable => '无法加载所选字体，应用暂时使用默认字体。';
+
+  @override
+  String appFontImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已导入 $count 款字体。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String appFontPartial(int added, int skipped) {
+    return '已导入 $added 款字体，$skipped 款未能导入。';
+  }
+
+  @override
+  String get appFontPreviewTitle => '预览';
+
+  @override
+  String get appFontPreview =>
+      '敏捷的棕色狐狸跳过了懒狗。Aa Bb 0123456789\n\n代码示例：`print(\'你好\')`';
 
   @override
   String get insightsTitle => 'AI 任务与使用统计';

@@ -75,20 +75,6 @@ class KitMarkdownFileLinks {
   final Future<Uint8List?> Function(String path)? readImage;
 }
 
-/// The chosen chat family, used only by Markdown that opts into it. Menus,
-/// document viewers, the composer and technical text keep their own fonts.
-class KitChatFont extends InheritedWidget {
-  const KitChatFont({super.key, required this.family, required super.child});
-
-  final String? family;
-
-  static String? familyOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<KitChatFont>()?.family;
-
-  @override
-  bool updateShouldNotify(KitChatFont oldWidget) => family != oldWidget.family;
-}
-
 /// Agent Markdown in kit text. Chat parts follow the transcript turn model
 /// (STANDARDS STATE-16, KIT-41): this part is the prose of a reply or a
 /// thought; it never draws a turn's controls.
@@ -113,7 +99,6 @@ class KitMarkdown extends StatefulWidget {
     this.onOpenCode,
     this.codeLanguage,
     this.streaming = false,
-    this.useChatFont = false,
   }) : assert(
          role == KitTextRole.body || role == KitTextRole.secondary,
          'KitMarkdown runs in body or secondary only',
@@ -152,16 +137,6 @@ class KitMarkdown extends StatefulWidget {
   /// last of them, on their own line. A reply that ends in code, a table or
   /// pictures shows none (the caret never makes a line of its own).
   final bool streaming;
-
-  /// Use the device's chosen chat family for prose, not for code or paths.
-  final bool useChatFont;
-
-  /// The same style used to paint the prose, for measuring a prompt bubble.
-  TextStyle proseStyleOf(BuildContext context) => KitText.styleOf(
-    context,
-    role,
-    tone: tone,
-  ).copyWith(fontFamily: useChatFont ? KitChatFont.familyOf(context) : null);
 
   /// Conservative path test, moved from markdown.dart: multi-segment, no
   /// spaces, no scheme, anchored (/, ~/, ./) or ending in an extension.
@@ -309,7 +284,6 @@ class _KitMdScope extends InheritedWidget {
   const _KitMdScope({
     required this.role,
     required this.tone,
-    required this.proseFontFamily,
     required this.selectable,
     required this.interactive,
     required this.highlighter,
@@ -331,7 +305,6 @@ class _KitMdScope extends InheritedWidget {
 
   final KitTextRole role;
   final KitTextTone? tone;
-  final String? proseFontFamily;
   final bool selectable;
   final bool interactive;
   final KitMarkdownHighlighter? highlighter;
@@ -347,7 +320,6 @@ class _KitMdScope extends InheritedWidget {
   bool updateShouldNotify(_KitMdScope old) =>
       role != old.role ||
       tone != old.tone ||
-      proseFontFamily != old.proseFontFamily ||
       selectable != old.selectable ||
       interactive != old.interactive ||
       highlighter != old.highlighter ||
@@ -725,9 +697,6 @@ class _KitMarkdownState extends State<KitMarkdown> {
       fadeNew: fadeNew,
       role: widget.role,
       tone: widget.tone,
-      proseFontFamily: widget.useChatFont
-          ? KitChatFont.familyOf(context)
-          : null,
       selectable: widget.selectable,
       interactive: widget.interactive,
       highlighter: widget.highlighter,

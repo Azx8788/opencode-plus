@@ -28,11 +28,14 @@ void runWidgetOverlayApp() {
 Future<void> _start() async {
   var appearance = AppAppearance.dark;
   var themePack = ThemePackId.opencode;
+  String? fontFamily;
   try {
     // Only the plain display preferences; no secure storage is touched.
     final store = ProfileStore(prefs: await SharedPreferences.getInstance());
     appearance = store.appearance;
     themePack = store.themePack;
+    await store.appFonts.ready;
+    fontFamily = store.appFonts.value.family;
   } on Object {
     // Unreadable preferences: the app's defaults (dark, OpenCode).
   }
@@ -54,6 +57,7 @@ Future<void> _start() async {
       launch: launch,
       appearance: appearance,
       themePack: themePack,
+      fontFamily: fontFamily,
     ),
   );
 }
@@ -65,12 +69,14 @@ class WidgetOverlayApp extends StatelessWidget {
     required this.launch,
     this.appearance = AppAppearance.dark,
     this.themePack = ThemePackId.opencode,
+    this.fontFamily,
   });
 
   final WidgetOverlayApi api;
   final WidgetOverlayLaunch launch;
   final AppAppearance appearance;
   final ThemePackId themePack;
+  final String? fontFamily;
 
   @override
   Widget build(BuildContext context) {
@@ -84,10 +90,10 @@ class WidgetOverlayApp extends StatelessWidget {
         AppAppearance.light => ThemeMode.light,
         AppAppearance.dark || AppAppearance.saver => ThemeMode.dark,
       },
-      theme: AppTheme.light(pack),
+      theme: AppTheme.light(pack, null, fontFamily),
       darkTheme: appearance == AppAppearance.saver
-          ? AppTheme.saver(pack)
-          : AppTheme.dark(pack),
+          ? AppTheme.saver(pack, null, fontFamily)
+          : AppTheme.dark(pack, null, fontFamily),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       localeListResolutionCallback: resolveAppLocales,
