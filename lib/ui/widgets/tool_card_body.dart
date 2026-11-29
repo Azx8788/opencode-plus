@@ -967,9 +967,13 @@ KitStepCommand? _stepCommandOf(
       l10n.toolCardExitFailed(exit),
     if (metadata['truncated'] == true) l10n.chatUiTruncated,
   ];
+  final inlineOutput = withOutput ? _inline(output) : '';
   return KitStepCommand(
     command: command,
-    output: withOutput ? _inline(output) : '',
+    output: inlineOutput,
+    fullOutput: withOutput && inlineOutput.length < output.length
+        ? output
+        : null,
     caption: outcome.isEmpty ? null : outcome.join(' · '),
     copyLabel: l10n.toolCardCopyCommand,
     onOpenFull: (text) => showFilePreviewSheet(

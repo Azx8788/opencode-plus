@@ -93,6 +93,7 @@ class KitStepCommand {
   const KitStepCommand({
     required this.command,
     this.output = '',
+    this.fullOutput,
     this.caption,
     this.copyLabel,
     this.onOpenFull,
@@ -101,8 +102,13 @@ class KitStepCommand {
   /// The command as it was run.
   final String command;
 
-  /// What it printed, ANSI already stripped by the host.
+  /// What it printed, ANSI already stripped by the host and bounded for inline
+  /// display. [fullOutput] retains the source when this is only an excerpt.
   final String output;
+
+  /// The complete output when [output] was capped. Only processed when opening
+  /// the full reader, never split or laid out on the transcript.
+  final String? fullOutput;
 
   /// How it ended, in words ("Exit code 1 · failed"), under the output.
   final String? caption;
@@ -110,8 +116,8 @@ class KitStepCommand {
   /// The copy icon's tooltip and word ("Copy command"); null reads "Copy".
   final String? copyLabel;
 
-  /// Opens an output too long to show in place (more than [inlineCap] lines)
-  /// elsewhere; it gets the whole output.
+  /// Opens an output too long to show in place elsewhere; it gets the whole
+  /// redacted output, including [fullOutput] when the host capped [output].
   final ValueChanged<String>? onOpenFull;
 
   /// Lines shown before "Show all".
@@ -1417,12 +1423,21 @@ class _CommandBoxState extends State<_CommandBox> {
     final total = lines.length;
     final cap = _all ? KitStepCommand.inlineCap : KitStepCommand.previewLines;
     final shown = lines.take(cap).toList();
-    final more = !_all && total > KitStepCommand.previewLines;
+    final opensFull =
+        data.onOpenFull != null &&
+        (data.fullOutput != null || total > KitStepCommand.inlineCap);
+    // An already expanded streaming result can still outgrow the inline
+    // budget. Keep its full-reader action even after "Show all" was used.
+    final more = opensFull || (!_all && total > KitStepCommand.previewLines);
     final caption = data.caption;
 
     void showAll() {
-      if (total > KitStepCommand.inlineCap && data.onOpenFull != null) {
-        data.onOpenFull!(printed);
+      if (opensFull) {
+        data.onOpenFull!(
+          data.fullOutput == null
+              ? printed
+              : KitRedact.text(data.fullOutput!).trimRight(),
+        );
         return;
       }
       setState(() => _all = true);
@@ -1479,7 +1494,9 @@ class _CommandBoxState extends State<_CommandBox> {
                           alignment: AlignmentDirectional.centerStart,
                           child: KitButton.tertiary(
                             key: const ValueKey('kit-step-show-all'),
-                            label: l10n.kitCodeShowAll(total),
+                            label: opensFull
+                                ? l10n.kitCodeOpenFull
+                                : l10n.kitCodeShowAll(total),
                             onPressed: showAll,
                           ),
                         ),

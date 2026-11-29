@@ -419,6 +419,112 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final entry in {
+    'line limit': [
+      ...List.generate(201, (index) => 'output-line-$index'),
+      'password=fixture-sensitive-value',
+    ].join('\n'),
+    'character limit': '${''.padRight(20001, 'x')}\nlast-output-line',
+  }.entries) {
+    testWidgets('shell output beyond the ${entry.key} opens the full reader', (
+      tester,
+    ) async {
+      await mount(tester, [
+        _message('a1', [_tool('a1', 'call-1', output: entry.value)]),
+      ]);
+      expect(find.byType(KitViewer), findsNothing);
+      expect(find.text('output-line-6'), findsNothing);
+      final open = find.byKey(const ValueKey('kit-step-show-all'));
+      expect(open, findsOneWidget);
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+
+      final viewer = find.byType(KitViewer);
+      expect(viewer, findsOneWidget);
+      final code = tester.widget<KitCodeBlock>(
+        find.descendant(of: viewer, matching: find.byType(KitCodeBlock)),
+      );
+      expect(code.text, KitRedact.text(entry.value));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets(
+    'shell output can open the full reader after expanding a streaming preview',
+    (tester) async {
+      final initial = List.generate(
+        12,
+        (index) => 'output-line-$index',
+      ).join('\n');
+      final complete = List.generate(
+        201,
+        (index) => 'output-line-$index',
+      ).join('\n');
+      await mount(tester, [
+        _message('a1', [
+          _tool('a1', 'call-1', status: 'running', output: initial),
+        ], finished: false),
+      ], running: true);
+      final open = find.byKey(const ValueKey('kit-step-show-all'));
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(find.text('output-line-11'), findsOneWidget);
+      expect(open, findsNothing);
+
+      await mount(tester, [
+        _message('a1', [_tool('a1', 'call-1', output: complete)]),
+      ]);
+      expect(open, findsOneWidget);
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      final viewer = find.byType(KitViewer);
+      expect(viewer, findsOneWidget);
+      final code = tester.widget<KitCodeBlock>(
+        find.descendant(of: viewer, matching: find.byType(KitCodeBlock)),
+      );
+      expect(code.text, complete);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  for (final entry in {
+    'line limit': List.generate(
+      200,
+      (index) => 'output-line-$index',
+    ).join('\n'),
+    'character limit': ''.padRight(20000, 'x'),
+  }.entries) {
+    testWidgets('shell output at the ${entry.key} stays inline', (
+      tester,
+    ) async {
+      await mount(tester, [
+        _message('a1', [_tool('a1', 'call-1', output: entry.value)]),
+      ]);
+      final command = tester
+          .widget<KitToolRow>(find.byType(KitToolRow))
+          .command!;
+      expect(command.output, entry.value);
+      expect(command.fullOutput, isNull);
+      final open = find.byKey(const ValueKey('kit-step-show-all'));
+      if (entry.key == 'line limit') {
+        await tester.ensureVisible(open);
+        await tester.tap(open);
+        await tester.pumpAndSettle();
+        expect(find.text('output-line-199'), findsOneWidget);
+      } else {
+        expect(open, findsNothing);
+      }
+      expect(find.byType(KitViewer), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets(
     'show steps can be manually collapsed, collapse-all survives recycling',
     (tester) async {
