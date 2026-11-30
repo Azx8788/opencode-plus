@@ -128,7 +128,8 @@ jobs:
       - name: Flutter smoke and regression tests
         run: |
           python3 tool/prepare_usage_qa_fonts.py
-          flutter test --total-shards 4 --shard-index ${{ matrix.shard }}
+          SHARD_INDEX=$(( ${{ matrix.shard }} - 1 ))
+          flutter test --total-shards 4 --shard-index "$SHARD_INDEX"
 
       - name: Upload conversation layout captures
         if: always()
