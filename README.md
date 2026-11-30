@@ -11,7 +11,7 @@ documents are now OpenCode Plus, while the application id stays
 `com.azx8788.opencode.mini` so an existing install upgrades in place instead
 of losing its servers and its Ubuntu.
 
-中文概览见 [opencodePlus项目介绍.md](opencodePlus项目介绍.md)；面向维护者的历史审计快照见 [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)。
+中文概览见 [opencodePlus项目介绍.md](opencodePlus项目介绍.md)；面向维护者的历史审计快照见 [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)；最近一次全量代码审核（含两个缺陷的调查与修复记录）见 [审核.md](审核.md)。
 
 ## What it does
 
