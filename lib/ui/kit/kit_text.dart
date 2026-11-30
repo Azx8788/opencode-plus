@@ -255,17 +255,44 @@ class KitText extends StatelessWidget {
     required double max,
     double factor = 1.0,
   }) {
-    final scale = scaler.scale(1) * factor;
+    final scale = layoutScaleOf(scaler) * factor;
     return TextScaler.linear(scale > max ? max : scale);
   }
 
+  /// The size the layout questions are asked about: a body line's 20 dp.
+  static const _layoutProbe = 20.0;
+
+  /// How much larger text really is, measured where it matters.
+  ///
+  /// `TextScaler.scale(1)` answers for a 1 dp glyph, and Android 14's
+  /// non-linear scaling barely grows one: at 200 % text it still reports
+  /// about 1.0, so every "stack this at large text" branch stayed off exactly
+  /// where it was needed. Measuring at body size gives the ratio the words on
+  /// screen actually have. Linear scalers answer the same either way.
+  static double layoutScaleOf(TextScaler scaler) =>
+      scaler.scale(_layoutProbe) / _layoutProbe;
+
+  /// [layoutScaleOf] for [context]'s text scaler.
+  static double layoutScale(BuildContext context) =>
+      layoutScaleOf(MediaQuery.textScalerOf(context));
+
   /// The app root's text scale: [appScaler] with the person's own text size
-  /// ([size], Settings > Appearance > Text size) easing in on a change.
+  /// ([size], Settings > Appearance > Text size) easing in on a change, and
+  /// [fontFactor] on top of it for the face they chose (Settings > This app >
+  /// App font > Text size): faces differ in how large their glyphs are drawn
+  /// inside the same em, so a face drawn small needs its words grown to read
+  /// at the size the interface was designed around.
   static Widget appScale({
     required ValueListenable<KitTextSize> size,
     required double max,
     required Widget child,
-  }) => _AppTextScale(size: size, max: max, child: child);
+    double fontFactor = 1,
+  }) => _AppTextScale(
+    size: size,
+    max: max,
+    fontFactor: fontFactor,
+    child: child,
+  );
 
   /// Stops [child]'s text growing past [max] times its size, for a page
   /// title that must stay whole (A11Y-8: only kit parts clamp text scale).
@@ -1071,10 +1098,12 @@ class _AppTextScale extends StatelessWidget {
     required this.size,
     required this.max,
     required this.child,
+    this.fontFactor = 1,
   });
 
   final ValueListenable<KitTextSize> size;
   final double max;
+  final double fontFactor;
   final Widget child;
 
   @override
@@ -1094,7 +1123,7 @@ class _AppTextScale extends StatelessWidget {
             textScaler: KitText.appScaler(
               MediaQuery.textScalerOf(context),
               max: max,
-              factor: factor,
+              factor: factor * fontFactor,
             ),
           ),
           child: child!,

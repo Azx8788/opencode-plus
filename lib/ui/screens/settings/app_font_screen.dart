@@ -161,7 +161,39 @@ class _AppFontScreenState extends State<AppFontScreen> {
                 selectable: false,
                 interactive: false,
               ),
-              SizedBox(height: tokens.space4),
+              SizedBox(height: tokens.space5),
+              // Faces differ in how large their glyphs are drawn inside the
+              // same em; this is the one control that makes a face drawn small
+              // read at the size the interface was designed around.
+              KitSectionLabel(copy.appFontScaleTitle),
+              SizedBox(height: tokens.space2),
+              KitText(copy.appFontScaleBody, role: KitTextRole.secondary),
+              SizedBox(height: tokens.space3),
+              KitStepSlider<int>(
+                key: const ValueKey('app-font-scale'),
+                semanticsLabel: copy.appFontScaleTitle,
+                steps: [
+                  for (final percent in AppFontStore.scalePercents)
+                    KitSliderStep(
+                      key: ValueKey('app-font-scale-$percent'),
+                      value: percent,
+                      label: copy.appFontScalePercent('$percent'),
+                    ),
+                ],
+                selected: (library.scale * 100).round(),
+                onChanged: _busy
+                    ? null
+                    : (percent) => unawaited(
+                        _run((_) async {
+                          await widget.store.setScale(
+                            library.selected,
+                            percent / 100,
+                          );
+                          return null;
+                        }),
+                      ),
+              ),
+              SizedBox(height: tokens.space5),
               KitText(copy.appFontFileHelp, role: KitTextRole.secondary),
               SizedBox(height: tokens.space2),
               KitButton.secondary(
