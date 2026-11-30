@@ -4,6 +4,22 @@ This project is in public alpha. Only the newest preview is supported.
 
 ## Unreleased integration
 
+  * The QQ manager agent can use models already connected in Providers. Its
+    settings no longer ask for a separate endpoint or API key, and its model
+    selection does not change the executor's model.
+  * Telegram receiving uses JSON POST and reuses a healthy connection. A
+    dropped or timed-out long poll automatically retries with a shorter wait.
+    Errors identify the API method and DNS, TLS, timeout or response failure;
+    token verification is no longer presented as proof that receiving works.
+    The Telegram page can reconnect the receiver without resetting its session.
+  * New personal QQ configurations start with SnowLuma. On Android, Message
+    channels has a separate Local SnowLuma manager for verifying, importing
+    and running an existing ARM64 archive in built-in Ubuntu. The initial
+    WebUI token can be copied from the manager or from above the WebUI. The
+    guide stays focused on connecting and testing OneBot. The app never downloads
+    SnowLuma or signs in to QQ, and existing LLBot and NapCat configs are preserved.
+  * Message channels shows verified account cards with connection state and an
+    edit shortcut. Unverified drafts and a running SnowLuma WebUI are not accounts.
   * The subagent draft catalogue accepts OpenCode V2's bare project arrays as
     well as data envelopes. A read/parse failure no longer tells the person
     that an otherwise working server must be connected first.
@@ -18,6 +34,9 @@ This project is in public alpha. Only the newest preview is supported.
   * Includes the LLBot local console and the verified send-pipeline changes.
   * Subagent model pools can be drafted locally per server and project. They do
     not change agent execution or permissions.
+  * A compaction notice opens its summary with a tap. Additional instructions,
+    retention of recent turns, and compaction reversal are only offered when
+    the server reports support for the corresponding operation.
 
 ## 0.3.36+45 — 2026-11-30
 

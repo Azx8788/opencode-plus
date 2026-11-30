@@ -1,4 +1,4 @@
-/// The manager model's own configuration, kept apart from the executor's.
+/// The manager's own model selection, kept apart from the executor's.
 ///
 /// The executor is whatever the OpenCode server is configured with; the
 /// manager is a separate model the person picks here. They are allowed to be
@@ -12,57 +12,83 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../domain/models.dart';
+import '../../ui/kit/kit_redact.dart';
+
 @immutable
 class ManagerAgentConfig {
   const ManagerAgentConfig({
     this.enabled = false,
-    this.baseUrl = '',
-    this.model = '',
+    this.providerModel,
+    this.profileID,
     this.maxSteps = 6,
+    this.legacyBaseUrl = '',
+    this.legacyModel = '',
   });
 
   /// Off by default: with it off, channels behave exactly as before.
   final bool enabled;
 
-  /// `https://host/v1`, or the full `…/chat/completions` URL.
-  final String baseUrl;
+  /// A selection from the built-in OpenCode server, not a copy of its settings.
+  final ModelRef? providerModel;
+  final String? profileID;
 
-  final String model;
+  /// Kept only for an existing manager until the person switches to a provider.
+  final String legacyBaseUrl;
+  final String legacyModel;
 
   /// How many model round trips one request may take before the manager gives
   /// up. A loop that keeps calling tools is a bug, not a conversation.
   final int maxSteps;
 
-  bool get configured => baseUrl.trim().isNotEmpty && model.trim().isNotEmpty;
+  bool get usesLegacy =>
+      providerModel == null &&
+      legacyBaseUrl.trim().isNotEmpty &&
+      legacyModel.trim().isNotEmpty;
+
+  bool get configured => providerModel != null
+      ? profileID?.trim().isNotEmpty == true &&
+            providerModel!.providerID.trim().isNotEmpty &&
+            providerModel!.modelID.trim().isNotEmpty
+      : usesLegacy;
 
   bool get ready => enabled && configured;
 
-  ManagerAgentConfig copyWith({
-    bool? enabled,
-    String? baseUrl,
-    String? model,
-    int? maxSteps,
-  }) => ManagerAgentConfig(
-    enabled: enabled ?? this.enabled,
-    baseUrl: baseUrl ?? this.baseUrl,
-    model: model ?? this.model,
-    maxSteps: maxSteps ?? this.maxSteps,
-  );
+  ManagerAgentConfig copyWith({bool? enabled, int? maxSteps}) =>
+      ManagerAgentConfig(
+        enabled: enabled ?? this.enabled,
+        providerModel: providerModel,
+        profileID: profileID,
+        maxSteps: maxSteps ?? this.maxSteps,
+        legacyBaseUrl: legacyBaseUrl,
+        legacyModel: legacyModel,
+      );
 
   Map<String, Object?> toJson() => {
     'enabled': enabled,
-    'baseUrl': baseUrl,
-    'model': model,
+    if (providerModel != null) 'providerModel': providerModel!.toJson(),
+    'profileID': ?profileID,
+    if (usesLegacy) ...{'baseUrl': legacyBaseUrl, 'model': legacyModel},
     'maxSteps': maxSteps,
   };
 
-  static ManagerAgentConfig fromJson(Map<String, Object?> json) =>
-      ManagerAgentConfig(
-        enabled: json['enabled'] == true,
-        baseUrl: json['baseUrl']?.toString() ?? '',
-        model: json['model']?.toString() ?? '',
-        maxSteps: (json['maxSteps'] as num?)?.toInt() ?? 6,
-      );
+  static ManagerAgentConfig fromJson(Map<String, Object?> json) {
+    final raw = json['providerModel'];
+    final providerID = raw is Map ? raw['providerID'] : null;
+    final modelID = raw is Map ? raw['modelID'] : null;
+    final owner = json['profileID'];
+    final steps = json['maxSteps'];
+    return ManagerAgentConfig(
+      enabled: json['enabled'] == true,
+      providerModel: providerID is String && modelID is String
+          ? ModelRef(providerID: providerID, modelID: modelID)
+          : null,
+      profileID: owner is String ? owner : null,
+      maxSteps: steps is int && steps > 0 ? steps : 6,
+      legacyBaseUrl: raw == null ? json['baseUrl']?.toString() ?? '' : '',
+      legacyModel: raw == null ? json['model']?.toString() ?? '' : '',
+    );
+  }
 }
 
 class ManagerConfigStore {
@@ -91,37 +117,35 @@ class ManagerConfigStore {
   }
 
   Future<void> save(ManagerAgentConfig config) async {
-    final url = config.baseUrl.trim();
-    if (url.isNotEmpty) {
-      final uri = Uri.tryParse(url);
+    if (config.maxSteps < 1) {
+      throw const FormatException('管理代理的工具步数必须大于 0。');
+    }
+    if (config.enabled && !config.configured) {
+      throw const FormatException('启用管理代理前请从已配置的供应商中选择模型。');
+    }
+    if (config.enabled && config.usesLegacy) {
+      final uri = Uri.tryParse(config.legacyBaseUrl.trim());
       if (uri == null ||
           (uri.scheme != 'https' && uri.scheme != 'http') ||
           uri.host.isEmpty) {
-        throw const FormatException('管理模型地址需要以 https:// 或 http:// 开头，并包含主机。');
+        throw const FormatException('旧版管理模型地址无效，请改用已配置的供应商。');
+      }
+      if ((await loadLegacyApiKey()).isEmpty) {
+        throw const FormatException('旧版管理模型无法使用，请改用已配置的供应商。');
       }
     }
-    if (config.enabled && (url.isEmpty || config.model.trim().isEmpty)) {
-      throw const FormatException('启用管理代理前需要填写地址和模型名。');
+    if (!await _preferences.setString(
+      _configKey,
+      jsonEncode(config.toJson()),
+    )) {
+      throw const FormatException('无法保存管理代理设置。');
     }
-    if (config.enabled) {
-      final key = await _secureStorage.read(key: _apiKeyKey);
-      if (key == null || key.trim().isEmpty) {
-        throw const FormatException('启用管理代理前需要填写 API Key。');
-      }
-    }
-    await _preferences.setString(_configKey, jsonEncode(config.toJson()));
   }
 
-  Future<String> loadApiKey() async =>
-      await _secureStorage.read(key: _apiKeyKey) ?? '';
-
-  Future<void> saveApiKey(String value) async {
-    final trimmed = value.trim();
-    if (trimmed.isEmpty) {
-      await _secureStorage.delete(key: _apiKeyKey);
-      return;
-    }
-    await _secureStorage.write(key: _apiKeyKey, value: trimmed);
+  Future<String> loadLegacyApiKey() async {
+    final key = (await _secureStorage.read(key: _apiKeyKey))?.trim() ?? '';
+    KitRedact.registerKnownSecret(key);
+    return key;
   }
 
   Future<void> clear() async {

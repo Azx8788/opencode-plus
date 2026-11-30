@@ -8,13 +8,16 @@ This page is the user-facing walkthrough. For the design behind it, read
 1. Connect OpenCode Plus to the OpenCode server on this phone.
 2. Open a project folder. A channel message with no project open is refused with
    an explanation instead of being silently dropped.
-3. Settings → 消息渠道 lists the three channels and their state.
+3. Settings → 消息渠道 lists the three channels and their state. The **已验证账号**
+   cards show verified accounts and link back to their settings. A saved credential
+   alone does not make an account verified.
 
 ```
 消息渠道
+  ├── 本机 SnowLuma               (Android; runtime and WebUI access)
   ├── Telegram                    (official Bot API, long polling)
   ├── QQ 官方机器人                (Tencent Open Platform)
-  └── QQ 普通账号（OneBot 11）      (one-tap local LLBot or a manual service)
+  └── QQ 普通账号（OneBot 11）      (self-managed SnowLuma, NapCat or LLBot)
 ```
 
 ## Telegram
@@ -34,6 +37,16 @@ Telegram bot entry. Both open the same page.
 
 The relay removes any webhook and publishes the command menu when it starts, so a
 leftover webhook cannot leave it "connected but deaf".
+
+**Token verification succeeds but receiving fails:** verification calls `getMe`
+and (for an ID binding) `getChat`; it does not test the `getUpdates` receiver.
+The receiver uses JSON POST, reuses a healthy connection, and shortens its
+server-side wait from 25 to 10, then 5 seconds when a receive connection is
+interrupted or times out, keeping the confirmed update offset across retries.
+Use **重新连接消息接收** to retry immediately with the same session. If it still
+fails, the status names the failing method and distinguishes DNS, TLS,
+connection, timeout, invalid-response and API errors. Share that status text
+when reporting the problem; it never contains the Bot Token.
 
 ## QQ official bot
 
@@ -55,13 +68,23 @@ permission shows as unavailable rather than failing quietly.
 
 Settings → 消息渠道 → **QQ 普通账号（OneBot 11）**.
 
-1. On Android ARM64 with built-in Ubuntu installed, choose **本机 LLBot 一键部署**
+For a new connection, use **SnowLuma → SnowLuma 配置指南** for OneBot settings.
+On Android, **消息渠道 → 本机 SnowLuma** separately manages import, start/stop,
+and the initial management page access token. The app verifies the ARM64 archive
+you selected before importing into built-in Ubuntu; it never downloads SnowLuma
+or signs in to QQ. See [SnowLuma setup and upstream policy](SNOWLUMA_SETUP.md).
+
+**Legacy LLBot** is still available when selected, or from the Linux manager.
+The upstream site has closed new registrations. This path requires an existing
+valid LLBot Auth Token and does not migrate any saved connection.
+
+1. On Android ARM64 with built-in Ubuntu installed, choose **管理本机 LLBot**
    and press **一键部署并启动**. The app downloads the official LLBot v8.3.2
    ARM64 runtime (about 89 MB, Node included), verifies it, installs it (about
    172 MB), prepares random local credentials and starts the console.
 2. Copy the generated WebUI password on that page and open the embedded WebUI.
-   Obtain the separate upstream **LLBot Auth Token** from
-   <https://auth.luckylillia.com>, enter it in the WebUI, then scan the QQ QR code.
+   Enter your existing upstream **LLBot Auth Token** in the WebUI, then scan
+   the QQ QR code.
 3. Choose **使用本机连接** to return `ws://127.0.0.1:3001/` and the generated
    OneBot access token to the form. The listener starts after QQ login; a ready
    WebUI alone does not mean QQ is online. Confirm the QQ account number.
@@ -115,7 +138,7 @@ Rules that hold on every channel:
 3. Press "Test" — it verifies credentials and reachability without sending a
    message.
 4. Remember the boundaries: a passive QQ reply expires after 5 minutes; Android
-   may suspend the app in the background; LLBot must be running.
+    may suspend the app in the background; your OneBot service must be running.
 
 Messages that could not be sent are kept in the outbox and retried a few times.
 They are never used as a reason to run the agent again — a delivery failure is

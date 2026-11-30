@@ -59,7 +59,12 @@ import '../paseo/tested_versions.dart';
 import '../paseo/transport.dart' show PaseoFailure, PaseoFailureKind;
 import '../domain/form_request.dart';
 import '../api2/models.dart'
-    show Api2Delivery, Api2FormInfo, Api2InboxCancel, Api2InboxItem;
+    show
+        Api2Delivery,
+        Api2FormInfo,
+        Api2InboxCancel,
+        Api2InboxItem,
+        Api2ModelRef;
 import '../domain/product_repository.dart';
 import '../domain/server_gateway.dart';
 import '../domain/server_probe.dart';
@@ -80,7 +85,8 @@ import '../api2/gateway.dart';
 import '../api2/gateway_mappers.dart' show api2ServerCapabilities;
 import '../api2/gateway_operations.dart';
 import '../api2/subagent_settings_catalog.dart';
-import '../api2/transport.dart' show Api2AuthRequired;
+import '../api2/transport.dart'
+    show Api2AuthRequired, Api2Error, Api2NetworkError;
 import '../domain/subagent_settings.dart';
 import '../background/attention_tile_snapshot.dart';
 import '../background/live_background.dart';
@@ -133,6 +139,7 @@ import '../telegram/telegram_bot.dart';
 import '../channels/channel_agent_port.dart';
 import '../channels/channel_hub.dart';
 import '../channels/channel_sessions.dart';
+import '../channels/manager/manager_client.dart' show ManagerModelError;
 import 'task_trace.dart';
 import '../domain/task_trace.dart';
 import '../api2/task_trace.dart';
@@ -374,6 +381,8 @@ class ConnectionController extends ChangeNotifier
     supported: _telegramSupported,
     addHostListener: addListener,
     removeHostListener: removeListener,
+    generateManagerText: _generateChannelManagerText,
+    managerModelAvailable: _channelManagerModelAvailable,
   );
 
   /// Answers to agents' requests held briefly so they can be undone (see
@@ -1193,6 +1202,81 @@ class ConnectionController extends ChangeNotifier
   }
 
   // -------------------------------------------------------- message channels
+
+  /// Which app-owned server's provider catalogue can be used by this manager.
+  String? get channelManagerProfileID {
+    final owner = _connectedProfile;
+    return _telegramSupported() && owner?.id == profile?.id ? owner?.id : null;
+  }
+
+  /// The same provider models offered in Settings, except for disabled or
+  /// hidden models and entries intended for media rather than text.
+  List<CatalogModel> get channelManagerModels {
+    final snapshot = catalog;
+    if (channelManagerProfileID == null || snapshot == null) return const [];
+    final active = {
+      for (final provider in snapshot.providers)
+        if (provider.enabled) provider.id,
+    };
+    final metadata = {
+      for (final provider in providers?.providers ?? <ProviderInfo>[])
+        provider.id: provider.modelData,
+    };
+    return snapshot.models
+        .where((model) {
+          final type = metadata[model.providerID]?[model.id]?['type'];
+          return model.enabled &&
+              active.contains(model.providerID) &&
+              (type == null || type == 'chat') &&
+              isModelEnabled(
+                ModelRef(providerID: model.providerID, modelID: model.id),
+              );
+        })
+        .toList(growable: false);
+  }
+
+  bool _channelManagerModelAvailable(String profileID, ModelRef model) =>
+      profileID == channelManagerProfileID &&
+      channelManagerModels.any(
+        (candidate) =>
+            candidate.providerID == model.providerID &&
+            candidate.id == model.modelID,
+      );
+
+  Future<String> _generateChannelManagerText(
+    String profileID,
+    ModelRef model,
+    String prompt,
+  ) async {
+    final gateway = api;
+    if (gateway is! Api2Gateway ||
+        !_channelManagerModelAvailable(profileID, model)) {
+      throw const ManagerModelError('所选管理模型不可用。');
+    }
+    final revision = locationRevision;
+    try {
+      final answer = await gateway.client.generateText(
+        model: Api2ModelRef(id: model.modelID, providerID: model.providerID),
+        prompt: prompt,
+      );
+      if (!identical(api, gateway) ||
+          profileID != channelManagerProfileID ||
+          revision != locationRevision ||
+          !_channelManagerModelAvailable(profileID, model)) {
+        throw const ManagerModelError('本机 OpenCode 的连接或模型已变更。');
+      }
+      return answer;
+    } on Api2Error catch (error) {
+      // Never display or store a provider's response body, which can echo
+      // private channel text or provider headers.
+      throw ManagerModelError(switch (error) {
+        Api2NetworkError(timedOut: true) => '管理模型响应超时。',
+        _ when error.statusCode == 401 || error.statusCode == 403 =>
+          '管理模型未获授权，请检查供应商的连接状态。',
+        _ => '本机 OpenCode 无法调用所选管理模型。',
+      });
+    }
+  }
 
   /// Sends one channel prompt through the app's normal prompt path.
   ///

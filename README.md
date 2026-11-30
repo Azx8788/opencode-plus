@@ -32,20 +32,21 @@ of losing its servers and its Ubuntu.
   plus brief progress notices. Pair from a Telegram link or by username;
   manual numeric ID setup still works. The bot token stays in Android secure storage.
   See [docs/TELEGRAM_BOT.md](docs/TELEGRAM_BOT.md) for setup and limits.
-- **A manager agent for the chat side (optional)**: a separate model reads each
-  channel message, decides whether to hand it to the executor, and writes what
-  the person sees — with `submit_task` / `send_message` / `get_task_status`
+- **A manager agent for QQ (optional)**: select a model from your existing
+  providers to review messages, decide what goes to the executor, and write
+  what the person sees — with `submit_task` / `send_message` / `get_task_status`
   tools that cannot address another chat or approve a permission. Off by
   default; when it is on but unreachable, the plain relay runs as a fallback.
   Tasks and their delivery are recorded separately, so "the agent finished" and
   "the person was told" are two different facts. See
   [docs/CHANNELS_MANAGER.md](docs/CHANNELS_MANAGER.md).
 - **Three message channels on one engine**: Telegram, an official QQ bot from
-  the Tencent Open Platform, and a personal QQ account through LLBot, NapCat or
-  SnowLuma. On Android, **This phone → Linux → LLBot one-click deployment**
-  installs and starts LLBot in the built-in Ubuntu; the same entry is available
-  from personal-QQ settings. Authorization and QQ login happen in its local
-  console. External OneBot services still support either connection direction.
+  the Tencent Open Platform, and a personal QQ account over OneBot 11. New
+  connections start with the [SnowLuma setup guide](docs/SNOWLUMA_SETUP.md) for a
+  service you run yourself. On Android, the separate Local SnowLuma module in
+  Message channels manages the runtime and its initial WebUI token. The channel
+  overview shows verified accounts. Existing NapCat and LLBot connections stay
+  in place; local LLBot deployment is a legacy option for people with a valid Auth Token.
   Same commands, same allowlists, same session isolation, same
   delivery rules; each channel keeps its own configuration, capabilities and
   limits. See [docs/CHANNELS.md](docs/CHANNELS.md),
@@ -136,6 +137,12 @@ install" should not depend on knowing which button creates a release:
 The run summary of the `package` job also prints the file name, size and
 SHA256 of what it built, so a run answers "is there an APK" without opening
 the Releases page.
+
+For a manual message-channel build, select `test_scope: channels` and leave
+`package_only` unchecked. This runs static analysis, Telegram and QQ channel
+tests, local QQ deployment tests, and send-pipeline regressions. It uploads an
+APK artifact without publishing a release. The default `full` mode keeps the
+complete checks; `package_only` skips verification entirely.
 
 Their `versionCode` is `100000 + run_number`, so a build made *after* a release
 carries a higher code and will refuse to be replaced by that release; uninstall
@@ -318,10 +325,12 @@ iOS 与桌面工程、多语言（仅中英）、Shorebird 热更新、文档站
 常见改动步骤和故障排查表。
 
 消息渠道在「设置 → 对话 → 消息渠道」统一管理：Telegram、QQ 官方机器人、
-QQ 普通账号（LLBot + OneBot 11）共用同一套指令、白名单、会话隔离与投递规则，
+QQ 普通账号（OneBot 11）共用同一套指令、白名单、会话隔离与投递规则，
 各自保留独立配置、能力声明和平台限制。
-可在「此手机 → Linux → LLBot 一键部署」或 QQ 普通账号页安装并启动本机 LLBot，
-随后在内置管理页完成授权和扫码登录；仍可连接自行部署的 OneBot 服务。
+新配置优先连接自行运行的 [SnowLuma](docs/SNOWLUMA_SETUP.md)。Android 上的「消息渠道 →
+本机 SnowLuma」单独管理 ARM64 发行包校验、导入、启动和管理页初始访问令牌。App 不下载
+SnowLuma，也不代替用户登录 QQ。「已验证账号」卡片展示通过渠道验证的账号。
+已有 NapCat、LLBot 配置不会自动切换；本机 LLBot 为已有有效 Auth Token 的用户保留。
 详见
 [docs/CHANNELS.md](docs/CHANNELS.md)、[docs/QQ_CHANNELS.md](docs/QQ_CHANNELS.md)
 与 [docs/CHANNELS_LIMITATIONS.md](docs/CHANNELS_LIMITATIONS.md)。

@@ -73,7 +73,7 @@ class ChannelManagerAgent {
     this.clock,
   });
 
-  final ManagerModelClient client;
+  final ManagerModel client;
   final int maxSteps;
   final int historyLimit;
   final DateTime Function()? clock;
@@ -247,6 +247,7 @@ class ChannelManagerAgent {
     var spoke = false;
     var silent = false;
     String? reason;
+    final delivered = <String>[];
 
     for (var step = 0; step < maxSteps; step++) {
       final ManagerModelReply reply;
@@ -288,6 +289,7 @@ class ChannelManagerAgent {
         final result = await _execute(call, host);
         if (call.name == 'send_message' && result['sent'] == true) {
           spoke = true;
+          delivered.add(call.arguments['text'].toString().trim());
         }
         if (call.name == 'stay_silent') {
           silent = true;
@@ -304,17 +306,11 @@ class ChannelManagerAgent {
       if (!reply.hasToolCalls) break;
     }
 
-    // Keep only the person's words and the manager's spoken ones.
+    // Keep what the person actually saw, not draft assistant text. The
+    // server-backed model returns tool plans without assistant text at all.
     history.add(seed);
-    if (messages.isNotEmpty) {
-      final lastAssistant = messages.lastWhere(
-        (message) => message['role'] == 'assistant',
-        orElse: () => const {},
-      );
-      final said = lastAssistant['content']?.toString().trim() ?? '';
-      if (said.isNotEmpty) {
-        history.add({'role': 'assistant', 'content': said});
-      }
+    if (delivered.isNotEmpty) {
+      history.add({'role': 'assistant', 'content': delivered.join('\n')});
     }
     while (history.length > historyLimit) {
       history.removeAt(0);

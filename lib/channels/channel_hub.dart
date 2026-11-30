@@ -16,6 +16,7 @@ import 'channel_tasks.dart';
 import 'manager/manager_agent.dart';
 import 'manager/manager_client.dart';
 import 'manager/manager_config.dart';
+import 'manager/opencode_manager_model.dart';
 import 'channel_outbox.dart';
 import 'channel_provider.dart';
 import 'channel_sessions.dart';
@@ -36,6 +37,7 @@ class ChannelAccountSnapshot {
     this.boundSessionID,
     this.queuedCount = 0,
     this.running = false,
+    this.verifiedAccountId,
   });
 
   final String providerId;
@@ -48,6 +50,10 @@ class ChannelAccountSnapshot {
   final String? boundSessionID;
   final int queuedCount;
   final bool running;
+
+  /// Display identity confirmed on a connection or a saved connection test.
+  /// It says nothing about the channel still being enabled or online.
+  final String? verifiedAccountId;
 
   bool get online => state == ProviderState.online;
 
@@ -75,6 +81,9 @@ class ChannelHub extends ChangeNotifier {
     required bool Function() supported,
     required void Function(VoidCallback listener) addHostListener,
     required void Function(VoidCallback listener) removeHostListener,
+    Future<String> Function(String profileID, ModelRef model, String prompt)?
+    generateManagerText,
+    bool Function(String profileID, ModelRef model)? managerModelAvailable,
   }) : _preferences = preferences,
        _agent = agent,
        _events = events,
@@ -83,7 +92,9 @@ class ChannelHub extends ChangeNotifier {
        _workspace = workspace,
        _supported = supported,
        _addHostListener = addHostListener,
-       _removeHostListener = removeHostListener {
+       _removeHostListener = removeHostListener,
+       _generateManagerText = generateManagerText,
+       _managerModelAvailable = managerModelAvailable {
     config = ChannelConfigStore(
       preferences: preferences,
       secureStorage: secureStorage,
@@ -106,6 +117,13 @@ class ChannelHub extends ChangeNotifier {
   final bool Function() _supported;
   final void Function(VoidCallback listener) _addHostListener;
   final void Function(VoidCallback listener) _removeHostListener;
+  final Future<String> Function(
+    String profileID,
+    ModelRef model,
+    String prompt,
+  )?
+  _generateManagerText;
+  final bool Function(String profileID, ModelRef model)? _managerModelAvailable;
 
   late final ChannelConfigStore config;
   late final ChannelInbox inbox;
@@ -124,6 +142,10 @@ class ChannelHub extends ChangeNotifier {
   OneBot11Config _oneBotConfig = const OneBot11Config();
   OfficialQqProvider? _officialProvider;
   OneBot11Provider? _oneBotProvider;
+  OfficialQqConfig? _officialRuntimeConfig;
+  OneBot11Config? _oneBotRuntimeConfig;
+  int _officialSaves = 0;
+  int _oneBotSaves = 0;
   ChannelConversationEngine? _officialEngine;
   ChannelConversationEngine? _oneBotEngine;
   String? _ownerProfile;
@@ -136,7 +158,9 @@ class ChannelHub extends ChangeNotifier {
   ManagerAgentConfig get managerAgentConfig => _manager;
 
   /// True when the manager is on and has everything it needs to run.
-  bool get managerReady => _managerAgent != null;
+  bool get managerReady =>
+      _managerAgent != null &&
+      (_manager.usesLegacy || _canUseConfiguredModel(_manager));
 
   OneBot11Config get oneBotConfig => _oneBotConfig;
 
@@ -163,8 +187,8 @@ class ChannelHub extends ChangeNotifier {
     _officialConfig = config.loadOfficialQq();
     _oneBotConfig = config.loadOneBot11();
     _manager = managerConfig.load();
-    _managerAgent = await _buildManagerAgent(_manager);
     _ownerProfile = _profileID();
+    await _applyManager(_manager);
     _initialized = true;
     await _applyOfficial();
     await _applyOneBot();
@@ -188,7 +212,7 @@ class ChannelHub extends ChangeNotifier {
     _officialConfig = config.loadOfficialQq();
     _oneBotConfig = config.loadOneBot11();
     _manager = managerConfig.load();
-    _managerAgent = await _buildManagerAgent(_manager);
+    await _applyManager(_manager);
     await _applyOfficial();
     await _applyOneBot();
     _notify();
@@ -228,6 +252,9 @@ class ChannelHub extends ChangeNotifier {
           boundSessionID: _officialEngine?.boundSessionID,
           queuedCount: _officialEngine?.queuedCount ?? 0,
           running: _officialEngine?.isRunning ?? false,
+          verifiedAccountId: _officialSaves == 0
+              ? config.verifiedOfficialAccount(_officialConfig)
+              : null,
         );
       case ChannelProviderIds.oneBot11:
         final provider = _oneBotProvider;
@@ -248,6 +275,9 @@ class ChannelHub extends ChangeNotifier {
           boundSessionID: _oneBotEngine?.boundSessionID,
           queuedCount: _oneBotEngine?.queuedCount ?? 0,
           running: _oneBotEngine?.isRunning ?? false,
+          verifiedAccountId: _oneBotSaves == 0
+              ? config.verifiedOneBotAccount(_oneBotConfig)
+              : null,
         );
       default:
         throw ArgumentError.value(providerId, 'providerId', 'not a QQ channel');
@@ -266,6 +296,7 @@ class ChannelHub extends ChangeNotifier {
     final provider = _officialProvider;
     _officialEngine = null;
     _officialProvider = null;
+    _officialRuntimeConfig = null;
     await engine?.stop();
     await provider?.dispose();
     if (_disposed || !_initialized) return;
@@ -273,6 +304,7 @@ class ChannelHub extends ChangeNotifier {
       _notify();
       return;
     }
+    final target = _officialConfig;
     final String? secret;
     try {
       secret = await config.readOfficialQqSecret();
@@ -282,22 +314,21 @@ class ChannelHub extends ChangeNotifier {
       _notify();
       return;
     }
+    if (_disposed || !identical(target, _officialConfig)) return;
     if (secret == null || secret.isEmpty) {
       _notify();
       return;
     }
     final created = OfficialQqProvider(
-      accountId: _officialConfig.appId,
-      appId: _officialConfig.appId,
+      accountId: target.appId,
+      appId: target.appId,
       clientSecret: secret,
-      sandbox: _officialConfig.sandbox,
-      intents: _officialConfig.intents,
+      sandbox: target.sandbox,
+      intents: target.intents,
     );
-    final built = _buildEngine(
-      provider: created,
-      policy: _officialConfig.policy,
-    );
+    final built = _buildEngine(provider: created, policy: target.policy);
     _officialProvider = created;
+    _officialRuntimeConfig = target;
     _officialEngine = built;
     await built.start();
     if (_disposed) {
@@ -313,6 +344,7 @@ class ChannelHub extends ChangeNotifier {
     final provider = _oneBotProvider;
     _oneBotEngine = null;
     _oneBotProvider = null;
+    _oneBotRuntimeConfig = null;
     await engine?.stop();
     await provider?.dispose();
     if (_disposed || !_initialized) return;
@@ -320,6 +352,7 @@ class ChannelHub extends ChangeNotifier {
       _notify();
       return;
     }
+    final target = _oneBotConfig;
     String token;
     try {
       token = await config.readOneBot11Token() ?? '';
@@ -327,20 +360,22 @@ class ChannelHub extends ChangeNotifier {
       _notify();
       return;
     }
+    if (_disposed || !identical(target, _oneBotConfig)) return;
     final created = OneBot11Provider(
-      accountId: _oneBotConfig.expectedSelfId.isEmpty
-          ? _oneBotConfig.webSocketUrl
-          : _oneBotConfig.expectedSelfId,
-      webSocketUrl: _oneBotConfig.webSocketUrl,
+      accountId: target.expectedSelfId.isEmpty
+          ? target.webSocketUrl
+          : target.expectedSelfId,
+      webSocketUrl: target.webSocketUrl,
       accessToken: token,
-      expectedSelfId: _oneBotConfig.expectedSelfId,
-      transport: _oneBotConfig.transport == OneBotTransport.reverse
+      expectedSelfId: target.expectedSelfId,
+      transport: target.transport == OneBotTransport.reverse
           ? OneBot11Transport.reverse
           : OneBot11Transport.forward,
-      listenPort: _oneBotConfig.listenPort,
+      listenPort: target.listenPort,
     );
-    final built = _buildEngine(provider: created, policy: _oneBotConfig.policy);
+    final built = _buildEngine(provider: created, policy: target.policy);
     _oneBotProvider = created;
+    _oneBotRuntimeConfig = target;
     _oneBotEngine = built;
     await built.start();
     if (_disposed) {
@@ -384,29 +419,75 @@ class ChannelHub extends ChangeNotifier {
     ManagerAgentConfig config,
   ) async {
     if (!config.ready) return null;
-    final key = await managerConfig.loadApiKey();
-    if (key.trim().isEmpty) return null;
+    if (config.providerModel case final model?) {
+      final owner = config.profileID!;
+      final generate = _generateManagerText;
+      if (generate == null || owner != _profileID()) return null;
+      return ChannelManagerAgent(
+        client: OpenCodeManagerModel(
+          generate: (prompt) {
+            if (_disposed ||
+                !identical(_manager, config) ||
+                !_canUseConfiguredModel(config)) {
+              throw const ManagerModelError('所选管理模型不可用，请检查本机 OpenCode 的供应商设置。');
+            }
+            return generate(owner, model, prompt);
+          },
+        ),
+        maxSteps: config.maxSteps,
+      );
+    }
+
+    // Do not silently move an existing relay to a different endpoint on upgrade.
+    final String key;
+    try {
+      key = await managerConfig.loadLegacyApiKey();
+    } on Object {
+      return null;
+    }
+    if (key.isEmpty) return null;
     return ChannelManagerAgent(
       client: ManagerModelClient(
-        baseUrl: config.baseUrl,
+        baseUrl: config.legacyBaseUrl,
         apiKey: key,
-        model: config.model,
+        model: config.legacyModel,
       ),
       maxSteps: config.maxSteps,
     );
   }
 
-  /// Saves the manager configuration and applies it to the running channels.
-  Future<void> saveManagerAgent(
-    ManagerAgentConfig config, {
-    String? apiKey,
-  }) async {
-    if (apiKey != null) await managerConfig.saveApiKey(apiKey);
+  bool _canUseConfiguredModel(ManagerAgentConfig config) {
+    final owner = config.profileID;
+    final model = config.providerModel;
+    return owner != null &&
+        owner == _profileID() &&
+        model != null &&
+        _managerModelAvailable?.call(owner, model) == true;
+  }
+
+  Future<void> _applyManager(ManagerAgentConfig config) async {
+    final manager = await _buildManagerAgent(config);
+    if (_disposed || !identical(_manager, config)) {
+      manager?.client.close();
+      return;
+    }
+    _managerAgent?.client.close();
+    _managerAgent = manager;
+    _officialEngine?.manager = manager;
+    _oneBotEngine?.manager = manager;
+  }
+
+  /// Saves only the model selection, then applies it without reconnecting QQ.
+  Future<void> saveManagerAgent(ManagerAgentConfig config) async {
+    if (config.enabled &&
+        config.providerModel != null &&
+        !_canUseConfiguredModel(config)) {
+      throw const FormatException('所选管理模型不可用，请从当前本机 OpenCode 的供应商中选择模型。');
+    }
     await managerConfig.save(config);
+    if (_disposed) return;
     _manager = config;
-    _managerAgent = await _buildManagerAgent(config);
-    _officialEngine?.manager = _managerAgent;
-    _oneBotEngine?.manager = _managerAgent;
+    await _applyManager(config);
     _notify();
   }
 
@@ -429,22 +510,42 @@ class ChannelHub extends ChangeNotifier {
     OfficialQqConfig next, {
     String? clientSecret,
     bool restart = true,
+    bool verifiedByTest = false,
   }) async {
-    await config.saveOfficialQq(next, clientSecret: clientSecret);
-    _officialConfig = config.loadOfficialQq();
-    if (restart) await _applyOfficial();
-    _notify();
+    _officialSaves++;
+    _officialRuntimeConfig = null;
+    try {
+      await config.saveOfficialQq(next, clientSecret: clientSecret);
+      _officialConfig = config.loadOfficialQq();
+      if (verifiedByTest) {
+        config.rememberOfficialAccount(_officialConfig).ignore();
+      }
+      if (restart) await _applyOfficial();
+    } finally {
+      _officialSaves--;
+      _notify();
+    }
   }
 
   Future<void> saveOneBot11(
     OneBot11Config next, {
     String? accessToken,
     bool restart = true,
+    String? verifiedAccountId,
   }) async {
-    await config.saveOneBot11(next, accessToken: accessToken);
-    _oneBotConfig = config.loadOneBot11();
-    if (restart) await _applyOneBot();
-    _notify();
+    _oneBotSaves++;
+    _oneBotRuntimeConfig = null;
+    try {
+      await config.saveOneBot11(next, accessToken: accessToken);
+      _oneBotConfig = config.loadOneBot11();
+      if (verifiedAccountId != null) {
+        config.rememberOneBotAccount(_oneBotConfig, verifiedAccountId).ignore();
+      }
+      if (restart) await _applyOneBot();
+    } finally {
+      _oneBotSaves--;
+      _notify();
+    }
   }
 
   Future<void> setOfficialEnabled(bool enabled) async {
@@ -526,32 +627,33 @@ class ChannelHub extends ChangeNotifier {
     }
   }
 
-  Future<String> testOneBot11({
+  /// Test only the draft connection. This opens no agent session and sends
+  /// no chat message; the caller can show the verified QQ number for review.
+  Future<OneBotProbeResult> testOneBot11({
     OneBot11Config? candidate,
     String? accessToken,
   }) async {
     final target = candidate ?? _oneBotConfig;
-    if (target.transport == OneBotTransport.forward &&
-        target.webSocketUrl.isEmpty) {
-      throw const FormatException('请先填写 OneBot 11 的 WebSocket 地址。');
-    }
-    final token = accessToken?.trim().isNotEmpty == true
-        ? accessToken!.trim()
-        : await config.readOneBot11Token() ?? '';
+    target.validateConnection(requireEndpoint: true);
+    final token = (accessToken ?? await config.readOneBot11Token() ?? '')
+        .trim();
+    target.validateAccessToken(token);
     final provider = OneBot11Provider(
       accountId: target.expectedSelfId.isEmpty
           ? target.webSocketUrl
           : target.expectedSelfId,
-      webSocketUrl: target.webSocketUrl,
+      webSocketUrl: target.webSocketUrl.trim(),
       accessToken: token,
-      expectedSelfId: target.expectedSelfId,
+      expectedSelfId: target.expectedSelfId.trim(),
       transport: target.transport == OneBotTransport.reverse
           ? OneBot11Transport.reverse
           : OneBot11Transport.forward,
       listenPort: target.listenPort,
     );
     try {
-      return await provider.probe();
+      return await provider.probe(
+        verifySnowLuma: target.backend == OneBotBackend.snowLuma,
+      );
     } on Object catch (error) {
       throw FormatException(_messageOf(error));
     } finally {
@@ -583,12 +685,27 @@ class ChannelHub extends ChangeNotifier {
   }
 
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    if (_officialSaves == 0 &&
+        identical(_officialRuntimeConfig, _officialConfig) &&
+        _officialProvider?.status.isOnline == true) {
+      config.rememberOfficialAccount(_officialConfig).ignore();
+    }
+    final oneBot = _oneBotProvider;
+    final selfId = oneBot?.selfId;
+    if (_oneBotSaves == 0 &&
+        identical(_oneBotRuntimeConfig, _oneBotConfig) &&
+        oneBot?.status.isOnline == true &&
+        selfId != null) {
+      config.rememberOneBotAccount(_oneBotConfig, selfId).ignore();
+    }
+    notifyListeners();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _managerAgent?.client.close();
     _removeHostListener(_hostChanged);
     unawaited(_eventSubscription?.cancel());
     unawaited(_officialEngine?.stop());

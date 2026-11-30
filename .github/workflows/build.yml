@@ -125,14 +125,11 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      - name: Local LLBot deployment tests
-        run: python3 -m unittest tool.tests.test_llbot_local tool.tests.test_llbot_deploy -v
+      - name: Local QQ deployment tests
+        run: python3 -m unittest tool.tests.test_llbot_local tool.tests.test_llbot_deploy tool.tests.test_snowluma_launcher -v
 
       - name: Flutter smoke and regression tests
-        # The whole suite: it takes well under a minute and the hand-picked
-        # list this replaced silently skipped every test added after it was
-        # written (the native-string pairing and the release-tooling checks
-        # among them).
+        # Shard the whole suite so new test files are included automatically.
         run: |
           python3 tool/prepare_usage_qa_fonts.py
           SHARD_INDEX=$(( ${{ matrix.shard }} - 1 ))

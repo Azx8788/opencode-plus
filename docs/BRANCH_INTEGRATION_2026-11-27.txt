@@ -76,3 +76,18 @@ QQ 本机部署：
   参考 AstrBot Bubble 的分阶段安装、可恢复失败和进程管理流程，独立实现 LLBot
   固定版本下载、校验、安装和启动。具体运行约定见 QQ_LOCAL_DEPLOYMENT_RUNBOOK.txt。
   部署完成表示本机管理服务可用；LLBot 授权、QQ 扫码与真实消息收发仍需本人验收。
+
+2026-11-30 整合续记
+
+origin/main 0587c1f 通过 4657834 合入，保留应用字体、完整对话导出、长截图和
+现行 Shizuku 实现。用户确认不合入实验重写，已删除本地和 GitHub 上的
+rewrite/shizuku-integration（原顶点 03b63c2）。
+
+ci/compaction-controls-20261127 96547ce 通过 a214905 合入。压缩通知可以展开摘要；
+额外指示、保留近期轮次和撤回压缩分别由服务端能力开关控制，不导入原工作区草稿。
+
+feat/snowluma-local e5314a7 提供本地 SnowLuma 导入与管理、Telegram 轮询恢复，
+以及复用 OpenCode Providers 的 QQ 管理代理。CI 保留主线的全量 Flutter 分片测试、
+原生测试、打包顺序，不引入跳过测试的选项；本地 QQ 部署测试新增 SnowLuma 用例。
+
+沿用主线版本 0.3.36+45。本次只更新整合分支，不更新 main、打标签或发布正式版。

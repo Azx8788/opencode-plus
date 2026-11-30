@@ -45,7 +45,17 @@ class ManagerModelError implements Exception {
   String toString() => message;
 }
 
-class ManagerModelClient {
+abstract interface class ManagerModel {
+  Future<ManagerModelReply> complete({
+    required List<Map<String, Object?>> messages,
+    required List<Map<String, Object?>> tools,
+  });
+
+  void close();
+}
+
+/// Direct transport retained for already saved legacy manager settings only.
+class ManagerModelClient implements ManagerModel {
   ManagerModelClient({
     required this.baseUrl,
     required this.apiKey,
@@ -74,6 +84,7 @@ class ManagerModelClient {
     return Uri.parse('$trimmed/chat/completions');
   }
 
+  @override
   Future<ManagerModelReply> complete({
     required List<Map<String, Object?>> messages,
     required List<Map<String, Object?>> tools,
@@ -119,7 +130,7 @@ class ManagerModelClient {
       final status = response.statusCode;
       if (status < 200 || status >= 300) {
         throw ManagerModelError(
-          '管理模型返回 $status：${_short(text)}',
+          '管理模型请求失败（HTTP $status）。',
           retryable: status == 429 || status >= 500,
         );
       }
@@ -129,12 +140,12 @@ class ManagerModelClient {
       throw const ManagerModelError('管理模型响应超时。');
     } on ManagerModelError {
       rethrow;
-    } on SocketException catch (error) {
-      throw ManagerModelError('无法连接管理模型：${error.message}', retryable: true);
-    } on HttpException catch (error) {
-      throw ManagerModelError('管理模型连接中断：${error.message}', retryable: true);
-    } on Object catch (error) {
-      throw ManagerModelError('管理模型请求失败：$error');
+    } on SocketException {
+      throw const ManagerModelError('无法连接管理模型。', retryable: true);
+    } on HttpException {
+      throw const ManagerModelError('管理模型连接中断。', retryable: true);
+    } on Object {
+      throw const ManagerModelError('管理模型请求失败。');
     }
   }
 
@@ -143,7 +154,7 @@ class ManagerModelClient {
     try {
       decoded = jsonDecode(text);
     } on FormatException {
-      throw ManagerModelError('管理模型返回的不是 JSON：${_short(text)}');
+      throw const ManagerModelError('管理模型返回的不是 JSON。');
     }
     if (decoded is! Map) {
       throw const ManagerModelError('管理模型返回的结构无法识别。');
@@ -194,8 +205,6 @@ class ManagerModelClient {
     return ManagerModelReply(content: content?.trim(), toolCalls: calls);
   }
 
+  @override
   void close() => _client.close(force: true);
-
-  static String _short(String text) =>
-      text.length <= 200 ? text : '${text.substring(0, 200)}…';
 }

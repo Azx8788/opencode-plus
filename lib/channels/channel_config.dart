@@ -122,6 +122,7 @@ enum OneBotBackend {
 
   static OneBotBackend fromId(String? id) => values.firstWhere(
     (value) => value.id == id,
+    // The first stored OneBot configs had no backend field and meant LLBot.
     orElse: () => OneBotBackend.llbot,
   );
 }
@@ -145,7 +146,7 @@ enum OneBotTransport {
 @immutable
 class OneBot11Config {
   const OneBot11Config({
-    this.backend = OneBotBackend.llbot,
+    this.backend = defaultBackend,
     this.transport = OneBotTransport.forward,
     this.webSocketUrl = '',
     this.listenPort = defaultListenPort,
@@ -157,6 +158,8 @@ class OneBot11Config {
     this.allowGroup = true,
     this.requireMentionInGroups = true,
   });
+
+  static const defaultBackend = OneBotBackend.snowLuma;
 
   /// The port a reverse connection listens on. 8082 is what NapCat's WebSocket
   /// client ships with, so the default needs only the phone's address.
@@ -186,6 +189,53 @@ class OneBot11Config {
   bool get configured => transport == OneBotTransport.forward
       ? webSocketUrl.isNotEmpty
       : listenPort > 0 && listenPort <= 65535;
+
+  bool get requiresAccessToken =>
+      transport == OneBotTransport.reverse || backend == OneBotBackend.snowLuma;
+
+  void validateConnection({required bool requireEndpoint}) {
+    final url = webSocketUrl.trim();
+    if (transport == OneBotTransport.forward &&
+        (requireEndpoint || url.isNotEmpty)) {
+      if (url.isEmpty) {
+        throw const FormatException('请先填写 OneBot 11 的 WebSocket 地址。');
+      }
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          (uri.scheme != 'ws' && uri.scheme != 'wss') ||
+          uri.host.isEmpty) {
+        throw const FormatException('WebSocket 地址需要以 ws:// 或 wss:// 开头，并包含主机。');
+      }
+      if (backend == OneBotBackend.snowLuma &&
+          (uri.authority.contains('@') || uri.hasQuery || uri.hasFragment)) {
+        throw const FormatException(
+          '请填写不带凭据或参数的 SnowLuma WebSocket 地址，Token 单独填写。',
+        );
+      }
+    }
+    if (transport == OneBotTransport.reverse &&
+        (listenPort < 1 || listenPort > 65535)) {
+      throw const FormatException('监听端口需要在 1 到 65535 之间。');
+    }
+    final selfId = expectedSelfId.trim();
+    if (selfId.isNotEmpty && !RegExp(r'^[0-9]{5,12}$').hasMatch(selfId)) {
+      throw const FormatException('预期 QQ 账号需要是 5 到 12 位数字。');
+    }
+  }
+
+  void validateAccessToken(String? token) {
+    if (token == null || token.isEmpty) {
+      if (!requiresAccessToken) return;
+      throw FormatException(
+        backend == OneBotBackend.snowLuma
+            ? '请填写 SnowLuma 的 OneBot Access Token（不是 WebUI 密码）。'
+            : '反向连接启用前需要设置 Access Token。',
+      );
+    }
+    if (token.length < 4 || token.contains(RegExp(r'\s'))) {
+      throw const FormatException('Access Token 至少需要 4 个字符，且不能包含空白。');
+    }
+  }
 
   /// Plain `ws://` to a non-loopback host sends the access token in clear
   /// text. Allowed (home LANs are common) but always reported in the UI.
@@ -289,9 +339,50 @@ class ChannelConfigStore {
   static const _oneBotPrefix = 'oc.channels.onebot11.';
   static const qqSecretKey = '${_qqPrefix}clientSecret';
   static const oneBotTokenKey = '${_oneBotPrefix}accessToken';
+  static const _qqVerifiedKey = '${_qqPrefix}verifiedAccount';
+  static const _oneBotVerifiedKey = '${_oneBotPrefix}verifiedAccount';
 
   final SharedPreferences _preferences;
   final FlutterSecureStorage _secureStorage;
+
+  /// Display-only metadata, never a source of authentication or permissions.
+  /// A manually entered account number or a saved token is not verification.
+  String? verifiedOfficialAccount(OfficialQqConfig config) {
+    final id = _preferences.getString(_qqVerifiedKey);
+    return id == config.appId && _validAppId(config.appId) ? id : null;
+  }
+
+  String? verifiedOneBotAccount(OneBot11Config config) {
+    final id = _preferences.getString(_oneBotVerifiedKey);
+    return id != null && _matchesOneBot(config, id) ? id : null;
+  }
+
+  Future<void> rememberOfficialAccount(OfficialQqConfig config) async {
+    final id = config.appId;
+    if (_validAppId(id) && _preferences.getString(_qqVerifiedKey) != id) {
+      await _preferences.setString(_qqVerifiedKey, id);
+    }
+  }
+
+  Future<void> rememberOneBotAccount(OneBot11Config config, String id) async {
+    if (_matchesOneBot(config, id) &&
+        _preferences.getString(_oneBotVerifiedKey) != id) {
+      await _preferences.setString(_oneBotVerifiedKey, id);
+    }
+  }
+
+  static bool _validAppId(String id) => RegExp(r'^[0-9]{5,20}$').hasMatch(id);
+
+  static bool _matchesOneBot(OneBot11Config config, String id) =>
+      config.configured &&
+      RegExp(r'^[0-9]{5,12}$').hasMatch(id) &&
+      (config.expectedSelfId.isEmpty || config.expectedSelfId == id);
+
+  Future<void> _forgetAccount(String key) async {
+    if (_preferences.containsKey(key) && !await _preferences.remove(key)) {
+      throw const FormatException('无法清除旧的账号验证记录。');
+    }
+  }
 
   // ------------------------------------------------------------ official QQ
 
@@ -323,14 +414,21 @@ class ChannelConfigStore {
     String? clientSecret,
   }) async {
     final appId = config.appId.trim();
-    if (config.enabled && !RegExp(r'^[0-9]{5,20}$').hasMatch(appId)) {
+    if (config.enabled && !_validAppId(appId)) {
       throw const FormatException('AppID 需要是 5 到 20 位数字。');
     }
     final secret = clientSecret?.trim();
+    if (secret?.isNotEmpty == true &&
+        !RegExp(r'^[A-Za-z0-9_-]{8,128}$').hasMatch(secret!)) {
+      throw const FormatException('ClientSecret 格式不正确。');
+    }
+    final previous = loadOfficialQq();
+    if (secret?.isNotEmpty == true ||
+        previous.appId != appId ||
+        previous.sandbox != config.sandbox) {
+      await _forgetAccount(_qqVerifiedKey);
+    }
     if (secret != null && secret.isNotEmpty) {
-      if (!RegExp(r'^[A-Za-z0-9_-]{8,128}$').hasMatch(secret)) {
-        throw const FormatException('ClientSecret 格式不正确。');
-      }
       await _secureStorage.write(key: qqSecretKey, value: secret);
       KitRedact.registerKnownSecret(secret);
     }
@@ -350,6 +448,7 @@ class ChannelConfigStore {
   }
 
   Future<void> clearOfficialQq() async {
+    await _forgetAccount(_qqVerifiedKey);
     await _preferences.remove('${_qqPrefix}config');
     await _secureStorage.delete(key: qqSecretKey);
   }
@@ -382,41 +481,33 @@ class ChannelConfigStore {
     OneBot11Config config, {
     String? accessToken,
   }) async {
+    config.validateConnection(requireEndpoint: config.enabled);
     final url = config.webSocketUrl.trim();
-    final reverse = config.transport == OneBotTransport.reverse;
-    if (!reverse && (config.enabled || url.isNotEmpty)) {
-      final uri = Uri.tryParse(url);
-      if (uri == null ||
-          (uri.scheme != 'ws' && uri.scheme != 'wss') ||
-          uri.host.isEmpty) {
-        throw const FormatException(
-          'WebSocket 地址需要以 ws:// 或 wss:// 开头，并包含主机和端口。',
-        );
-      }
-    }
-    if (reverse && (config.listenPort < 1 || config.listenPort > 65535)) {
-      throw const FormatException('监听端口需要在 1 到 65535 之间。');
-    }
     final selfId = config.expectedSelfId.trim();
-    if (selfId.isNotEmpty && !RegExp(r'^[0-9]{5,12}$').hasMatch(selfId)) {
-      throw const FormatException('预期 QQ 账号需要是 5 到 12 位数字。');
+    if (config.enabled &&
+        config.backend == OneBotBackend.snowLuma &&
+        selfId.isEmpty) {
+      throw const FormatException('启用 SnowLuma 前，请填写预期 QQ 账号，或先测试连接识别账号。');
     }
     final token = accessToken?.trim();
+    if (config.enabled && config.requiresAccessToken) {
+      config.validateAccessToken(
+        token?.isNotEmpty == true ? token : (await readOneBot11Token())?.trim(),
+      );
+    }
+    if (token?.isNotEmpty == true) config.validateAccessToken(token);
+    final previous = loadOneBot11();
+    if (token?.isNotEmpty == true ||
+        previous.backend != config.backend ||
+        previous.transport != config.transport ||
+        previous.webSocketUrl != url ||
+        previous.listenPort != config.listenPort ||
+        previous.expectedSelfId != selfId) {
+      await _forgetAccount(_oneBotVerifiedKey);
+    }
     if (token != null && token.isNotEmpty) {
-      if (token.length < 4 || token.contains(RegExp(r'\s'))) {
-        throw const FormatException('Access Token 不能包含空白字符。');
-      }
       await _secureStorage.write(key: oneBotTokenKey, value: token);
       KitRedact.registerKnownSecret(token);
-    }
-    if (config.enabled && !reverse && url.isEmpty) {
-      throw const FormatException('启用前需要填写 OneBot 11 的 WebSocket 地址。');
-    }
-    if (config.enabled && reverse) {
-      final stored = await _secureStorage.read(key: oneBotTokenKey);
-      if (stored == null || stored.trim().isEmpty) {
-        throw const FormatException('反向连接启用前需要设置 Access Token。');
-      }
     }
     final saved = await _preferences.setString(
       '${_oneBotPrefix}config',
@@ -430,6 +521,7 @@ class ChannelConfigStore {
   }
 
   Future<void> clearOneBot11() async {
+    await _forgetAccount(_oneBotVerifiedKey);
     await _preferences.remove('${_oneBotPrefix}config');
     await _secureStorage.delete(key: oneBotTokenKey);
   }

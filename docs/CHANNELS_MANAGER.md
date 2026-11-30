@@ -19,8 +19,10 @@ user → provider → engine → manager agent → submit_task → executor (Ope
                  send_message → outbox → provider → user
 ```
 
-* **Manager agent** — a model of its own, configured separately from the
-  executor's. It reads the message, decides whether to submit work, and decides
+* **Manager agent** — a model selected from the built-in OpenCode server's
+  already configured providers. This choice is independent of the executor's
+  model, but may be the same one. It reads the message, decides whether to
+  submit work, and decides
   how to present the completed result. App commands and operational notices are
   handled directly by the engine.
 * **Executor** — the existing OpenCode session. It never learns that the person
@@ -32,6 +34,14 @@ With the manager off, its channels behave as they did
 before: the engine relays the executor's last message. With it on but
 unreachable, the same relay is used as a fallback, so a misconfigured manager is
 a degradation, not an outage.
+
+In **Message channels → Manager agent**, the current OpenCode model is
+suggested when it is available (or the only selectable model is suggested).
+Choose another if needed, then enable and save. The app stores only the
+server/profile and model identifiers, not a copied provider URL or key. An
+existing legacy manager continues to use its old settings until you save a
+provider choice. If a saved model is removed or disabled, the manager does not
+send its channel messages to a substitute provider; the direct relay takes over.
 
 ## The task ledger
 
@@ -70,6 +80,11 @@ that arrives after `/stop` cannot resurrect a cancelled task.
 The model cannot approve a permission, cannot create a session, cannot send a
 file, and cannot address another chat. Those are the same boundaries the channel
 layer already had; the manager does not widen them.
+
+With a shared provider, OpenCode generates one text response at a time. The app
+checks the returned JSON tool plan against the list above before executing any
+call, and feeds the results into the next bounded model turn. It does not open
+an OpenCode agent session or give the manager the executor's tools.
 
 ## Message classification
 
@@ -128,9 +143,10 @@ intermediate. `test/channels/channel_turn_test.dart` runs all seven timings.
    resurrect an in-flight turn after process death.
 4. **The manager's own memory is in-process.** Conversation history is a bounded
    list in memory; a restart loses the small talk, not the tasks.
-5. **Model calls are bounded.** No streaming. A request retries once on a
-   transient transport failure, HTTP 429 or HTTP 5xx, not after a timeout or
-   auth error. If the manager produces no usable output, the relay is the
+5. **Model calls are bounded.** No streaming to the app. OpenCode controls
+   retries for its providers; the legacy direct transport retries once on a
+   transient transport failure, HTTP 429 or HTTP 5xx. If the manager produces
+   no usable output, the relay is the
    fallback; a send with an unknown acknowledgement is not duplicated.
 
 ## Tests
@@ -140,6 +156,7 @@ intermediate. `test/channels/channel_turn_test.dart` runs all seven timings.
 | `channel_turn_test.dart` | seven timings, at-most-once delivery, update vs final, cancellation, receipts, multi-conversation status |
 | `channel_tasks_test.dart` | the state machine, persistence across a restart, refusals, engine recording, undelivered-but-answered |
 | `manager_agent_test.dart` | the wire format, a 401, `send_message`, `submit_task`, an answer without `send_message`, `stay_silent`, the engine with a manager, the fallback when it cannot be reached |
+| `manager_opencode_model_test.dart` | the server-owned provider selection and text-generation contract, validated tool plans, and refusal of unknown tools or recipients |
 
 The manager's tests use a loopback HTTP server. No real key, no real account,
 and no test in CI talks to a model provider.
