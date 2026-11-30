@@ -136,10 +136,16 @@ class SessionDraftStore {
       if (decoded is! List) throw const FormatException('Invalid draft index');
       final drafts = <String, SessionDraft>{};
       for (final entry in decoded) {
-        final draft = SessionDraft.fromJson(entry);
-        if (draft == null || drafts.containsKey(draft.storageKey)) {
-          throw const FormatException('Invalid draft entry');
+        // One draft that cannot be read is one draft, not the whole index: a
+        // single bad record used to make every draft unreadable and every
+        // future draft unwritable, with no way back inside the app.
+        SessionDraft? draft;
+        try {
+          draft = SessionDraft.fromJson(entry);
+        } catch (_) {
+          draft = null;
         }
+        if (draft == null || drafts.containsKey(draft.storageKey)) continue;
         drafts[draft.storageKey] = draft;
       }
       return drafts;
@@ -181,7 +187,9 @@ class SessionDraftStore {
 
   Future<bool> _saveSnapshot(Map<String, SessionDraft> drafts) async {
     try {
-      if (!readable) return false;
+      // An empty write is how a broken index is cleared: refusing it too left
+      // the person unable to save any draft again.
+      if (drafts.isNotEmpty && !readable) return false;
       if (drafts.length > maxDrafts) return false;
       final entries = drafts.values.toList()
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
