@@ -2,6 +2,34 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.37+46 — 2026-11-30
+
+  * **Undo a compaction from the summary itself.** Long-press the finished
+    compaction line for Copy and, while the conversation is idle and this is
+    the newest compaction, "Undo this compaction". Nothing is deleted: the
+    model reads the messages the summary replaced again. Whether a server can
+    do it is learned from its answer, so a server without the route says so
+    once instead of offering a question that cannot be answered.
+  * **Long-press works again on rows that had nothing to say.** Every tappable
+    used to win the long-press gesture even with no menu, so a turn's Copy,
+    Fork and Revert menu could not be opened by long press on a phone. Rows
+    with nothing to do no longer take the gesture.
+  * **A text size for the font you chose.** Some faces draw their glyphs
+    smaller than the app's own and read as tiny text. Settings → This app →
+    App font now carries a size for each saved face (90 %–140 %), remembered
+    per face.
+  * **Large text actually stacks.** The kit asked `TextScaler.scale(1)` whether
+    text was large, and Android 14's non-linear scaling barely grows a 1 dp
+    glyph, so at 200 % text every "stack this" branch stayed off. Layout now
+    measures at body size, in all 39 places and in the app's own scaler.
+  * **One unreadable server record no longer deletes the rest.** `oc.profiles`
+    was read as a whole; one bad row turned it into "no servers saved" and the
+    next save wrote that back. Rows are read one at a time now, and rows this
+    build cannot read are written back untouched.
+  * **A conversation id cannot name a path outside a backup.** The backup's
+    file name came from a server-supplied id; `..` in it wrote outside the
+    staging directory.
+
 ## 0.3.36+45 — 2026-11-30
 
   * **A phone chat header that leaves room for the conversation.** The project,
