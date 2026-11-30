@@ -145,6 +145,27 @@ void main() {
         lessThanOrEqualTo(40 + 1 + 5),
       );
     });
+
+    test('a server id cannot name a path outside the backup', () {
+      // The id is the server's text: a conversation without a title used it
+      // as the whole file name, so `..` walked out of the staging directory.
+      for (final id in [
+        '../../../../shared_prefs/x',
+        '..',
+        'a/b',
+        r'a\b',
+        'x\u0000y',
+        '.hidden',
+      ]) {
+        final label = chatFileLabel(null, id);
+        expect(label, isNot(contains('/')), reason: id);
+        expect(label, isNot(contains(r'\')), reason: id);
+        expect(label, isNot(contains('..')), reason: id);
+        expect(label, isNotEmpty, reason: id);
+        expect(label, isNot(startsWith('.')), reason: id);
+      }
+      expect(chatFileLabel(null, '../../../../shared_prefs/x'), isNotEmpty);
+    });
   });
 
   group('writing the archive', () {

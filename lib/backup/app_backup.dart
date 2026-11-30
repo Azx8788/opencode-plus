@@ -163,6 +163,12 @@ String suggestedBackupName(DateTime now, BackupOptions options) {
 /// A file name a person can read, from a conversation title: no separators,
 /// no quotes, no run of spaces, and short enough to leave the date and the id
 /// visible in a file list.
+///
+/// The conversation id comes from the server, so it is not trusted either:
+/// the whole label is filtered to letters, digits, `.`, `_` and `-` at the
+/// end, and a label that would still name a directory (`..`) becomes a plain
+/// word. Without that, an id like `../../../../shared_prefs/x` wrote the
+/// server's own text outside the backup's staging directory.
 String chatFileLabel(String? title, String id) {
   final cleaned = (title ?? '')
       .replaceAll(RegExp(r'[/\\:*?"<>|\s]+'), '-')
@@ -171,7 +177,19 @@ String chatFileLabel(String? title, String id) {
   final short = cleaned.length > 40 ? cleaned.substring(0, 40) : cleaned;
   final suffix = id.length > 12 ? id.substring(id.length - 12) : id;
   // No title: the id alone, in full, is the only thing that names it.
-  return short.isEmpty ? id : '$short-$suffix';
+  return plainFileLabel(short.isEmpty ? id : '$short-$suffix');
+}
+
+/// [value] as one path segment: letters, digits, `.`, `_` and `-` only, no
+/// leading or trailing dots or dashes, and never empty. Used for every name
+/// that comes from outside this app (a server's conversation id).
+String plainFileLabel(String value, {int limit = 80}) {
+  final filtered = value
+      .replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-')
+      .replaceAll(RegExp(r'-{2,}'), '-')
+      .replaceAll(RegExp(r'^[.-]+|[.-]+$'), '');
+  final capped = filtered.length > limit ? filtered.substring(0, limit) : filtered;
+  return capped.isEmpty ? 'chat' : capped;
 }
 
 /// Writes the archive's files under [staging] and returns them as export
@@ -231,6 +249,11 @@ Future<BackupBundle> writeBackup({
       final file = File(
         '${chatDir.path}/$day-${chatFileLabel(chat.title, chat.id)}.json',
       );
+      // The name is built from server text; the write must stay inside the
+      // staging directory even if that ever regresses.
+      if (!file.absolute.path.startsWith('${chatDir.absolute.path}/')) {
+        throw StateError('A conversation name left the backup directory');
+      }
       await file.writeAsString(
         const JsonEncoder.withIndent('  ').convert({
           'id': chat.id,
