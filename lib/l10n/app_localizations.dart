@@ -1898,6 +1898,66 @@ abstract class AppLocalizations {
   /// **'Export conversation'**
   String get exportTitle;
 
+  /// No description provided for @conversationExportDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this conversation as a readable TXT file. All older messages are loaded automatically. Keep everything selected, or choose the messages you want.'**
+  String get conversationExportDescription;
+
+  /// No description provided for @conversationExportAssistantOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only model replies'**
+  String get conversationExportAssistantOnly;
+
+  /// No description provided for @conversationExportProcess.
+  ///
+  /// In en, this message translates to:
+  /// **'Include reasoning and tool steps'**
+  String get conversationExportProcess;
+
+  /// No description provided for @conversationExportSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get conversationExportSelectAll;
+
+  /// No description provided for @conversationExportSelectNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear selection'**
+  String get conversationExportSelectNone;
+
+  /// No description provided for @conversationExportPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'The file keeps the original text, including private information in your chosen messages. Attachments are named, not embedded.'**
+  String get conversationExportPrivacy;
+
+  /// No description provided for @conversationExportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one message.'**
+  String get conversationExportEmpty;
+
+  /// No description provided for @conversationExportSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save {count} messages · TXT'**
+  String conversationExportSave(int count);
+
+  /// No description provided for @conversationDocumentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Full conversation'**
+  String get conversationDocumentTitle;
+
+  /// No description provided for @conversationDocumentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest first. To take a long screenshot, use the system screenshot\'s Scroll capture / Capture more here; it continues downward through the whole conversation.'**
+  String get conversationDocumentHint;
+
   /// No description provided for @exportDescription.
   ///
   /// In en, this message translates to:

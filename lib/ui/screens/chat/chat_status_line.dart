@@ -159,7 +159,9 @@ extension _ChatStatusLine on _ChatScreenState {
         if (_switchCaveats.isNotEmpty) _switchCaveatStatus(context),
         // Quiet and last: a fork says where it came from, never in place of
         // something the conversation needs to say.
-        if (!_conn.isIsolated && forkOrigin != null)
+        if (!_conn.isIsolated &&
+            forkOrigin != null &&
+            KitLayout.windowOf(context) != KitWindow.compact)
           _forkedFromStatus(context, origin: forkOrigin),
       ],
     ]);

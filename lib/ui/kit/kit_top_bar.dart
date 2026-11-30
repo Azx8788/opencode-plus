@@ -49,6 +49,7 @@ class KitTopBarScope {
   const KitTopBarScope({
     required this.label,
     required this.semanticsLabel,
+    this.inlineOnCompact = false,
     this.items = const [],
     this.onTap,
     this.icon,
@@ -76,6 +77,11 @@ class KitTopBarScope {
   /// Whether the name opens anything. A scope with no [items] and no
   /// [onTap] is a plain line: no target.
   bool get opens => onTap != null || items.isNotEmpty;
+
+  /// Keep the project's secondary names on one compact-window row. Targets
+  /// remain independently tappable; their labels ellipsize instead of
+  /// growing a phone chat header by several rows.
+  final bool inlineOnCompact;
 
   /// A second, separate chip at the end of the same line: the Git branch of
   /// the project. It is its own target and opens the host's Git sheet, so

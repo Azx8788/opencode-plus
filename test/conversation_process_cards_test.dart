@@ -11,6 +11,7 @@ import 'package:opencode_mobile/ui/kit/kit.dart';
 import 'package:opencode_mobile/ui/app_theme.dart';
 import 'package:opencode_mobile/ui/kit/style/kit_style_theme.dart';
 import 'package:opencode_mobile/ui/screens/chat_screen.dart' as chat;
+import 'package:opencode_mobile/ui/widgets/file_preview.dart';
 import 'package:opencode_mobile/ui/widgets/tool_card.dart';
 import 'package:opencode_mobile/ui/widgets/provider_logo.dart';
 
@@ -60,6 +61,7 @@ Part _tool(
   String id, {
   String status = 'completed',
   String output = 'fixture output',
+  String command = 'python3 check.py',
 }) => Part(
   id: id,
   callID: id,
@@ -68,7 +70,7 @@ Part _tool(
   toolName: 'shell',
   toolState: ToolState(
     status: status,
-    input: const {'command': 'python3 check.py'},
+    input: {'command': command},
     output: output,
     startedAt: DateTime.fromMillisecondsSinceEpoch(1600),
     completedAt: status == 'running'
@@ -236,12 +238,25 @@ void main() {
         of: cards.first,
         matching: find.byKey(const Key('work-group-header')),
       );
+      expect(
+        find.byKey(const ValueKey('kit-work-stack-layer-1')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('assistant-reasoning-block')), findsNothing);
       await tester.tap(header);
       await tester.pumpAndSettle();
       expect(
+        find.byKey(const ValueKey('kit-work-stack-layer-1')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('assistant-reasoning-block')),
+        findsOneWidget,
+      );
+      expect(
         find.descendant(
           of: cards.first,
-          matching: find.byKey(const ValueKey('kit-step-command')),
+          matching: find.byKey(const ValueKey('kit-step-shell-preview')),
         ),
         findsOneWidget,
       );
@@ -254,7 +269,7 @@ void main() {
   );
 
   testWidgets(
-    'even a lone running tool has a visible collapsible process card',
+    'a lone running tool uses its own heading without a second fold',
     (tester) async {
       final expansions = <String, bool>{};
       await mount(
@@ -270,9 +285,11 @@ void main() {
       expect(find.byKey(const ValueKey('kit-work-card')), findsOneWidget);
       expect(find.byType(ToolCard), findsOneWidget);
       expect(find.byType(KitTurnStatistics), findsOneWidget);
-      await tester.tap(find.byKey(const Key('work-group-header')));
-      await tester.pumpAndSettle();
-      expect(find.byType(ToolCard), findsOneWidget);
+      expect(find.byKey(const Key('work-group-header')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('kit-step-open-detail')),
+        findsOneWidget,
+      );
       await mount(tester, [
         _message('a1', [_tool('a1', 'call-1')]),
       ], expansions: expansions);
@@ -298,16 +315,16 @@ void main() {
         _message('a2', [_thought('a2'), _text('a2', 'Second answer')]),
       ];
       await mount(tester, messages, expansions: expansions);
-      final cards = find.byKey(const ValueKey('kit-work-card'));
+      final cards = find.byKey(const ValueKey('kit-thought-pill'));
       await tester.tap(
         find.descendant(
           of: cards.first,
-          matching: find.byKey(const Key('work-group-header')),
+          matching: find.byKey(const Key('reasoning-toggle')),
         ),
       );
       await tester.pumpAndSettle();
-      expect(expansions['work:a1/reasoning-0'], isTrue);
-      expect(expansions['work:a2/reasoning-0'], isNull);
+      expect(expansions['reasoning:a1/reasoning-0'], isTrue);
+      expect(expansions['reasoning:a2/reasoning-0'], isNull);
       expect(
         find.byKey(const Key('assistant-reasoning-block')),
         findsNWidgets(2),
@@ -396,7 +413,7 @@ void main() {
     );
   }
 
-  testWidgets('long output stays bounded until Show all is selected', (
+  testWidgets('shell shows eight lines and opens complete output directly', (
     tester,
   ) async {
     await mount(tester, [
@@ -408,14 +425,61 @@ void main() {
         ),
       ]),
     ]);
-    await tester.tap(find.byKey(const Key('work-group-header')));
+    final excerpt = find.byKey(const ValueKey('kit-step-shell-preview'));
+    final text = tester.widget<KitText>(
+      find.descendant(of: excerpt, matching: find.byType(KitText)),
+    );
+    expect(
+      text.text,
+      List.generate(8, (index) => 'output-line-$index').join('\n'),
+    );
+    await tester.tap(find.byKey(const ValueKey('kit-step-open-detail')));
     await tester.pumpAndSettle();
-    expect(find.text('output-line-5'), findsOneWidget);
-    expect(find.text('output-line-6'), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey('kit-step-show-all')));
-    await tester.tap(find.byKey(const ValueKey('kit-step-show-all')));
+    expect(find.byKey(const ValueKey('kit-tool-detail-sheet')), findsOneWidget);
+    expect(
+      tester.widget<KitCodeBlock>(find.byType(KitCodeBlock)).text,
+      endsWith('output-line-11'),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('long scripts stay compact and open intact in the reader', (
+    tester,
+  ) async {
+    final command = [
+      "python3 - <<'PY'",
+      ...List.generate(80, (index) => 'print("line-$index")'),
+      'PY',
+    ].join('\n');
+    await mount(tester, [
+      _message('a1', [_tool('a1', 'call-1', command: command)]),
+    ]);
+    final preview = tester.widget<KitText>(
+      find.byKey(const ValueKey('kit-step-summary-title')),
+    );
+    expect(preview.maxLines, 2);
+    expect(preview.text, startsWith('Shell: '));
+    expect(preview.text.substring('Shell: '.length).characters.length, 41);
+    expect(preview.text, endsWith('…'));
+    final card = find.byKey(const ValueKey('kit-operation-card'));
+    expect(card, findsOneWidget);
+    expect(tester.getSize(card).height, lessThan(380));
+    expect(tester.getSize(card).width, greaterThan(280));
+    final open = find.byKey(const ValueKey('kit-step-open-detail'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
     await tester.pumpAndSettle();
-    expect(find.text('output-line-11'), findsOneWidget);
+    final viewer = find.byType(KitViewer);
+    expect(viewer, findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('kit-shell-detail-command-tab')),
+    );
+    await tester.pumpAndSettle();
+    final code = tester.widget<KitCodeBlock>(
+      find.descendant(of: viewer, matching: find.byType(KitCodeBlock)),
+    );
+    expect(code.text, command);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -434,7 +498,7 @@ void main() {
       ]);
       expect(find.byType(KitViewer), findsNothing);
       expect(find.text('output-line-6'), findsNothing);
-      final open = find.byKey(const ValueKey('kit-step-show-all'));
+      final open = find.byKey(const ValueKey('kit-step-open-detail'));
       expect(open, findsOneWidget);
       await tester.ensureVisible(open);
       await tester.tap(open);
@@ -452,7 +516,7 @@ void main() {
   }
 
   testWidgets(
-    'shell output can open the full reader after expanding a streaming preview',
+    'shell detail remains available as streaming output grows past the cap',
     (tester) async {
       final initial = List.generate(
         12,
@@ -467,12 +531,16 @@ void main() {
           _tool('a1', 'call-1', status: 'running', output: initial),
         ], finished: false),
       ], running: true);
-      final open = find.byKey(const ValueKey('kit-step-show-all'));
+      final open = find.byKey(const ValueKey('kit-step-open-detail'));
       await tester.ensureVisible(open);
       await tester.tap(open);
       await tester.pumpAndSettle();
-      expect(find.text('output-line-11'), findsOneWidget);
-      expect(open, findsNothing);
+      expect(
+        tester.widget<KitCodeBlock>(find.byType(KitCodeBlock)).text,
+        initial,
+      );
+      Navigator.of(tester.element(find.byType(KitViewer))).pop();
+      await tester.pumpAndSettle();
 
       await mount(tester, [
         _message('a1', [_tool('a1', 'call-1', output: complete)]),
@@ -499,7 +567,7 @@ void main() {
     ).join('\n'),
     'character limit': ''.padRight(20000, 'x'),
   }.entries) {
-    testWidgets('shell output at the ${entry.key} stays inline', (
+    testWidgets('shell keeps the full payload at the ${entry.key}', (
       tester,
     ) async {
       await mount(tester, [
@@ -510,15 +578,10 @@ void main() {
           .command!;
       expect(command.output, entry.value);
       expect(command.fullOutput, isNull);
-      final open = find.byKey(const ValueKey('kit-step-show-all'));
-      if (entry.key == 'line limit') {
-        await tester.ensureVisible(open);
-        await tester.tap(open);
-        await tester.pumpAndSettle();
-        expect(find.text('output-line-199'), findsOneWidget);
-      } else {
-        expect(open, findsNothing);
-      }
+      expect(
+        find.byKey(const ValueKey('kit-step-open-detail')),
+        findsOneWidget,
+      );
       expect(find.byType(KitViewer), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -580,6 +643,136 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('file steps preview only writes and at most ten diff lines', (
+    tester,
+  ) async {
+    Part fileTool(
+      String name,
+      Map<String, dynamic> input, {
+      Map<String, dynamic>? metadata,
+    }) => Part(
+      id: name,
+      callID: name,
+      messageID: 'a1',
+      type: 'tool',
+      toolName: name,
+      toolState: ToolState(
+        status: 'completed',
+        input: input,
+        output: 'tool receipt',
+        metadata: metadata,
+      ),
+    );
+    await mount(tester, [
+      _message('a1', [
+        fileTool('read', {'filePath': 'lib/read.dart'}),
+        _text('a1', 'Read completed.'),
+        fileTool('write', {
+          'filePath': 'lib/written.dart',
+          'content': 'void written() {}',
+        }),
+        _text('a1', 'File written.'),
+        fileTool(
+          'edit',
+          {'filePath': 'lib/edited.dart'},
+          metadata: {
+            'filediff': {
+              'additions': 12,
+              'deletions': 1,
+              'patch':
+                  '@@ -1 +1,12 @@\n-old\n${List.generate(12, (i) => '+new-$i').join('\n')}',
+            },
+          },
+        ),
+      ]),
+    ]);
+    expect(find.text('Read: lib/read.dart'), findsOneWidget);
+    expect(find.text('tool receipt'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('kit-step-written-preview')),
+      findsOneWidget,
+    );
+    final edit = tester.widgetList<KitToolRow>(find.byType(KitToolRow)).last;
+    expect(edit.preview!.lines.length, 10);
+    expect(edit.preview!.more, isTrue);
+    expect((edit.added, edit.removed), (12, 1));
+    final editTarget = find.byKey(const ValueKey('kit-step-open-detail')).last;
+    await tester.ensureVisible(editTarget);
+    await tester.tap(editTarget);
+    await tester.pumpAndSettle();
+    expect(find.byType(KitDiffView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a produced Markdown file falls back to its project path', (
+    tester,
+  ) async {
+    const file = ToolOutputFile(
+      path: 'notes/result.md',
+      url: 'https://example.invalid/result.md',
+      mimeType: 'text/markdown',
+      filename: 'result.md',
+    );
+    ToolOutputFile? requested;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ToolCard(
+            toolName: 'write',
+            state: ToolState(status: 'completed', outputFiles: [file]),
+            filePreviewLoader: (value) async {
+              requested = value;
+              return FilePreviewData(
+                name: value.displayName,
+                text: '# Result loaded',
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tool-output-file')));
+    await tester.pumpAndSettle();
+    expect(requested, same(file));
+    expect(find.byType(KitViewer), findsOneWidget);
+    expect(find.text('Result loaded'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('fenced code opens a reader without treating it as a file link', (
+    tester,
+  ) async {
+    final code = List.generate(15, (i) => 'print($i);').join('\n');
+    await mount(tester, [
+      _message('a1', [_text('a1', 'Example:\n\n```dart\n$code\n```')]),
+    ]);
+    final block = tester.widget<KitCodeBlock>(find.byType(KitCodeBlock));
+    expect(block.caption, 'dart');
+    expect(block.maxLines, 10);
+      expect(block.copyText?.trimRight(), code);
+    final open = find.text(
+      lookupAppLocalizations(const Locale('en')).kitCodeOpenFull,
+    );
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('chat-code-reader-sheet'));
+    expect(sheet, findsOneWidget);
+    final reader = tester.widget<KitCodeBlock>(
+      find.descendant(of: sheet, matching: find.byType(KitCodeBlock)),
+    );
+    expect(reader.fill, isTrue);
+      expect(reader.text.trimRight(), code);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   for (final style in KitSurfaceStyle.values) {
     testWidgets(

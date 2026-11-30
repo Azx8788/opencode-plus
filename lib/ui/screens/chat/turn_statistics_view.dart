@@ -204,6 +204,36 @@ Widget debugConversationTranscript({
   bool running = false,
   bool reasoningExpanded = false,
   bool showTimestamp = false,
+}) => _conversationTranscript(
+  messages: messages,
+  expansionStore: expansionStore,
+  running: running,
+  reasoningExpanded: reasoningExpanded,
+  showTimestamp: showTimestamp,
+);
+
+/// The whole conversation as one reading document, oldest first, for the
+/// long-screenshot page. No per-message action buttons: the page is read and
+/// captured, not edited.
+Widget conversationTranscriptDocument({
+  required List<MessageWithParts> messages,
+  bool reasoningExpanded = false,
+  bool showTimestamp = false,
+}) => _conversationTranscript(
+  messages: messages,
+  expansionStore: <String, bool>{},
+  reasoningExpanded: reasoningExpanded,
+  showTimestamp: showTimestamp,
+  showActions: false,
+);
+
+Widget _conversationTranscript({
+  required List<MessageWithParts> messages,
+  Map<String, bool>? expansionStore,
+  bool running = false,
+  bool reasoningExpanded = false,
+  bool showTimestamp = false,
+  bool showActions = true,
 }) {
   final display = _timelineDisplayParts(messages, liveTail: running);
   final owners = _turnActionOwners(
@@ -229,7 +259,7 @@ Widget debugConversationTranscript({
             reasoningExpanded: reasoningExpanded,
             expansionStore: expansions,
             showTimestamp: showTimestamp,
-            showActions: owners.contains(index),
+            showActions: showActions && owners.contains(index),
             contextActions: () => const [],
             filePreviewLoader: (file) async =>
                 FilePreviewData(name: file.displayName, text: ''),

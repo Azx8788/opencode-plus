@@ -122,12 +122,15 @@ extension _ChatGallery on _ChatScreenState {
                 key: 'tool:${file.identity}',
                 name: file.displayName,
                 load: () async {
-                  final data = url?.isNotEmpty == true
+                  final embedded = url?.startsWith('data:') == true
                       ? FilePreviewData.fromDataUrl(
                           name: file.displayName,
                           mimeType: file.mimeType,
                           url: url,
                         )
+                      : null;
+                  final data = embedded != null && embedded.error == null
+                      ? embedded
                       : await _loadToolOutputFile(file);
                   return data.error == null ? data.bytes : null;
                 },

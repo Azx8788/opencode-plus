@@ -1038,6 +1038,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportTitle => 'Export conversation';
 
   @override
+  String get conversationExportDescription =>
+      'Save this conversation as a readable TXT file. All older messages are loaded automatically. Keep everything selected, or choose the messages you want.';
+
+  @override
+  String get conversationExportAssistantOnly => 'Only model replies';
+
+  @override
+  String get conversationExportProcess => 'Include reasoning and tool steps';
+
+  @override
+  String get conversationExportSelectAll => 'Select all';
+
+  @override
+  String get conversationExportSelectNone => 'Clear selection';
+
+  @override
+  String get conversationExportPrivacy =>
+      'The file keeps the original text, including private information in your chosen messages. Attachments are named, not embedded.';
+
+  @override
+  String get conversationExportEmpty => 'Select at least one message.';
+
+  @override
+  String conversationExportSave(int count) {
+    return 'Save $count messages · TXT';
+  }
+
+  @override
+  String get conversationDocumentTitle => 'Full conversation';
+
+  @override
+  String get conversationDocumentHint =>
+      'Oldest first. To take a long screenshot, use the system screenshot\'s Scroll capture / Capture more here; it continues downward through the whole conversation.';
+
+  @override
   String get exportDescription =>
       'Choose a format to save this conversation on your device.';
 

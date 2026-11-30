@@ -148,6 +148,7 @@ class KitWorkLine extends StatefulWidget {
     this.thinking = false,
     this.retainWhenCollapsed = false,
     this.pinnedSteps = const {},
+    this.stacked = false,
   });
 
   /// What the work did; the chip's summary words.
@@ -186,6 +187,10 @@ class KitWorkLine extends StatefulWidget {
   final bool thinking;
   final bool retainWhenCollapsed;
   final Set<int> pinnedSteps;
+
+  /// In the conversation, retain the newest step over a stack of folded
+  /// cards. Other work timelines keep their existing presentation.
+  final bool stacked;
 
   /// Opened without asking when the work ended on a failure; otherwise
   /// folded. The host passes its stored choice as [expanded] when there is
@@ -282,7 +287,7 @@ class _KitWorkLineState extends State<KitWorkLine> {
   /// The steps folded behind "Show earlier steps".
   int get _hidden {
     final steps = widget.steps;
-    final tail = widget.tail;
+    final tail = widget.stacked ? null : widget.tail;
     final window = tail != null && steps.length >= tail + 3
         ? tail
         : KitWorkLine.stepCap;
@@ -364,7 +369,9 @@ class _KitWorkLineState extends State<KitWorkLine> {
     };
 
     final steps = widget.steps;
+    final stacked = widget.stacked;
     final retained = widget.retainWhenCollapsed;
+    final pinned = widget.pinnedSteps.where((i) => i >= 0 && i < steps.length);
     final visible = <int>{
       if (expanded || !retained)
         for (var i = expanded ? _hidden : 0; i < steps.length; i++) i
@@ -375,8 +382,8 @@ class _KitWorkLineState extends State<KitWorkLine> {
           i++
         )
           i,
-        ...widget.pinnedSteps.where((i) => i >= 0 && i < steps.length),
       },
+      if (retained) ...pinned,
     };
     final hidden = retained
         ? steps.length - visible.length
@@ -395,51 +402,111 @@ class _KitWorkLineState extends State<KitWorkLine> {
           else
             steps[i],
     ];
-    return KitSurface(
-      key: const ValueKey('kit-work-card'),
-      level: KitSurfaceLevel.surface1,
-      shape: KitShape.panel,
-      padding: KitSurfacePadding.compact,
-      child: KitStepTimeline(
-        label: retained && !expanded && hidden > 0
-            ? l10n.kitWorkEarlierSteps(hidden)
-            : label,
-        spoken: spoken,
-        icon: widget.thinking
-            ? AppIconography.idea
-            : KitStepTimeline.iconFor(
-                read: c.read,
-                searched: c.searched,
-                listed: c.listed,
-                edited: c.edited,
-                ran: c.ran,
-                fetched: c.fetched,
-                delegated: c.delegated,
-                other: c.other,
-              ),
-        mark: mark,
-        live: widget.state == KitWorkState.running && !expanded,
-        expanded: expanded || retained,
-        controlExpanded: expanded,
-        onPressed: _toggle,
-        head: expanded && hidden > 0
-            ? Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: KitButton.tertiary(
-                  label: l10n.kitWorkEarlierSteps(
-                    math.min(hidden, KitWorkLine.stepCap),
-                  ),
-                  onPressed: _revealEarlier,
+    if (stacked && widget.thinking && steps.length == 1) return steps.single;
+
+    final peek = stacked && !expanded && hidden > 0 && pinned.isEmpty;
+    final timeline = KitStepTimeline(
+      compact: stacked,
+      showHeader: !stacked || steps.length != 1,
+      label: retained && !expanded && hidden > 0
+          ? l10n.kitWorkEarlierSteps(hidden)
+          : label,
+      spoken: spoken,
+      icon: widget.thinking
+          ? AppIconography.idea
+          : KitStepTimeline.iconFor(
+              read: c.read,
+              searched: c.searched,
+              listed: c.listed,
+              edited: c.edited,
+              ran: c.ran,
+              fetched: c.fetched,
+              delegated: c.delegated,
+              other: c.other,
+            ),
+      mark: mark,
+      live: widget.state == KitWorkState.running && !expanded,
+      expanded: expanded || retained,
+      controlExpanded: expanded,
+      onPressed: _toggle,
+      head: expanded && hidden > 0
+          ? Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KitButton.tertiary(
+                label: l10n.kitWorkEarlierSteps(
+                  math.min(hidden, KitWorkLine.stepCap),
                 ),
-              )
-            : null,
-        steps: shown,
-        // The timeline folds the steps in and out itself (size and fade,
-        // owner request 2026-10-27); under reduced motion they are simply
-        // there or gone.
-        lineKey: widget.lineKey,
-        stepsKey: widget.stepsKey,
-      ),
+                onPressed: _revealEarlier,
+              ),
+            )
+          : null,
+      steps: shown,
+      // The timeline folds the steps in and out itself (size and fade,
+      // owner request 2026-10-27); under reduced motion they are simply
+      // there or gone.
+      lineKey: widget.lineKey,
+      stepsKey: widget.stepsKey,
+    );
+    final card = KitSurface(
+      key: const ValueKey('kit-work-card'),
+      level: peek ? KitSurfaceLevel.surface2 : KitSurfaceLevel.surface1,
+      shape: KitShape.panel,
+      padding: stacked ? KitSurfacePadding.none : KitSurfacePadding.compact,
+      child: stacked
+          ? Padding(
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: KitTokens.of(context).space2,
+                vertical: KitTokens.of(context).space1,
+              ),
+              child: timeline,
+            )
+          : timeline,
+    );
+    return stacked
+        ? _FoldedStack(hidden: peek ? hidden : 0, child: card)
+        : card;
+  }
+}
+
+/// Only the backing surfaces are translucent. The latest step, controls,
+/// and their focus/contrast stay readable on every theme.
+class _FoldedStack extends StatelessWidget {
+  const _FoldedStack({required this.hidden, required this.child});
+
+  final int hidden;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTokens.of(context);
+    final depth = math.min(hidden, 2);
+    return Stack(
+      children: [
+        for (var i = depth; i > 0; i--)
+          PositionedDirectional(
+            start: i * tokens.space2,
+            end: i * tokens.space2,
+            bottom: (depth - i) * tokens.space1,
+            height: tokens.space4,
+            child: IgnorePointer(
+              key: ValueKey('kit-work-stack-layer-$i'),
+              child: Opacity(
+                opacity: i == 1 ? .65 : .35,
+                child: const KitSurface(
+                  level: KitSurfaceLevel.surface3,
+                  shape: KitShape.panel,
+                  padding: KitSurfacePadding.none,
+                  child: SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        Padding(
+          key: const ValueKey('kit-work-stack-front'),
+          padding: EdgeInsets.only(bottom: depth * tokens.space1),
+          child: child,
+        ),
+      ],
     );
   }
 }

@@ -19,6 +19,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var byoHostSigner: ByoHostSigner? = null
     private var crashDiagnostics: CrashDiagnosticsBridge? = null
     private var chatFontValidation: MethodChannel? = null
+    private var chatScrollCapture: ChatScrollCapture? = null
     private val termux by lazy { TermuxActivityBridge(this, handler) }
     private val launches by lazy { LaunchActivityBridge(this) }
     private val background by lazy { MainActivityBackground(this, handler) }
@@ -49,6 +50,14 @@ class MainActivity : FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         chatFontValidation?.setMethodCallHandler(null)
         chatFontValidation = registerChatFontValidation(applicationContext, messenger)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.decorView.post {
+                ChatScrollCapture.find(window.decorView)?.let { view ->
+                    chatScrollCapture?.dispose()
+                    chatScrollCapture = ChatScrollCapture(view, messenger)
+                }
+            }
+        }
         ShizukuController.register(this, messenger)
         launches.configure(messenger, intent)
         ScheduledPromptChannel.captureOpen(intent)
@@ -73,6 +82,8 @@ class MainActivity : FlutterFragmentActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         chatFontValidation?.setMethodCallHandler(null)
         chatFontValidation = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) chatScrollCapture?.dispose()
+        chatScrollCapture = null
         ShizukuController.detach()
         scheduledPrompts?.close()
         scheduledPrompts = null

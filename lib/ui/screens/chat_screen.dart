@@ -203,7 +203,8 @@ import 'memory/memory_proposal_card.dart';
 import 'chat/session_elapsed_screen.dart';
 import '../widgets/provider_logo.dart';
 import '../../domain/long_term_memory.dart';
-import 'session_export_screen.dart';
+import 'conversation_export_screen.dart';
+import 'conversation_document_screen.dart';
 import 'staged_revert_screen.dart';
 import 'session_destination_sheet.dart';
 import 'session_relations_screen.dart';
@@ -493,7 +494,9 @@ class _ChatScreenState extends State<ChatScreen>
         !_conn.isSideBackend &&
         !_watching) {
       unawaited(
-        _conn.telegramBot.bindSession(widget.sessionID).catchError((Object _) {}),
+        _conn.telegramBot
+            .bindSession(widget.sessionID)
+            .catchError((Object _) {}),
       );
     }
     _git.addListener(_gitChanged);
@@ -646,7 +649,9 @@ class _ChatScreenState extends State<ChatScreen>
           !_conn.isSideBackend &&
           !_watching) {
         unawaited(
-          _conn.telegramBot.bindSession(widget.sessionID).catchError((Object _) {}),
+          _conn.telegramBot
+              .bindSession(widget.sessionID)
+              .catchError((Object _) {}),
         );
       }
     }

@@ -56,6 +56,7 @@ extension _PhraseChips on _ChatScreenState {
     if (store == null ||
         _voiceConversation ||
         _watching ||
+        KitLayout.windowOf(context) == KitWindow.compact ||
         bodyConstraints.maxHeight < 420) {
       return const SizedBox.shrink();
     }

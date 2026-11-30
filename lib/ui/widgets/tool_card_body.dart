@@ -30,6 +30,7 @@ class _Output extends StatelessWidget {
     this.kind = KitCodeKind.output,
     this.caption,
     this.fileName,
+    this.full = false,
   });
 
   final String text;
@@ -37,16 +38,23 @@ class _Output extends StatelessWidget {
   final KitCodeKind kind;
   final String? caption;
   final String? fileName;
+  final bool full;
 
   @override
   Widget build(BuildContext context) => KitCodeBlock(
-    text: _inline(text),
+    text: full ? text : _inline(text),
     kind: kind,
     caption: caption,
     fileName: fileName,
     copyText: text,
-    onOpenFull: () =>
-        showFilePreviewSheet(context, FilePreviewData(name: name, text: text)),
+    maxLines: full ? null : 12,
+    wrap: full ? false : null,
+    onOpenFull: full
+        ? null
+        : () => showFilePreviewSheet(
+            context,
+            FilePreviewData(name: name, text: text),
+          ),
   );
 }
 
@@ -97,6 +105,7 @@ class _ToolBody extends StatelessWidget {
     this.facts = const [],
     this.suppressOutput = false,
     this.wrap,
+    this.full = false,
     this.onRerunCommand,
     this.onEnableConnectorCatalogue,
   });
@@ -114,6 +123,7 @@ class _ToolBody extends StatelessWidget {
 
   /// Wrap lines in an inline diff; null leaves the view's default.
   final bool? wrap;
+  final bool full;
 
   Map<String, dynamic> get _metadata =>
       state.metadata ?? const <String, dynamic>{};
@@ -245,6 +255,7 @@ class _ToolBody extends StatelessWidget {
         return _Output(
           text: entries.take(200).join('\n'),
           name: 'directory.txt',
+          full: full,
           caption: '${l10n.chatUiDirectory}: $path · $footer',
         );
       }
@@ -255,6 +266,7 @@ class _ToolBody extends StatelessWidget {
           name: _fileName(path),
           kind: KitCodeKind.code,
           fileName: _fileName(path),
+          full: full,
         );
       }
     }
@@ -274,6 +286,7 @@ class _ToolBody extends StatelessWidget {
       return _Output(
         text: entries.join('\n'),
         name: 'directory.txt',
+        full: full,
         caption: '${l10n.chatUiDirectory}: $path',
       );
     }
@@ -296,6 +309,7 @@ class _ToolBody extends StatelessWidget {
         name: name,
         kind: KitCodeKind.code,
         fileName: name,
+        full: full,
       );
     }
     // A read whose content never arrived says nothing: the line count in
@@ -363,18 +377,27 @@ class _ToolBody extends StatelessWidget {
     // added, since a write call carries only the new text.
     final path = _valueString(state.input['filePath']) ?? 'written-file.txt';
     return [
-      _Diff(
-        files: [
-          KitDiffFile.fromTexts(
-            path,
-            after: content!,
-            status: _metadata['exists'] == true
-                ? KitDiffFileStatus.modified
-                : KitDiffFileStatus.added,
-          ),
-        ],
-        wrap: wrap,
-      ),
+      if (full)
+        _Output(
+          text: content!,
+          name: _fileName(path),
+          fileName: _fileName(path),
+          kind: KitCodeKind.code,
+          full: true,
+        )
+      else
+        _Diff(
+          files: [
+            KitDiffFile.fromTexts(
+              path,
+              after: content!,
+              status: _metadata['exists'] == true
+                  ? KitDiffFileStatus.modified
+                  : KitDiffFileStatus.added,
+            ),
+          ],
+          wrap: wrap,
+        ),
       if (_hasDiagnostics) _diagnostics(),
     ];
   }
