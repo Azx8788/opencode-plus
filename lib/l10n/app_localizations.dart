@@ -36401,7 +36401,7 @@ abstract class AppLocalizations {
   /// Confirm sheet: one line on what Compact does
   ///
   /// In en, this message translates to:
-  /// **'Compact replaces earlier messages with a short summary to save space. It can\'t be undone.'**
+  /// **'Compact replaces earlier messages with a short summary to save space. Nothing is deleted.'**
   String get chatUiCompactConfirmBody;
 
   /// Confirm sheet button that starts compacting
@@ -59407,6 +59407,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} requests in this window'**
   String requestTimelineCount(int count);
+
+  /// Long-press menu on a finished compaction notice: undoes it
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this compaction'**
+  String get chatUiCompactionRevertAction;
+
+  /// Confirm sheet title before undoing the newest compaction
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this compaction?'**
+  String get chatUiCompactionRevertTitle;
+
+  /// Confirm sheet: what undoing a compaction does
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation goes back to what the model read before this compaction. No message is deleted.'**
+  String get chatUiCompactionRevertBody;
+
+  /// Confirm sheet button that undoes the compaction
+  ///
+  /// In en, this message translates to:
+  /// **'Undo compaction'**
+  String get chatUiCompactionRevertConfirm;
+
+  /// Composer note while the undo request is in flight
+  ///
+  /// In en, this message translates to:
+  /// **'Undoing the compaction…'**
+  String get chatUiCompactionReverting;
+
+  /// Composer note after the server undid the compaction
+  ///
+  /// In en, this message translates to:
+  /// **'Compaction undone'**
+  String get chatUiCompactionReverted;
+
+  /// Composer note when the server has no route for undoing a compaction
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot undo a compaction, so nothing was changed.'**
+  String get chatUiCompactionRevertUnsupported;
+
+  /// Composer note when the compaction is no longer the newest one
+  ///
+  /// In en, this message translates to:
+  /// **'Only the newest compaction can be undone. Reload the conversation and try again.'**
+  String get chatUiCompactionRevertStale;
+
+  /// Composer note when the conversation is busy
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation is still running. Undo the compaction once it stops.'**
+  String get chatUiCompactionRevertBusy;
+
+  /// Composer note when the server refused to undo the compaction
+  ///
+  /// In en, this message translates to:
+  /// **'The compaction was not undone. Try again.'**
+  String get chatUiCompactionRevertFailed;
+
+  /// App font screen: heading of the per-face text size control
+  ///
+  /// In en, this message translates to:
+  /// **'Text size for this font'**
+  String get appFontScaleTitle;
+
+  /// App font screen: why a face may need a larger size
+  ///
+  /// In en, this message translates to:
+  /// **'Some fonts draw their glyphs smaller than the app\'s own. Raise this until words read at the size you expect.'**
+  String get appFontScaleBody;
+
+  /// App font screen: one step of the per-face text size, a percentage
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}%'**
+  String appFontScalePercent(String percent);
 }
 
 class _AppLocalizationsDelegate

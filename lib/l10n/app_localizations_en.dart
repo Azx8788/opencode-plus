@@ -23070,7 +23070,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatUiCompactConfirmBody =>
-      'Compact replaces earlier messages with a short summary to save space. It can\'t be undone.';
+      'Compact replaces earlier messages with a short summary to save space. Nothing is deleted.';
 
   @override
   String get chatUiCompactConfirmAction => 'Compact conversation';
@@ -37700,5 +37700,52 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String requestTimelineCount(int count) {
     return '$count requests in this window';
+  }
+
+  @override
+  String get chatUiCompactionRevertAction => 'Undo this compaction';
+
+  @override
+  String get chatUiCompactionRevertTitle => 'Undo this compaction?';
+
+  @override
+  String get chatUiCompactionRevertBody =>
+      'The conversation goes back to what the model read before this compaction. No message is deleted.';
+
+  @override
+  String get chatUiCompactionRevertConfirm => 'Undo compaction';
+
+  @override
+  String get chatUiCompactionReverting => 'Undoing the compaction…';
+
+  @override
+  String get chatUiCompactionReverted => 'Compaction undone';
+
+  @override
+  String get chatUiCompactionRevertUnsupported =>
+      'This server cannot undo a compaction, so nothing was changed.';
+
+  @override
+  String get chatUiCompactionRevertStale =>
+      'Only the newest compaction can be undone. Reload the conversation and try again.';
+
+  @override
+  String get chatUiCompactionRevertBusy =>
+      'The conversation is still running. Undo the compaction once it stops.';
+
+  @override
+  String get chatUiCompactionRevertFailed =>
+      'The compaction was not undone. Try again.';
+
+  @override
+  String get appFontScaleTitle => 'Text size for this font';
+
+  @override
+  String get appFontScaleBody =>
+      'Some fonts draw their glyphs smaller than the app\'s own. Raise this until words read at the size you expect.';
+
+  @override
+  String appFontScalePercent(String percent) {
+    return '$percent%';
   }
 }

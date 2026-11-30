@@ -9,6 +9,7 @@ export 'session_export.dart';
 export 'session_import.dart';
 export 'session_skill.dart';
 export 'active_context.dart';
+export 'compaction_revert.dart';
 export 'usage_statistics.dart';
 export 'history_migration.dart';
 export 'server_gateway/capabilities.dart';

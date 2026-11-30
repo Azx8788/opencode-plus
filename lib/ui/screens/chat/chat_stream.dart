@@ -41,6 +41,15 @@ extension _ChatStream on _ChatScreenState {
         env.properties['sessionID'] == widget.sessionID) {
       _scheduleRecentHistoryRefresh();
     }
+    // A compaction's live phases change one row (running, then the summary
+    // or the reason it failed). The summary arrives as `session.compacted`,
+    // which reloads; the phases only ask for the row sooner.
+    if ((env.type == 'session.compaction.started' ||
+            env.type == 'session.compaction.ended' ||
+            env.type == 'session.compaction.failed') &&
+        env.properties['sessionID'] == widget.sessionID) {
+      _scheduleRecentHistoryRefresh();
+    }
     if ((env.type == 'session.compacted' ||
             env.type == 'session.history.reset') &&
         env.properties['sessionID'] == widget.sessionID) {

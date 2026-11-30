@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../domain/compaction_revert.dart';
 import '../../domain/product_failure.dart';
 import '../../domain/long_term_memory.dart';
 import '../../l10n/app_localizations.dart';
@@ -77,6 +78,17 @@ String? connectionErrorText(ConnectionController c, {AppLocalizations? l10n}) {
 String productErrorText(Object error, {AppLocalizations? l10n}) {
   final copy =
       l10n ?? _ambientCopy ?? lookupAppLocalizations(const Locale('en'));
+  if (error is CompactionRevertException) {
+    // Each failure has its own sentence: "try again" is wrong for a server
+    // that has no route for this at all.
+    return switch (error.failure) {
+      CompactionRevertFailure.unsupported =>
+        copy.chatUiCompactionRevertUnsupported,
+      CompactionRevertFailure.stale => copy.chatUiCompactionRevertStale,
+      CompactionRevertFailure.busy => copy.chatUiCompactionRevertBusy,
+      CompactionRevertFailure.failed => copy.chatUiCompactionRevertFailed,
+    };
+  }
   if (error is MemoryException) {
     return switch (error.failure) {
       MemoryFailure.storage => copy.memoryStorageFailed,

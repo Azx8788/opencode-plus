@@ -284,6 +284,30 @@ class Api2EventAdapter {
             ];
         }
 
+      case Api2SessionCompactionEvent():
+        // The live phases of a compaction, which the durable transcript only
+        // shows after the next history read. `delta` is the summary being
+        // written and carries nothing the chat draws, so it is not forwarded:
+        // one refresh per phase keeps the running line honest without a
+        // message per token.
+        final phase = switch (event.phase) {
+          Api2Phase.started => 'started',
+          Api2Phase.delta => 'delta',
+          Api2Phase.ended => 'ended',
+          Api2Phase.failed => 'failed',
+          _ => null,
+        };
+        if (phase == null || event.sessionID.isEmpty) return const [];
+        return [
+          _env('session.compaction.$phase', {
+            'sessionID': event.sessionID,
+            if (event.reason != null) 'reason': event.reason,
+            if (event.error?.type != null) 'name': event.error!.type,
+            if (event.error?.message != null)
+              'message': event.error!.message,
+          }),
+        ];
+
       case Api2SessionCompactedEvent():
         return [
           _env('session.compacted', {'sessionID': event.sessionID}),

@@ -1055,7 +1055,7 @@
   "chatUiAttachmentsMustTotalNoMoreThan20": "附件总大小不能超过 20 MB。",
   "chatUiChooseAnotherModelInThePickerTo": "在选择器中选择其他模型，即可建立最近使用列表。",
   "chatUiCompactConfirmAction": "压缩对话",
-  "chatUiCompactConfirmBody": "压缩会用简短摘要替换较早的消息以节省空间，且无法撤销。",
+  "chatUiCompactConfirmBody": "压缩会用简短摘要替换较早的消息以节省空间，不会删除任何消息。",
   "chatUiCompactConfirmTitle": "压缩此对话？",
   "chatUiCompactSession": "压缩对话",
   "chatUiCompactedAutomatically": "已自动压缩以腾出空间。",
@@ -10359,5 +10359,18 @@
   "requestTimeline1h": "1 小时",
   "requestTimeline6h": "6 小时",
   "requestTimelineCount": "该时间窗内 {count} 条请求",
-  "@requestTimelineCount": {"placeholders":{"count":{"type":"int"}}}
+  "@requestTimelineCount": {"placeholders":{"count":{"type":"int"}}},
+  "chatUiCompactionRevertAction": "撤回本次压缩",
+  "chatUiCompactionRevertTitle": "撤回这次压缩？",
+  "chatUiCompactionRevertBody": "对话会回到这次压缩之前模型看到的内容，不会删除任何消息。",
+  "chatUiCompactionRevertConfirm": "撤回压缩",
+  "chatUiCompactionReverting": "正在撤回压缩…",
+  "chatUiCompactionReverted": "已撤回压缩",
+  "chatUiCompactionRevertUnsupported": "此服务器不支持撤回压缩，因此没有做任何修改。",
+  "chatUiCompactionRevertStale": "只能撤回最近一次压缩，请重新加载对话后再试。",
+  "chatUiCompactionRevertBusy": "对话仍在运行，请等它停止后再撤回压缩。",
+  "chatUiCompactionRevertFailed": "压缩没有撤回，请重试。",
+  "appFontScaleTitle": "此字体的字号",
+  "appFontScaleBody": "有些字体把字形画得比应用自带的更小。调高这一项，让文字回到你期望的大小。",
+  "appFontScalePercent": "{percent}%"
 }

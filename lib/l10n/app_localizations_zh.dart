@@ -21691,7 +21691,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUiCompactConfirmTitle => '压缩此对话？';
 
   @override
-  String get chatUiCompactConfirmBody => '压缩会用简短摘要替换较早的消息以节省空间，且无法撤销。';
+  String get chatUiCompactConfirmBody => '压缩会用简短摘要替换较早的消息以节省空间，不会删除任何消息。';
 
   @override
   String get chatUiCompactConfirmAction => '压缩对话';
@@ -35598,5 +35598,46 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String requestTimelineCount(int count) {
     return '该时间窗内 $count 条请求';
+  }
+
+  @override
+  String get chatUiCompactionRevertAction => '撤回本次压缩';
+
+  @override
+  String get chatUiCompactionRevertTitle => '撤回这次压缩？';
+
+  @override
+  String get chatUiCompactionRevertBody => '对话会回到这次压缩之前模型看到的内容，不会删除任何消息。';
+
+  @override
+  String get chatUiCompactionRevertConfirm => '撤回压缩';
+
+  @override
+  String get chatUiCompactionReverting => '正在撤回压缩…';
+
+  @override
+  String get chatUiCompactionReverted => '已撤回压缩';
+
+  @override
+  String get chatUiCompactionRevertUnsupported => '此服务器不支持撤回压缩，因此没有做任何修改。';
+
+  @override
+  String get chatUiCompactionRevertStale => '只能撤回最近一次压缩，请重新加载对话后再试。';
+
+  @override
+  String get chatUiCompactionRevertBusy => '对话仍在运行，请等它停止后再撤回压缩。';
+
+  @override
+  String get chatUiCompactionRevertFailed => '压缩没有撤回，请重试。';
+
+  @override
+  String get appFontScaleTitle => '此字体的字号';
+
+  @override
+  String get appFontScaleBody => '有些字体把字形画得比应用自带的更小。调高这一项，让文字回到你期望的大小。';
+
+  @override
+  String appFontScalePercent(String percent) {
+    return '$percent%';
   }
 }

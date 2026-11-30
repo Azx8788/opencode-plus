@@ -137,6 +137,64 @@ mixin _Api2SessionOps on _Api2Core {
     () => _transport.postJson('/session/$id/compact', body: const {}),
   );
 
+  CompactionRevertSupport _compactionRevert = CompactionRevertSupport.unknown;
+
+  @override
+  CompactionRevertSupport get compactionRevertSupport => _compactionRevert;
+
+  @override
+  Future<void> revertCompaction(String sessionID, String compactionID) async {
+    if (_compactionRevert == CompactionRevertSupport.unsupported) {
+      throw const CompactionRevertException(
+        CompactionRevertFailure.unsupported,
+      );
+    }
+    if (sessionID.isEmpty || compactionID.isEmpty) {
+      throw const CompactionRevertException(CompactionRevertFailure.stale);
+    }
+    try {
+      // Moves the boundary back; the stored messages were never deleted, so
+      // the transcript is unchanged and only the model's window widens.
+      await _transport.postJson(
+        '/session/${Uri.encodeComponent(sessionID)}/compaction/'
+        '${Uri.encodeComponent(compactionID)}/revert',
+        body: const {},
+      );
+      _compactionRevert = CompactionRevertSupport.supported;
+    } on Api2Error catch (error) {
+      // A server without the route answers 405/501, or 404 with no error tag
+      // (a tagged 404 is a real missing session or compaction, which must not
+      // be remembered as "this server cannot do it").
+      final missingRoute =
+          error.statusCode == 405 ||
+          error.statusCode == 501 ||
+          (error.statusCode == 404 && (error.tag == null || error.tag!.isEmpty));
+      if (missingRoute) {
+        _compactionRevert = CompactionRevertSupport.unsupported;
+        throw CompactionRevertException(
+          CompactionRevertFailure.unsupported,
+          cause: error,
+        );
+      }
+      if (error.statusCode == 409) {
+        throw CompactionRevertException(
+          CompactionRevertFailure.busy,
+          cause: error,
+        );
+      }
+      if (error.statusCode == 404) {
+        throw CompactionRevertException(
+          CompactionRevertFailure.stale,
+          cause: error,
+        );
+      }
+      throw CompactionRevertException(
+        CompactionRevertFailure.failed,
+        cause: error,
+      );
+    }
+  }
+
   @override
   Future<void> addSessionLocationReminder(String sessionID, String directory) =>
       _guard('Could not update the session location context', () async {

@@ -343,6 +343,84 @@ extension _ChatSessionActions on _ChatScreenState {
     return true;
   }
 
+  /// Whether the finished compaction at [index] can be undone: it is the
+  /// newest compaction, nothing is running, and the conversation can compact
+  /// at all (a server without compaction has no boundary to move back).
+  ///
+  /// Whether the server can actually move it is only known after it answers,
+  /// so the menu is offered here and the answer decides the sentence; see
+  /// [_revertCompaction].
+  bool _canRevertCompaction(int index) {
+    if (_conn.isIsolated || !_supportsSessionCompact) return false;
+    if (_conn.busySessions.contains(widget.sessionID)) return false;
+    final part = v2VariantPart(_messages[index]);
+    if (part?.type != 'v2:compaction' || part?.toolName != 'completed') {
+      return false;
+    }
+    for (var later = index + 1; later < _messages.length; later += 1) {
+      if (v2VariantPart(_messages[later])?.type == 'v2:compaction') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Undoes the newest compaction: the model reads the messages the summary
+  /// replaced again. No message is deleted, so the transcript only has to be
+  /// reloaded for the boundary the server now reports.
+  Future<void> _revertCompaction(String compactionID) async {
+    if (!_supportsSessionCompact) return;
+    final strings = _chatL10n(context);
+    try {
+      final repository = await _requireActionRepository();
+      if (!mounted) return;
+      // Not a capability flag: support is learned from the server's answer,
+      // and a gateway without the route simply is not this interface.
+      final gateway = repository is CompactionRevertGateway
+          ? repository as CompactionRevertGateway
+          : null;
+      // A server that already said it has no such route is not asked again,
+      // and no destructive question is raised for an act that cannot happen.
+      if (gateway == null ||
+          gateway.compactionRevertSupport ==
+              CompactionRevertSupport.unsupported) {
+        _showComposerNote(strings.chatUiCompactionRevertUnsupported);
+        return;
+      }
+      final confirmed = await showKitConfirm(
+        context,
+        icon: AppIconography.history,
+        title: strings.chatUiCompactionRevertTitle,
+        body: strings.chatUiCompactionRevertBody,
+        confirmLabel: strings.chatUiCompactionRevertConfirm,
+        kind: KitConfirmKind.destructive,
+      );
+      if (!confirmed || !mounted) return;
+      _showComposerNote(strings.chatUiCompactionReverting);
+      try {
+        await gateway.revertCompaction(widget.sessionID, compactionID);
+      } on CompactionRevertException catch (error) {
+        if (!mounted) return;
+        // Each one has its own sentence: only "failed" is worth trying
+        // again, and none of them may read like a successful undo.
+        _showComposerNote(switch (error.failure) {
+          CompactionRevertFailure.unsupported =>
+            strings.chatUiCompactionRevertUnsupported,
+          CompactionRevertFailure.stale => strings.chatUiCompactionRevertStale,
+          CompactionRevertFailure.busy => strings.chatUiCompactionRevertBusy,
+          CompactionRevertFailure.failed =>
+            strings.chatUiCompactionRevertFailed,
+        });
+        return;
+      }
+      if (!mounted) return;
+      _showComposerNote(strings.chatUiCompactionReverted);
+      await _load(resetHistory: true);
+    } catch (error) {
+      if (mounted) _showActionError(error);
+    }
+  }
+
   Future<void> _compact() async {
     if (!_supportsSessionCompact) return;
     final model = _conn.modelForSession(widget.sessionID);

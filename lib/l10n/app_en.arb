@@ -27602,7 +27602,7 @@
   "@chatUiCompactConfirmTitle": {
     "description": "Confirm sheet title before compacting the conversation"
   },
-  "chatUiCompactConfirmBody": "Compact replaces earlier messages with a short summary to save space. It can't be undone.",
+  "chatUiCompactConfirmBody": "Compact replaces earlier messages with a short summary to save space. Nothing is deleted.",
   "@chatUiCompactConfirmBody": {
     "description": "Confirm sheet: one line on what Compact does"
   },
@@ -45254,5 +45254,51 @@
   "requestTimeline1h": "1 hour",
   "requestTimeline6h": "6 hours",
   "requestTimelineCount": "{count} requests in this window",
-  "@requestTimelineCount": {"placeholders":{"count":{"type":"int"}}}
+  "@requestTimelineCount": {"placeholders":{"count":{"type":"int"}}},
+  "chatUiCompactionRevertAction": "Undo this compaction",
+  "@chatUiCompactionRevertAction": {
+    "description": "Long-press menu on a finished compaction notice: undoes it"
+  },
+  "chatUiCompactionRevertTitle": "Undo this compaction?",
+  "@chatUiCompactionRevertTitle": {
+    "description": "Confirm sheet title before undoing the newest compaction"
+  },
+  "chatUiCompactionRevertBody": "The conversation goes back to what the model read before this compaction. No message is deleted.",
+  "@chatUiCompactionRevertBody": {
+    "description": "Confirm sheet: what undoing a compaction does"
+  },
+  "chatUiCompactionRevertConfirm": "Undo compaction",
+  "@chatUiCompactionRevertConfirm": {
+    "description": "Confirm sheet button that undoes the compaction"
+  },
+  "chatUiCompactionReverting": "Undoing the compaction…",
+  "@chatUiCompactionReverting": {
+    "description": "Composer note while the undo request is in flight"
+  },
+  "chatUiCompactionReverted": "Compaction undone",
+  "@chatUiCompactionReverted": {
+    "description": "Composer note after the server undid the compaction"
+  },
+  "chatUiCompactionRevertUnsupported": "This server cannot undo a compaction, so nothing was changed.",
+  "@chatUiCompactionRevertUnsupported": {
+    "description": "Composer note when the server has no route for undoing a compaction"
+  },
+  "chatUiCompactionRevertStale": "Only the newest compaction can be undone. Reload the conversation and try again.",
+  "@chatUiCompactionRevertStale": {
+    "description": "Composer note when the compaction is no longer the newest one"
+  },
+  "chatUiCompactionRevertBusy": "The conversation is still running. Undo the compaction once it stops.",
+  "@chatUiCompactionRevertBusy": {
+    "description": "Composer note when the conversation is busy"
+  },
+  "chatUiCompactionRevertFailed": "The compaction was not undone. Try again.",
+  "@chatUiCompactionRevertFailed": {
+    "description": "Composer note when the server refused to undo the compaction"
+  },
+  "appFontScaleTitle": "Text size for this font",
+  "@appFontScaleTitle": {"description": "App font screen: heading of the per-face text size control"},
+  "appFontScaleBody": "Some fonts draw their glyphs smaller than the app's own. Raise this until words read at the size you expect.",
+  "@appFontScaleBody": {"description": "App font screen: why a face may need a larger size"},
+  "appFontScalePercent": "{percent}%",
+  "@appFontScalePercent": {"description": "App font screen: one step of the per-face text size, a percentage", "placeholders":{"percent":{"type":"String"}}}
 }
