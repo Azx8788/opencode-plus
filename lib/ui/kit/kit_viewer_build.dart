@@ -163,7 +163,7 @@ extension _KitViewerBuild on _KitViewerState {
     final primary = content?.kind == KitViewerKind.binary
         ? null
         : widget.primary;
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+    final large = KitText.layoutScale(context) >= 1.6;
     // At large text the code keeps the room: Copy stays in ⋯ (Copy
     // contents) and the bar holds the main action alone.
     final copyText =

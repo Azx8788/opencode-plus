@@ -547,7 +547,7 @@ class _TurnFrameState extends State<_TurnFrame> {
         turn.live == null &&
         turn.phase == KitTurnPhase.stopped &&
         turn.stoppedAction == null &&
-        MediaQuery.textScalerOf(context).scale(1) < _kWrapTextScale;
+        KitText.layoutScale(context) < _kWrapTextScale;
     final phaseLine = turn.live != null
         ? _KitTurnLiveLine(live: turn.live!)
         : ends && !noteInFooter
@@ -736,7 +736,7 @@ class _TurnFrameState extends State<_TurnFrame> {
         ? null
         : KitText(meta, role: KitTextRole.caption, tone: KitTextTone.tertiary);
     final stacked =
-        MediaQuery.textScalerOf(context).scale(1) >= _kWrapTextScale;
+        KitText.layoutScale(context) >= _kWrapTextScale;
 
     final Widget row;
     if (note != null) {

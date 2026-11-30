@@ -8,6 +8,7 @@ import '../app_iconography.dart';
 import 'kit_arrival.dart';
 import 'kit_bidi.dart';
 import 'kit_buttons.dart';
+import 'kit_text.dart';
 import 'kit_chip.dart';
 import 'kit_divider.dart';
 import 'kit_icon.dart';
@@ -438,7 +439,7 @@ class KitRow extends StatelessWidget {
         : titleAccent
         ? roles.accent
         : null;
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final textScale = KitText.layoutScale(context);
     final titleLines = textScale >= 1.3
         ? math.max(titleMaxLines, 2)
         : titleMaxLines;
