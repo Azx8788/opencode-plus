@@ -340,8 +340,10 @@ class KitFeedItem extends StatelessWidget {
       final words = l10n.signalRowRunningCommand(mark);
       final at = words.indexOf(mark);
       // The mono face at the line's own size, in the ink.
+      final technical = KitText.styleOf(context, KitTextRole.mono);
       final mono = TextStyle(
-        fontFamily: KitText.styleFor(KitTextRole.mono).fontFamily,
+        fontFamily: technical.fontFamily,
+        fontFamilyFallback: technical.fontFamilyFallback,
         fontWeight: FontWeight.w600,
         color: KitTokens.of(context).roles.text1,
       );

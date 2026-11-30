@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../state/effects.dart' show KitTextSize;
+import '../app_font_theme.dart';
 import '../theme_roles.dart';
 import 'kit_layout.dart';
 import 'kit_max_width.dart';
@@ -373,12 +374,13 @@ class KitText extends StatelessWidget {
     final theme = Theme.of(context);
     final roles = ThemeRoles.resolve(theme);
     final face = theme.textTheme.bodyLarge;
+    final appFont = AppFontTheme.familyOf(theme);
     // Arabic (the system face) keeps zero tracking for connected shaping.
     final arabic = face?.fontFamily == 'sans-serif';
     var style = styleFor(role);
-    if (role != KitTextRole.mono) {
+    if (role != KitTextRole.mono || appFont != null) {
       style = style.copyWith(
-        fontFamily: face?.fontFamily,
+        fontFamily: appFont ?? face?.fontFamily,
         fontFamilyFallback: face?.fontFamilyFallback,
         letterSpacing: arabic ? 0 : style.letterSpacing,
       );
@@ -422,6 +424,7 @@ class KitText extends StatelessWidget {
       type,
       arabic: arabic,
       pageTitle: pageTitle,
+      preserveFamily: AppFontTheme.familyOf(Theme.of(context)) != null,
       sectionLabel:
           role == KitTextRole.label &&
           (type.monoLabels || type.engravedLabels) &&
@@ -482,6 +485,7 @@ class KitText extends StatelessWidget {
     bool arabic = false,
     bool pageTitle = false,
     bool sectionLabel = true,
+    bool preserveFamily = false,
   }) {
     if (type.isNone || role == KitTextRole.mono) return style;
     if (type.firmWeights) style = _firm(role, style, arabic: arabic);
@@ -529,7 +533,10 @@ class KitText extends StatelessWidget {
     if (type.monoLabels &&
         ((role == KitTextRole.label && sectionLabel) ||
             role == KitTextRole.caption)) {
-      next = next.copyWith(fontFamily: 'AppMono', letterSpacing: 0);
+      next = next.copyWith(
+        fontFamily: preserveFamily ? null : 'AppMono',
+        letterSpacing: 0,
+      );
     }
     if (type.engravedLabels && role == KitTextRole.label && sectionLabel) {
       // Engraved: 12 dp capitals tracked wide, on the label's own leading.

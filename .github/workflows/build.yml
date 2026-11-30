@@ -1,31 +1,26 @@
-name: Android arm64 build
+name: Android test, build and release
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      package_only:
-        description: "Build an installable APK only; skip tests and never publish a release"
-        type: boolean
-        required: false
-        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-arm64-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # The three verification jobs run side by side: none needs another's output,
-  # and serialising them (the native tests used to gate the APK build) made a
-  # run wait ~9 minutes for work that can happen at the same time. A tag's
-  # release is still refused unless every one of them passed (see `release`).
+  # Fail closed: parallel Flutter test shards -> native checks -> parallel build
+  # targets -> official release. A failed or cancelled fan-out skips everything
+  # downstream.
   native:
-    if: ${{ inputs.package_only != true }}
+    needs: [verify]
     # The Storage Access Framework root is the app's own directory, and the
     # rules that decide whether a file manager may enter it are the platform's,
     # not this app's: the picker hides a root without FLAG_SUPPORTS_IS_CHILD,
@@ -87,12 +82,35 @@ jobs:
           ./gradlew ":app:$task" --tests 'com.azx8788.opencode.mini.*'
 
   verify:
-    if: ${{ inputs.package_only != true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check release version before testing
+        run: |
+          set -euo pipefail
+          VERSION=$(awk '/^version:/{print $2; exit}' pubspec.yaml)
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]; then
+            echo "::error::pubspec.yaml needs a major.minor.patch+build version"
+            exit 1
+          fi
+          EXPECTED="v${VERSION}"
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "$EXPECTED" ]]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match ${EXPECTED} in pubspec.yaml"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/heads/main ]] && git show-ref --verify --quiet "refs/tags/${EXPECTED}"; then
+            echo "::error::${EXPECTED} already exists; bump pubspec.yaml before submitting another release"
+            exit 1
+          fi
 
       - name: Set up Flutter 3.47.9
         uses: subosito/flutter-action@v2
@@ -110,20 +128,21 @@ jobs:
       - name: Local LLBot deployment tests
         run: python3 -m unittest tool.tests.test_llbot_local tool.tests.test_llbot_deploy -v
 
-      - name: Smoke and sanity tests
+       - name: Flutter smoke and regression tests
         # The whole suite: it takes well under a minute and the hand-picked
         # list this replaced silently skipped every test added after it was
         # written (the native-string pairing and the release-tooling checks
         # among them).
         run: |
           python3 tool/prepare_usage_qa_fonts.py
-          flutter test
+          SHARD_INDEX=$(( ${{ matrix.shard }} - 1 ))
+          flutter test --total-shards 4 --shard-index "$SHARD_INDEX"
 
       - name: Upload conversation layout captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: conversation-layout-${{ github.sha }}
+          name: conversation-layout-${{ github.sha }}-shard-${{ matrix.shard }}
           path: build/qa/conversation-*.png
           if-no-files-found: ignore
           retention-days: 7
@@ -132,7 +151,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: usage-layout-${{ github.sha }}
+          name: usage-layout-${{ github.sha }}-shard-${{ matrix.shard }}
           path: build/qa/usage-*.png
           if-no-files-found: ignore
           retention-days: 7
@@ -141,7 +160,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: memory-layout-${{ github.sha }}
+          name: memory-layout-${{ github.sha }}-shard-${{ matrix.shard }}
           path: build/qa/memory-*.png
           if-no-files-found: ignore
           retention-days: 7
@@ -150,7 +169,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: timing-layout-${{ github.sha }}
+          name: timing-layout-${{ github.sha }}-shard-${{ matrix.shard }}
           path: |
             build/qa/elapsed-*.png
             build/qa/request-timeline-*.png
@@ -158,6 +177,14 @@ jobs:
           retention-days: 7
 
   package:
+    needs: [verify, native]
+    strategy:
+      fail-fast: false
+      # One target exists today; new ABIs/targets can be added independently.
+      matrix:
+        target:
+          - name: android-arm64
+            flutter: android-arm64
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -190,31 +217,17 @@ jobs:
             exit 1
           fi
           SHORT_SHA="${GITHUB_SHA:0:7}"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+          if [[ "${GITHUB_REF}" == refs/heads/main || "${GITHUB_REF}" == refs/tags/v* ]]; then
             CHANNEL=""
-            ARTIFACT="opencode-plus-${VERSION}-arm64"
+            ARTIFACT="opencode-plus-${VERSION}-${{ matrix.target.name }}"
           else
             CHANNEL="-dev-${SHORT_SHA}"
-            ARTIFACT="opencode-plus-${VERSION}${CHANNEL}-arm64"
+            ARTIFACT="opencode-plus-${VERSION}${CHANNEL}-${{ matrix.target.name }}"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "artifact=${ARTIFACT}" >> "$GITHUB_OUTPUT"
-          echo "apk=opencode-plus-${VERSION}${CHANNEL}-arm64-v8a.apk" >> "$GITHUB_OUTPUT"
+            echo "apk=opencode-plus-${VERSION}${CHANNEL}-${{ matrix.target.name }}-v8a.apk" >> "$GITHUB_OUTPUT"
           echo "Building ${ARTIFACT} (app version ${VERSION})"
-
-      # A tag is a promise about which build is being published. Refuse the
-      # release when the tag and pubspec disagree, before spending any time on
-      # a build that would ship under the wrong number.
-      - name: Check the tag matches pubspec
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          set -euo pipefail
-          EXPECTED="v${{ steps.app.outputs.version }}"
-          if [ "${GITHUB_REF_NAME}" != "${EXPECTED}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not match ${EXPECTED} in pubspec.yaml"
-            echo "::error::A tag must be 'v' plus the whole pubspec version, build number included (git tag -a ${EXPECTED}). This step runs before packaging, so this run has no APK: delete the tag, push ${EXPECTED}, and let that run publish the release."
-            exit 1
-          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -238,6 +251,7 @@ jobs:
 
       - name: Write the release signing key
         env:
+          PUBLISH_RELEASE: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -245,9 +259,20 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${KEYSTORE_B64:-}" ]; then
+            if [ "$PUBLISH_RELEASE" = true ]; then
+              echo "::error::An official release requires RELEASE_KEYSTORE_BASE64; refusing a debug-signed release"
+              exit 1
+            fi
             echo "No RELEASE_KEYSTORE_BASE64 secret: building with the debug key."
             exit 0
           fi
+          for name in STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Release signing configuration is incomplete: ${name} is missing"
+              exit 1
+            fi
+          done
+          umask 077
           echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/android/mini-release.p12"
           cat > "$GITHUB_WORKSPACE/android/key.properties" <<EOF
           storeFile=$GITHUB_WORKSPACE/android/mini-release.p12
@@ -261,7 +286,7 @@ jobs:
         run: flutter pub get
 
       - name: Build arm64 release APK
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform ${{ matrix.target.flutter }}
 
       - name: Verify and package the APK
         run: |
@@ -300,12 +325,11 @@ jobs:
             echo "| --- | --- | --- |"
             echo "| \`${APK}\` | ${SIZE} | \`${SHA}\` |"
             echo
-            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-              echo "Download: ${REPO}/releases/tag/${GITHUB_REF_NAME}"
+            if [[ "${GITHUB_REF}" == refs/heads/main || "${GITHUB_REF}" == refs/tags/v* ]]; then
+              echo "After every check succeeds, download: ${REPO}/releases/tag/v${{ steps.app.outputs.version }}"
             else
               echo "Artifact \`${{ steps.app.outputs.artifact }}\` on this run."
-              echo "Every build of main also refreshes ${REPO}/releases/tag/dev-latest,"
-              echo "which is where the newest installable APK lives without a login."
+              echo "Branch and pull-request builds never publish an official release."
             fi
           } > install-package.md
           # Printed as well as attached: the log is readable without expanding
@@ -319,18 +343,15 @@ jobs:
           name: ${{ steps.app.outputs.artifact }}
           path: dist/
 
-  # A published build is still gated on every check: the three jobs above run
-  # in parallel for speed, and this one only runs for a tag, after all of them
-  # passed. A red test therefore never reaches the Releases page.
-  #
-  # The release is published rather than left as a draft: the gate above is the
-  # review, and a draft is invisible on the public Releases page, so a finished
-  # tag build looked exactly like a build that produced no install package.
+  # main publishes a new official version automatically, not a rolling
+  # prerelease. Explicit version tags use the same gate and exact artifact.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
     needs: [native, verify, package]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - name: Check out source for the change log
         uses: actions/checkout@v4
@@ -379,6 +400,8 @@ jobs:
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ needs.package.outputs.version }}
+          target_commitish: ${{ github.sha }}
           name: OpenCode Plus ${{ needs.package.outputs.version }}
           body_path: release-notes.md
           files: |
@@ -387,48 +410,3 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
-
-  # A push to main is not a release, but it is still a build somebody may want
-  # to install, and until now it only left an artifact: a zip behind a login,
-  # which on the Releases page reads as "the build produced no install package".
-  # One rolling prerelease holds the newest main APK under a fixed file name,
-  # so it is replaced instead of piling up, and it stays out of "Latest".
-  dev-release:
-    if: ${{ github.ref == 'refs/heads/main' && inputs.package_only != true }}
-    needs: [native, verify, package]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Download the packaged APK
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.package.outputs.artifact }}
-          path: dist/
-
-      - name: Give the rolling APK a stable name
-        run: |
-          set -euo pipefail
-          cd dist
-          SOURCE=$(ls *.apk | head -1)
-          cp "${SOURCE}" opencode-plus-dev-arm64-v8a.apk
-          rm -f "${SOURCE}"
-          sha256sum opencode-plus-dev-arm64-v8a.apk > SHA256SUMS
-          cat SHA256SUMS
-
-      - name: Refresh the development build
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: dev-latest
-          name: Development build (main)
-          body: |
-            The newest build of `main`, replaced on every push. Not a release:
-            no version promise, and it may change at any time.
-
-            Built from ${{ github.sha }} (run ${{ github.run_number }}).
-            Verify the download against `SHA256SUMS`.
-          files: |
-            dist/*.apk
-            dist/SHA256SUMS
-          draft: false
-          prerelease: true
-          make_latest: false

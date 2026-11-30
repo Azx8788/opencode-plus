@@ -466,6 +466,7 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
           _controller.themePack,
           _controller.appearanceAccent,
           _controller.appLocale,
+          _controller.store.appFonts,
           harvestedDynamicPack,
         ]),
         builder: (context, _) {
@@ -477,6 +478,7 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
             _controller.appearanceAccent.value,
           );
           final saver = appearance == AppAppearance.saver;
+          final fontFamily = _controller.store.appFonts.value.family;
           return MaterialApp(
             navigatorKey: _navigatorKey,
             navigatorObservers: [_routeTracker, _routeTiming],
@@ -576,10 +578,10 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
               AppAppearance.light => ThemeMode.light,
               AppAppearance.dark || AppAppearance.saver => ThemeMode.dark,
             },
-            theme: AppTheme.light(pack, accent?.light),
+            theme: AppTheme.light(pack, accent?.light, fontFamily),
             darkTheme: saver
-                ? AppTheme.saver(pack, accent?.dark)
-                : AppTheme.dark(pack, accent?.dark),
+                ? AppTheme.saver(pack, accent?.dark, fontFamily)
+                : AppTheme.dark(pack, accent?.dark, fontFamily),
             initialRoute: '/',
             routes: {
               '/': (_) => _Root(say: _say),

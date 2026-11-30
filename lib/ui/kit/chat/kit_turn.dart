@@ -307,6 +307,7 @@ class KitTurn extends StatelessWidget {
     required this.phase,
     this.since,
     this.footer,
+    this.compactTranscript = false,
     this.latest = false,
     this.highlighted = false,
     this.interruptedAction,
@@ -337,6 +338,7 @@ class KitTurn extends StatelessWidget {
 
   /// Drawn only when [phase] is finished, stopped, interrupted or failed.
   final KitTurnFooter? footer;
+  final bool compactTranscript;
 
   /// The newest turn: the footer shows its meta words.
   final bool latest;
@@ -495,12 +497,13 @@ class _TurnFrameState extends State<_TurnFrame> {
     if (turn.prompt case final prompt?) add(prompt, 0);
 
     if (turn.blocks.isNotEmpty) {
+      final blockGap = turn.compactTranscript ? tokens.space2 : tokens.space3;
       Widget blocks = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < turn.blocks.length; i++) ...[
-            if (i > 0) SizedBox(height: tokens.space3),
+            if (i > 0) SizedBox(height: blockGap),
             turn.blocks[i],
           ],
         ],
@@ -601,7 +604,8 @@ class _TurnFrameState extends State<_TurnFrame> {
       KitTurnSegment.whole ||
       KitTurnSegment.last => turn.latest ? tokens.space2 : tokens.sectionGap,
       KitTurnSegment.first => tokens.space4,
-      KitTurnSegment.middle => tokens.space3,
+      KitTurnSegment.middle =>
+        turn.compactTranscript ? tokens.space2 : tokens.space3,
     };
     return Padding(
       padding: EdgeInsetsDirectional.only(bottom: gapAfter),
@@ -697,8 +701,9 @@ class _TurnFrameState extends State<_TurnFrame> {
           AppIconography.actionSize,
         );
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final actionsFirst = turn.compactTranscript && note == null;
     final buttons = Transform.translate(
-      offset: Offset(rtl ? -reach : reach, 0),
+      offset: actionsFirst ? Offset.zero : Offset(rtl ? -reach : reach, 0),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -756,6 +761,26 @@ class _TurnFrameState extends State<_TurnFrame> {
           buttons,
         ],
       );
+    } else if (actionsFirst) {
+      row = metaText == null
+          ? Align(alignment: AlignmentDirectional.centerStart, child: buttons)
+          : stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [buttons, metaText],
+            )
+          : Row(
+              children: [
+                buttons,
+                SizedBox(width: tokens.space2),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: metaText,
+                  ),
+                ),
+              ],
+            );
     } else if (metaText == null) {
       row = Align(alignment: AlignmentDirectional.centerEnd, child: buttons);
     } else if (stacked) {

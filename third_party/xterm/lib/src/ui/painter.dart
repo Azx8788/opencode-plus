@@ -207,6 +207,24 @@ class TerminalPainter {
       );
     }
 
+    if (_textStyle.fitGlyphsToCells) {
+      final cells = cellData.content >> CellContent.widthShift == 2 ? 2 : 1;
+      final width = cells * _cellSize.width;
+      final advance = paragraph.maxIntrinsicWidth;
+      final joinsNeighbor = charCode >= 0x2500 && charCode <= 0x259f;
+      if (width > 0 &&
+          advance > 0 &&
+          (advance > width || joinsNeighbor && advance < width)) {
+        // Keep coordinates, selection and the remote column count on the
+        // same grid without letting a proportional glyph cover its neighbor.
+        canvas.save();
+        canvas.translate(offset.dx, offset.dy);
+        canvas.scale(width / advance, 1);
+        canvas.drawParagraph(paragraph, Offset.zero);
+        canvas.restore();
+        return;
+      }
+    }
     canvas.drawParagraph(paragraph, offset);
   }
 

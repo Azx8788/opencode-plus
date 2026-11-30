@@ -289,6 +289,27 @@ class _KitTopBarScopeLineState extends State<_KitTopBarScopeLine> {
             leading: dot ? separator : null,
           );
     final branchWord = branchWordWith(dot: true);
+    if (scope.inlineOnCompact &&
+        KitLayout.windowOf(context) == KitWindow.compact &&
+        (branchWord != null || originWord != null || link != null)) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (scope.label.isNotEmpty)
+            Expanded(flex: branchWord == null ? 1 : 3, child: project),
+          if (branchWord != null)
+            Expanded(flex: originWord == null ? 2 : 3, child: branchWord),
+          if (originWord != null) Expanded(flex: 4, child: originWord),
+          if (link != null)
+            Flexible(
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(start: tokens.space1),
+                child: _KitTopBarLinkLine(link: link),
+              ),
+            ),
+        ],
+      );
+    }
     if (branch == null && link == null && originWord == null) {
       return Align(alignment: AlignmentDirectional.centerStart, child: project);
     }

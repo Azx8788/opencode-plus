@@ -489,12 +489,20 @@ class _WorkGroupState extends State<_WorkGroup> {
         _tools.any((part) => part.toolState.outputFiles.isNotEmpty);
     final expanded = widget.expansionStore[_storeKey] ?? opensByDefault;
     final steps = <Widget>[];
-    int? lastThought;
+    final pinnedSteps = <int>{};
     for (final run in widget.runs) {
-      if (run.parts.any((p) => p.type == 'reasoning')) {
-        lastThought = steps.length;
+      final next = widget.buildRun(run);
+      if (run.parts.any(
+        (p) =>
+            p.type == 'tool' &&
+            p.toolState.inFlight &&
+            (widget.waitingForYou || p.toolName == 'question'),
+      )) {
+        pinnedSteps.addAll(
+          Iterable<int>.generate(next.length, (i) => steps.length + i),
+        );
       }
-      steps.addAll(widget.buildRun(run));
+      steps.addAll(next);
     }
     final store = widget.expansionStore;
     if (store is _ExpansionStore) store.recordVisible(_storeKey, expanded);
@@ -512,11 +520,10 @@ class _WorkGroupState extends State<_WorkGroup> {
         }),
         lineKey: const Key('work-group-header'),
         stepsKey: const Key('work-group-steps'),
-        // A long running turn keeps its newest steps in view; the finished
-        // ones fold behind "Show N earlier steps".
-        tail: 2,
+        stacked: true,
+        tail: 1,
         retainWhenCollapsed: true,
-        pinnedSteps: {?lastThought},
+        pinnedSteps: pinnedSteps,
         steps: steps,
       ),
     );
@@ -573,6 +580,7 @@ class _AssistantMessagePart extends StatelessWidget {
               ),
               child: MarkdownText(
                 part.text,
+                compactCode: true,
                 selectable: !desktopInteractions,
                 onChoice: (option) => _insertChoice(context, option),
                 // The caret after the words still being written; gone the
@@ -751,14 +759,16 @@ class _ReasoningState extends State<_Reasoning> {
     builder: (context, timing) => KeyedSubtree(
       key: const Key('assistant-reasoning-block'),
       child: KitMessage.thought(
+        compact: true,
         thoughtKey: const Key('reasoning-toggle'),
         heading: widget.working && widget.startedAt != null
             ? _chatL10n(
                 context,
               ).chatProcessThinkingFor(_replyDuration(context, timing.elapsed))
             : widget.took != null
-            ? _chatL10n(context)
-                  .chatProcessThoughtFor(_replyDuration(context, widget.took!))
+            ? _chatL10n(
+                context,
+              ).chatProcessThoughtFor(_replyDuration(context, widget.took!))
             : widget.working
             ? null
             : _preview(widget.text),

@@ -258,6 +258,7 @@ extension _ChatTopBar on _ChatScreenState {
             label: serverName ?? '',
             semanticsLabel: serverName ?? '',
             origin: origin,
+            inlineOnCompact: true,
           );
     if (_watching || _conn.isIsolated) return plain();
     final directory = session?.directory ?? _conn.directory;
@@ -281,6 +282,7 @@ extension _ChatTopBar on _ChatScreenState {
         onTap: () => unawaited(_openProjectFilesPage(directory)),
         branch: _gitChip(directory, l10n),
         origin: origin,
+        inlineOnCompact: true,
       );
     }
     // (A terminal alone already makes the Files page available.)
@@ -306,6 +308,7 @@ extension _ChatTopBar on _ChatScreenState {
       items: items,
       branch: _gitChip(directory, l10n),
       origin: origin,
+      inlineOnCompact: true,
     );
   }
 

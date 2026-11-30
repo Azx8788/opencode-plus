@@ -43,6 +43,7 @@ import '../screens/server_capabilities_screen.dart';
 import '../screens/session_import_screen.dart';
 import '../screens/settings/ai_setup_screen.dart';
 import '../screens/settings/backup_screen.dart';
+import '../screens/settings/app_font_screen.dart';
 import '../screens/settings/search_provider_screen.dart';
 import '../screens/settings/channels_screen.dart';
 import '../screens/settings/telegram_bot_screen.dart';

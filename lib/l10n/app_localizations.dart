@@ -98,6 +98,138 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @appFontTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App font'**
+  String get appFontTitle;
+
+  /// No description provided for @appFontSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'appearance font library custom fonts chat font typeface typography serif monospace transcript TTF OTF TTC'**
+  String get appFontSearch;
+
+  /// No description provided for @appFontDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one font for the whole app, including chats and code. Default restores the original fonts.'**
+  String get appFontDescription;
+
+  /// No description provided for @appFontDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get appFontDefault;
+
+  /// No description provided for @appFontSerif.
+  ///
+  /// In en, this message translates to:
+  /// **'Serif'**
+  String get appFontSerif;
+
+  /// No description provided for @appFontMonospace.
+  ///
+  /// In en, this message translates to:
+  /// **'Monospace'**
+  String get appFontMonospace;
+
+  /// No description provided for @appFontFileHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Import up to 16 local .ttf, .otf or .ttc files, up to 32 MB each. The first font imported in a batch is applied.'**
+  String get appFontFileHelp;
+
+  /// No description provided for @appFontImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import fonts'**
+  String get appFontImport;
+
+  /// No description provided for @appFontRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove font'**
+  String get appFontRemove;
+
+  /// No description provided for @appFontRemoveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get appFontRemoveAction;
+
+  /// No description provided for @appFontRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the app’s copy of {name}? The original file stays where it is. If this font is in use, the app will switch to Default.'**
+  String appFontRemoveBody(String name);
+
+  /// No description provided for @appFontInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a readable TTF, OTF or TTC font file.'**
+  String get appFontInvalid;
+
+  /// No description provided for @appFontTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'This font is larger than 32 MB. Choose a smaller file.'**
+  String get appFontTooLarge;
+
+  /// No description provided for @appFontLibraryFull.
+  ///
+  /// In en, this message translates to:
+  /// **'The font library is full. Remove a font to import another.'**
+  String get appFontLibraryFull;
+
+  /// No description provided for @appFontImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t import the selected fonts. Your current font is unchanged.'**
+  String get appFontImportFailed;
+
+  /// No description provided for @appFontSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save changes to your fonts. Try again.'**
+  String get appFontSaveFailed;
+
+  /// No description provided for @appFontUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Font file unavailable. Try importing it again.'**
+  String get appFontUnavailable;
+
+  /// No description provided for @appFontActiveUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected font couldn’t be loaded. The app is using its default fonts.'**
+  String get appFontActiveUnavailable;
+
+  /// No description provided for @appFontImported.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Imported one font.} other{Imported {count} fonts.}}'**
+  String appFontImported(int count);
+
+  /// No description provided for @appFontPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Fonts imported: {added}. Couldn’t import: {skipped}.'**
+  String appFontPartial(int added, int skipped);
+
+  /// No description provided for @appFontPreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get appFontPreviewTitle;
+
+  /// No description provided for @appFontPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'The quick brown fox jumps over the lazy dog. 0123456789\n\nCode sample: `print(\'Hello\')`'**
+  String get appFontPreview;
+
   /// No description provided for @insightsTitle.
   ///
   /// In en, this message translates to:
@@ -1765,6 +1897,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Export conversation'**
   String get exportTitle;
+
+  /// No description provided for @conversationExportDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this conversation as a readable TXT file. All older messages are loaded automatically. Keep everything selected, or choose the messages you want.'**
+  String get conversationExportDescription;
+
+  /// No description provided for @conversationExportAssistantOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only model replies'**
+  String get conversationExportAssistantOnly;
+
+  /// No description provided for @conversationExportProcess.
+  ///
+  /// In en, this message translates to:
+  /// **'Include reasoning and tool steps'**
+  String get conversationExportProcess;
+
+  /// No description provided for @conversationExportSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get conversationExportSelectAll;
+
+  /// No description provided for @conversationExportSelectNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear selection'**
+  String get conversationExportSelectNone;
+
+  /// No description provided for @conversationExportPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'The file keeps the original text, including private information in your chosen messages. Attachments are named, not embedded.'**
+  String get conversationExportPrivacy;
+
+  /// No description provided for @conversationExportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one message.'**
+  String get conversationExportEmpty;
+
+  /// No description provided for @conversationExportSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save {count} messages · TXT'**
+  String conversationExportSave(int count);
+
+  /// No description provided for @conversationDocumentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Full conversation'**
+  String get conversationDocumentTitle;
+
+  /// No description provided for @conversationDocumentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest first. To take a long screenshot, use the system screenshot\'s Scroll capture / Capture more here; it continues downward through the whole conversation.'**
+  String get conversationDocumentHint;
 
   /// No description provided for @exportDescription.
   ///

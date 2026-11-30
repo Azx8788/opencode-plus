@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../app_font_theme.dart';
 import '../app_theme.dart';
 import 'kit_bidi.dart';
 import 'kit_buttons.dart';
@@ -895,7 +896,13 @@ class KitThemePreview extends StatelessWidget {
 
   Widget _buildContent(BuildContext context) {
     final locale = Localizations.localeOf(context);
-    var theme = AppTheme.forLocale(AppTheme.fromRoles(roles), locale);
+    var theme = AppTheme.forLocale(
+      AppTheme.fromRoles(
+        roles,
+        fontFamily: AppFontTheme.familyOf(Theme.of(context)),
+      ),
+      locale,
+    );
     assert(() {
       final adapt = debugKitThemePreviewTheme;
       if (adapt != null) theme = adapt(theme);

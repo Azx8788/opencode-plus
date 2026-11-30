@@ -9,6 +9,85 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get appFontTitle => '应用字体';
+
+  @override
+  String get appFontSearch => '外观 字体库 自定义字体 应用字体 聊天字体 衬线 等宽 字形 TTF OTF TTC';
+
+  @override
+  String get appFontDescription => '选择一款字体，应用到包括聊天和代码在内的整个界面。选择「默认」可恢复原有字体。';
+
+  @override
+  String get appFontDefault => '默认';
+
+  @override
+  String get appFontSerif => '衬线';
+
+  @override
+  String get appFontMonospace => '等宽';
+
+  @override
+  String get appFontFileHelp =>
+      '可导入最多 16 款 .ttf、.otf 或 .ttc 字体，每个文件不超过 32 MB。批量导入后会启用第一款成功导入的字体。';
+
+  @override
+  String get appFontImport => '导入字体';
+
+  @override
+  String get appFontRemove => '移除字体';
+
+  @override
+  String get appFontRemoveAction => '移除';
+
+  @override
+  String appFontRemoveBody(String name) {
+    return '移除应用内的字体副本「$name」？原文件不会删除。若此字体正在使用，应用会恢复默认字体。';
+  }
+
+  @override
+  String get appFontInvalid => '请选择可读取的 TTF、OTF 或 TTC 字体文件。';
+
+  @override
+  String get appFontTooLarge => '此字体超过 32 MB，请选择较小的文件。';
+
+  @override
+  String get appFontLibraryFull => '字体库已满。移除一款字体后可继续导入。';
+
+  @override
+  String get appFontImportFailed => '无法导入所选字体，当前字体未改变。';
+
+  @override
+  String get appFontSaveFailed => '无法保存字体设置，请重试。';
+
+  @override
+  String get appFontUnavailable => '字体文件不可用，请尝试重新导入。';
+
+  @override
+  String get appFontActiveUnavailable => '无法加载所选字体，应用暂时使用默认字体。';
+
+  @override
+  String appFontImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已导入 $count 款字体。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String appFontPartial(int added, int skipped) {
+    return '已导入 $added 款字体，$skipped 款未能导入。';
+  }
+
+  @override
+  String get appFontPreviewTitle => '预览';
+
+  @override
+  String get appFontPreview =>
+      '敏捷的棕色狐狸跳过了懒狗。Aa Bb 0123456789\n\n代码示例：`print(\'你好\')`';
+
+  @override
   String get insightsTitle => 'AI 任务与使用统计';
 
   @override
@@ -885,6 +964,40 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get exportTitle => '导出对话';
+
+  @override
+  String get conversationExportDescription =>
+      '把对话保存成可直接用记事本打开的 TXT，自动加载全部历史。默认全选，也可以只勾选你想要的消息。';
+
+  @override
+  String get conversationExportAssistantOnly => '只导出模型回复';
+
+  @override
+  String get conversationExportProcess => '包含思考和工具执行过程';
+
+  @override
+  String get conversationExportSelectAll => '全选';
+
+  @override
+  String get conversationExportSelectNone => '取消全选';
+
+  @override
+  String get conversationExportPrivacy => '保留所选消息的原文，可能含有隐私信息。附件只记录名称，不打包附件文件。';
+
+  @override
+  String get conversationExportEmpty => '请至少选择一条消息。';
+
+  @override
+  String conversationExportSave(int count) {
+    return '保存 $count 条消息 · TXT';
+  }
+
+  @override
+  String get conversationDocumentTitle => '完整对话';
+
+  @override
+  String get conversationDocumentHint =>
+      '按时间从旧到新排列。要长截图，请在这里使用系统截屏的“滚动截取/长截图”，它会继续向下截取完整对话。';
 
   @override
   String get exportDescription => '选择一种格式，将此对话保存到你的设备。';

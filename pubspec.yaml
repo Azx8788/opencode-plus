@@ -1,7 +1,7 @@
 name: opencode_mobile
 description: "OpenCode Plus - Android-only (arm64) coding-agent client that runs agents in its own Linux."
 publish_to: "none"
-version: 0.3.32+41
+version: 0.3.36+45
 
 environment:
   sdk: ^3.10.0
@@ -113,6 +113,8 @@ dev_dependencies:
   # fail-closed paths (profile deletion, queue eviction) can be proven rather
   # than assumed. Already present transitively via shared_preferences.
   shared_preferences_platform_interface: ^2.4.1
+  # Parse CI workflows in regression tests so the release gate cannot be bypassed.
+  yaml: ^3.1.3
 
 flutter:
   generate: true

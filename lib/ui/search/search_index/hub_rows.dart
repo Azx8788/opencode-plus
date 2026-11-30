@@ -414,6 +414,18 @@ extension _IndexHubRows on _IndexBuild {
         ),
       ),
       SearchEntry(
+        id: 'settings-app-fonts',
+        kind: SearchEntryKind.hubRow,
+        group: SettingsGroup.thisApp,
+        icon: AppIconography.text,
+        title: l10n.appFontTitle,
+        keywords: l10n.appFontSearch,
+        pages: const ['app-font-settings'],
+        open: _screen(
+          (scope) => AppFontScreen(store: scope.controller.store.appFonts),
+        ),
+      ),
+      SearchEntry(
         id: 'settings-category-language',
         kind: SearchEntryKind.hubRow,
         group: SettingsGroup.thisApp,

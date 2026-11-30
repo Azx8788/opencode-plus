@@ -37,6 +37,8 @@ import 'kit_markdown.dart';
 import 'kit_step_timeline.dart';
 import 'kit_turn.dart';
 
+part 'kit_tool_row_summary.dart';
+
 /// What kind of step it was. It picks the glyph only (one glyph per verb,
 /// COPY-18); the words are the host's [KitToolRow.title].
 enum KitToolKind {
@@ -93,6 +95,7 @@ class KitStepCommand {
   const KitStepCommand({
     required this.command,
     this.output = '',
+    this.fullOutput,
     this.caption,
     this.copyLabel,
     this.onOpenFull,
@@ -101,8 +104,13 @@ class KitStepCommand {
   /// The command as it was run.
   final String command;
 
-  /// What it printed, ANSI already stripped by the host.
+  /// What it printed, ANSI already stripped by the host and bounded for inline
+  /// display. [fullOutput] retains the source when this is only an excerpt.
   final String output;
+
+  /// The complete output when [output] was capped. Only processed when opening
+  /// the full reader, never split or laid out on the transcript.
+  final String? fullOutput;
 
   /// How it ended, in words ("Exit code 1 · failed"), under the output.
   final String? caption;
@@ -110,8 +118,8 @@ class KitStepCommand {
   /// The copy icon's tooltip and word ("Copy command"); null reads "Copy".
   final String? copyLabel;
 
-  /// Opens an output too long to show in place (more than [inlineCap] lines)
-  /// elsewhere; it gets the whole output.
+  /// Opens an output too long to show in place elsewhere; it gets the whole
+  /// redacted output, including [fullOutput] when the host capped [output].
   final ValueChanged<String>? onOpenFull;
 
   /// Lines shown before "Show all".
@@ -155,6 +163,8 @@ class KitToolRow extends StatefulWidget {
     this.onOpen,
     this.openLabel,
     this.onRetry,
+    this.summary,
+    this.summaryOnly = false,
   }) : assert(
          onOpen == null || note == null,
          'KitToolRow: a step either opens elsewhere (onOpen) or folds its '
@@ -192,6 +202,8 @@ class KitToolRow extends StatefulWidget {
        expanded = null,
        onExpansionChanged = null,
        onRetry = null,
+       summary = null,
+       summaryOnly = false,
        _agent = true;
 
   /// The glyph; `.agent` is always [KitToolKind.agent].
@@ -244,6 +256,10 @@ class KitToolRow extends StatefulWidget {
   /// [KitStepTimeline], as a card under the step while it is closed; a tap
   /// opens the step (its [body] is the full view). Null draws none.
   final KitStepPreview? preview;
+
+  /// A bounded transcript excerpt, with the full step opened by [onOpen].
+  final Widget? summary;
+  final bool summaryOnly;
 
   /// Non-null: controlled (the host's expansion store); a tap only reports
   /// through [onExpansionChanged].
@@ -358,7 +374,8 @@ class _KitToolRowState extends State<KitToolRow>
   );
 
   bool get _opens =>
-      widget.note != null || widget.body.isNotEmpty || widget.command != null;
+      !widget.summaryOnly &&
+      (widget.note != null || widget.body.isNotEmpty || widget.command != null);
 
   bool get _open => _opens && (widget.expanded ?? _own);
 
@@ -403,6 +420,7 @@ class _KitToolRowState extends State<KitToolRow>
   Widget _buildContent(BuildContext context) {
     final inTimeline = KitStepTimeline.inside(context);
     if (widget._agent) return _buildAgent(context, inTimeline);
+    if (widget.summaryOnly) return _buildSummaryStep(context);
     return inTimeline ? _buildTimelineStep(context) : _buildStep(context);
   }
 
@@ -1417,12 +1435,21 @@ class _CommandBoxState extends State<_CommandBox> {
     final total = lines.length;
     final cap = _all ? KitStepCommand.inlineCap : KitStepCommand.previewLines;
     final shown = lines.take(cap).toList();
-    final more = !_all && total > KitStepCommand.previewLines;
+    final opensFull =
+        data.onOpenFull != null &&
+        (data.fullOutput != null || total > KitStepCommand.inlineCap);
+    // An already expanded streaming result can still outgrow the inline
+    // budget. Keep its full-reader action even after "Show all" was used.
+    final more = opensFull || (!_all && total > KitStepCommand.previewLines);
     final caption = data.caption;
 
     void showAll() {
-      if (total > KitStepCommand.inlineCap && data.onOpenFull != null) {
-        data.onOpenFull!(printed);
+      if (opensFull) {
+        data.onOpenFull!(
+          data.fullOutput == null
+              ? printed
+              : KitRedact.text(data.fullOutput!).trimRight(),
+        );
         return;
       }
       setState(() => _all = true);
@@ -1479,7 +1506,9 @@ class _CommandBoxState extends State<_CommandBox> {
                           alignment: AlignmentDirectional.centerStart,
                           child: KitButton.tertiary(
                             key: const ValueKey('kit-step-show-all'),
-                            label: l10n.kitCodeShowAll(total),
+                            label: opensFull
+                                ? l10n.kitCodeOpenFull
+                                : l10n.kitCodeShowAll(total),
                             onPressed: showAll,
                           ),
                         ),

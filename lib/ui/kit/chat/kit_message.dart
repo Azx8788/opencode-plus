@@ -24,6 +24,7 @@ import '../kit_menu.dart';
 import '../kit_motion.dart';
 import '../kit_since.dart';
 import '../kit_status_mark.dart';
+import '../kit_surface.dart';
 import '../kit_surface_look.dart';
 import '../kit_tappable.dart';
 import '../kit_text.dart';
@@ -73,6 +74,7 @@ class KitMessage extends StatelessWidget {
     this.noteAction,
     this.noteSince,
   }) : kind = KitMessageKind.prompt,
+       compact = false,
        text = null,
        heading = null,
        took = null,
@@ -95,6 +97,7 @@ class KitMessage extends StatelessWidget {
     required KitMarkdown this.body,
     this.bodyKey,
   }) : kind = KitMessageKind.reply,
+       compact = false,
        note = null,
        noteAction = null,
        noteSince = null,
@@ -130,6 +133,7 @@ class KitMessage extends StatelessWidget {
     this.expanded,
     this.onExpansionChanged,
     this.thoughtKey,
+    this.compact = false,
   }) : kind = KitMessageKind.thought,
        note = null,
        noteAction = null,
@@ -165,6 +169,7 @@ class KitMessage extends StatelessWidget {
     this.onExpansionChanged,
     this.noticeKey,
   }) : kind = KitMessageKind.notice,
+       compact = false,
        note = null,
        noteAction = null,
        noteSince = null,
@@ -191,6 +196,7 @@ class KitMessage extends StatelessWidget {
     this.working = false,
     this.markerKey,
   }) : kind = KitMessageKind.marker,
+       compact = false,
        note = null,
        noteAction = null,
        noteSince = null,
@@ -214,6 +220,7 @@ class KitMessage extends StatelessWidget {
        noticeKey = null;
 
   final KitMessageKind kind;
+  final bool compact;
 
   /// prompt, reply, thought: the words, as the host's KitMarkdown.
   final KitMarkdown? body;
@@ -641,8 +648,9 @@ class _BubbleState extends State<_Bubble> {
       child: CustomPaint(
         foregroundPainter: _focusRingVisible
             ? _BubbleRingPainter(
-                radius: _bubbleRadius(tokens)
-                    .resolve(Directionality.of(context)),
+                radius: _bubbleRadius(
+                  tokens,
+                ).resolve(Directionality.of(context)),
                 color: roles.accent,
                 width: ringWidth,
               )
@@ -1071,7 +1079,7 @@ class _Thought extends StatelessWidget {
       role: KitTextRole.secondary,
       tone: KitTextTone.secondary,
     );
-    return _Fold(
+    final fold = _Fold(
       foldKey: message.thoughtKey,
       label: title,
       expanded: message.expanded,
@@ -1082,6 +1090,7 @@ class _Thought extends StatelessWidget {
       railMark: onRail && message.working
           ? const KitStatusMark(state: KitMarkState.working)
           : null,
+      railIcon: onRail && message.compact ? AppIconography.idea : null,
       line: onRail
           ? words
           : Row(
@@ -1092,6 +1101,25 @@ class _Thought extends StatelessWidget {
                 Expanded(child: words),
               ],
             ),
+    );
+    if (!message.compact || onRail) return fold;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: message.expanded == true ? double.infinity : 240,
+        ),
+        child: KitSurface(
+          key: const ValueKey('kit-thought-pill'),
+          shape: KitShape.card,
+          level: KitSurfaceLevel.surface1,
+          padding: KitSurfacePadding.none,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: tokens.space2),
+            child: fold,
+          ),
+        ),
+      ),
     );
   }
 }

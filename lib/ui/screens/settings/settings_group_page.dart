@@ -30,6 +30,7 @@ const settingsGroupRowIds = <SettingsGroup, List<String>>{
     'settings-category-notifications',
     'settings-category-background',
     'settings-category-appearance',
+    'settings-app-fonts',
     'settings-category-language',
     'settings-category-privacy',
     'settings-backup',
@@ -332,6 +333,7 @@ class _SettingsGroupBodyState extends State<_SettingsGroupBody> {
           'settings-category-appearance',
           value: appearanceLabel(controller.appearance.value, context),
         ),
+        row('settings-app-fonts'),
         row(
           'settings-category-language',
           builder: (_) => LanguageSettingsRow(controller: controller),

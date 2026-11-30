@@ -9,6 +9,94 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get appFontTitle => 'App font';
+
+  @override
+  String get appFontSearch =>
+      'appearance font library custom fonts chat font typeface typography serif monospace transcript TTF OTF TTC';
+
+  @override
+  String get appFontDescription =>
+      'Choose one font for the whole app, including chats and code. Default restores the original fonts.';
+
+  @override
+  String get appFontDefault => 'Default';
+
+  @override
+  String get appFontSerif => 'Serif';
+
+  @override
+  String get appFontMonospace => 'Monospace';
+
+  @override
+  String get appFontFileHelp =>
+      'Import up to 16 local .ttf, .otf or .ttc files, up to 32 MB each. The first font imported in a batch is applied.';
+
+  @override
+  String get appFontImport => 'Import fonts';
+
+  @override
+  String get appFontRemove => 'Remove font';
+
+  @override
+  String get appFontRemoveAction => 'Remove';
+
+  @override
+  String appFontRemoveBody(String name) {
+    return 'Remove the app’s copy of $name? The original file stays where it is. If this font is in use, the app will switch to Default.';
+  }
+
+  @override
+  String get appFontInvalid => 'Choose a readable TTF, OTF or TTC font file.';
+
+  @override
+  String get appFontTooLarge =>
+      'This font is larger than 32 MB. Choose a smaller file.';
+
+  @override
+  String get appFontLibraryFull =>
+      'The font library is full. Remove a font to import another.';
+
+  @override
+  String get appFontImportFailed =>
+      'Couldn’t import the selected fonts. Your current font is unchanged.';
+
+  @override
+  String get appFontSaveFailed =>
+      'Couldn’t save changes to your fonts. Try again.';
+
+  @override
+  String get appFontUnavailable =>
+      'Font file unavailable. Try importing it again.';
+
+  @override
+  String get appFontActiveUnavailable =>
+      'The selected font couldn’t be loaded. The app is using its default fonts.';
+
+  @override
+  String appFontImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Imported $count fonts.',
+      one: 'Imported one font.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String appFontPartial(int added, int skipped) {
+    return 'Fonts imported: $added. Couldn’t import: $skipped.';
+  }
+
+  @override
+  String get appFontPreviewTitle => 'Preview';
+
+  @override
+  String get appFontPreview =>
+      'The quick brown fox jumps over the lazy dog. 0123456789\n\nCode sample: `print(\'Hello\')`';
+
+  @override
   String get insightsTitle => 'AI tasks and usage';
 
   @override
@@ -948,6 +1036,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exportTitle => 'Export conversation';
+
+  @override
+  String get conversationExportDescription =>
+      'Save this conversation as a readable TXT file. All older messages are loaded automatically. Keep everything selected, or choose the messages you want.';
+
+  @override
+  String get conversationExportAssistantOnly => 'Only model replies';
+
+  @override
+  String get conversationExportProcess => 'Include reasoning and tool steps';
+
+  @override
+  String get conversationExportSelectAll => 'Select all';
+
+  @override
+  String get conversationExportSelectNone => 'Clear selection';
+
+  @override
+  String get conversationExportPrivacy =>
+      'The file keeps the original text, including private information in your chosen messages. Attachments are named, not embedded.';
+
+  @override
+  String get conversationExportEmpty => 'Select at least one message.';
+
+  @override
+  String conversationExportSave(int count) {
+    return 'Save $count messages · TXT';
+  }
+
+  @override
+  String get conversationDocumentTitle => 'Full conversation';
+
+  @override
+  String get conversationDocumentHint =>
+      'Oldest first. To take a long screenshot, use the system screenshot\'s Scroll capture / Capture more here; it continues downward through the whole conversation.';
 
   @override
   String get exportDescription =>

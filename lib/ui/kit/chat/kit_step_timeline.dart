@@ -231,6 +231,8 @@ class KitStepTimeline extends StatefulWidget {
     this.stepsKey,
     this.stalled = false,
     this.controlExpanded,
+    this.compact = false,
+    this.showHeader = true,
   });
 
   /// The line's words ("Read 3 files · ran 8 commands").
@@ -244,6 +246,12 @@ class KitStepTimeline extends StatefulWidget {
 
   /// Expansion of the earlier-steps control, independent of the visible tail.
   final bool? controlExpanded;
+
+  /// Use a narrower icon gutter and one-pixel links in a transcript.
+  final bool compact;
+
+  /// A group with one step needs only the step's own heading.
+  final bool showHeader;
 
   /// The line was tapped (open or close).
   final VoidCallback onPressed;
@@ -282,6 +290,10 @@ class KitStepTimeline extends StatefulWidget {
   /// Whether [context] sits inside a timeline's rail.
   static bool inside(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_RailScope>() != null;
+
+  static bool compactOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RailScope>()?.compact ??
+      false;
 
   /// [child] with its node on the rail: a small tile with [icon], the state
   /// [mark] centred in the node's place (the running step's spinner, a failed
@@ -452,6 +464,7 @@ class _KitStepTimelineState extends State<KitStepTimeline> {
       onPressed: widget.onPressed,
       spoken: widget.spoken ?? widget.label,
       lineKey: widget.lineKey,
+      compact: widget.compact,
     );
     final open = widget.expanded && hasSteps;
     final count = widget.steps.length + (widget.head == null ? 0 : 1);
@@ -481,6 +494,7 @@ class _KitStepTimelineState extends State<KitStepTimeline> {
                   registry: registry,
                   stalled: widget.stalled,
                   last: count == 1,
+                  compact: widget.compact,
                   child: widget.head!,
                 ),
               for (var i = 0; i < widget.steps.length; i++)
@@ -492,6 +506,9 @@ class _KitStepTimelineState extends State<KitStepTimeline> {
                     registry: registry,
                     stalled: widget.stalled,
                     last: i == widget.steps.length - 1,
+                    compact: widget.compact,
+                    startsRail:
+                        !widget.showHeader && i == 0 && widget.head == null,
                     child: widget.steps[i],
                   ),
                 ),
@@ -505,7 +522,7 @@ class _KitStepTimelineState extends State<KitStepTimeline> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        line,
+        if (widget.showHeader) line,
         // Opening unfolds the steps and fades them in; shutting folds them
         // away (the steps as they were, while they leave). Under reduced
         // motion both are instant. Without a host fade the fold fades.
@@ -722,8 +739,9 @@ class _RailFoldState extends State<_RailFold>
 /// middle of the glyph, and the text of the line and of every step starts
 /// where the column ends.
 class _Rail {
-  _Rail(BuildContext context)
-    : tokens = KitTokens.of(context),
+  _Rail(BuildContext context, {bool? compact})
+    : compact = compact ?? KitStepTimeline.compactOf(context),
+      tokens = KitTokens.of(context),
       scaler = MediaQuery.textScalerOf(context),
       dpr = MediaQuery.devicePixelRatioOf(context) {
     glyph = tokens.iconSize(context, tokens.smallIconSize).roundToDouble();
@@ -736,16 +754,17 @@ class _Rail {
   final KitTokens tokens;
   final TextScaler scaler;
   final double dpr;
+  final bool compact;
   late final double glyph;
 
   /// Where the words start.
-  double get column => glyph + tokens.space3;
+  double get column => glyph + (compact ? tokens.space2 : tokens.space3);
 
   /// The rail's distance from the start edge.
   double get centre => glyph / 2;
 
-  /// Two physical pixels, pixel-aligned.
-  double get stroke => dpr > 0 ? 2 / dpr : 1;
+  /// Pixel-aligned, and quieter in a transcript.
+  double get stroke => dpr > 0 ? (compact ? 1 : 2) / dpr : 1;
 
   /// The rail's colour: `text3` at half strength, over the ground or any
   /// surface. The hairline role is too faint for a line the eye follows.
@@ -825,6 +844,7 @@ class _RailScope extends InheritedWidget {
     required this.index,
     required this.registry,
     required this.stalled,
+    required this.compact,
     required super.child,
   });
 
@@ -835,12 +855,14 @@ class _RailScope extends InheritedWidget {
   final int index;
   final _RailRegistry registry;
   final bool stalled;
+  final bool compact;
 
   @override
   bool updateShouldNotify(_RailScope old) =>
       old.last != last ||
       old.index != index ||
       old.registry != registry ||
+      old.compact != compact ||
       old.stalled != stalled;
 }
 
@@ -887,6 +909,8 @@ class _RailSlot extends StatelessWidget {
     required this.registry,
     required this.stalled,
     required this.last,
+    required this.compact,
+    this.startsRail = false,
     required this.child,
   });
 
@@ -894,11 +918,13 @@ class _RailSlot extends StatelessWidget {
   final _RailRegistry registry;
   final bool stalled;
   final bool last;
+  final bool compact;
+  final bool startsRail;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final rail = _Rail(context);
+    final rail = _Rail(context, compact: compact);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final fallback = KitStepTimeline.stepLineHeight(context) / 2;
     return _RailScope(
@@ -906,17 +932,23 @@ class _RailSlot extends StatelessWidget {
       index: index,
       registry: registry,
       stalled: stalled,
+      compact: compact,
       child: CustomPaint(
-        painter: _RailPainter(
-          color: rail.color,
-          stroke: rail.stroke,
-          centre: rail.centre,
-          dpr: rail.dpr,
-          rtl: rtl,
-          bottomOf: last ? () => registry.centres[index] ?? fallback : null,
-          signal: rail.signal,
-          liveOf: () => registry.live,
-        ),
+        painter: startsRail && last
+            ? null
+            : _RailPainter(
+                color: rail.color,
+                stroke: rail.stroke,
+                centre: rail.centre,
+                dpr: rail.dpr,
+                rtl: rtl,
+                top: startsRail ? fallback : 0,
+                bottomOf: last
+                    ? () => registry.centres[index] ?? fallback
+                    : null,
+                signal: rail.signal,
+                liveOf: () => registry.live,
+              ),
         child: Padding(
           padding: EdgeInsetsDirectional.only(start: rail.column),
           child: child,
@@ -940,6 +972,7 @@ class _StepLine extends StatelessWidget {
     required this.onPressed,
     required this.spoken,
     required this.lineKey,
+    required this.compact,
   });
 
   final _RailRegistry registry;
@@ -954,10 +987,11 @@ class _StepLine extends StatelessWidget {
   final VoidCallback onPressed;
   final String spoken;
   final Key? lineKey;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final rail = _Rail(context);
+    final rail = _Rail(context, compact: compact);
     final tokens = rail.tokens;
     final roles = tokens.roles;
     final rtl = Directionality.of(context) == TextDirection.rtl;

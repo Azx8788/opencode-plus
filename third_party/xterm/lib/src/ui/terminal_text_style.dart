@@ -29,18 +29,20 @@ class TerminalStyle {
     this.height = _kDefaultHeight,
     this.fontFamily = _kDefaultFontFamily,
     this.fontFamilyFallback = _kDefaultFontFamilyFallback,
+    this.fitGlyphsToCells = false,
   });
 
-  factory TerminalStyle.fromTextStyle(TextStyle textStyle) {
+  factory TerminalStyle.fromTextStyle(TextStyle textStyle,
+      {bool fitGlyphsToCells = false}) {
     return TerminalStyle(
       fontSize: textStyle.fontSize ?? _kDefaultFontSize,
       height: textStyle.height ?? _kDefaultHeight,
-      fontFamily:
-          textStyle.fontFamily ??
+      fontFamily: textStyle.fontFamily ??
           textStyle.fontFamilyFallback?.first ??
           _kDefaultFontFamily,
       fontFamilyFallback:
           textStyle.fontFamilyFallback ?? _kDefaultFontFamilyFallback,
+      fitGlyphsToCells: fitGlyphsToCells,
     );
   }
 
@@ -51,6 +53,9 @@ class TerminalStyle {
   final String fontFamily;
 
   final List<String> fontFamilyFallback;
+
+  /// A proportional font may produce a glyph wider than its grid cell.
+  final bool fitGlyphsToCells;
 
   TextStyle toTextStyle({
     Color? color,
@@ -77,12 +82,14 @@ class TerminalStyle {
     double? height,
     String? fontFamily,
     List<String>? fontFamilyFallback,
+    bool? fitGlyphsToCells,
   }) {
     return TerminalStyle(
       fontSize: fontSize ?? this.fontSize,
       height: height ?? this.height,
       fontFamily: fontFamily ?? this.fontFamily,
       fontFamilyFallback: fontFamilyFallback ?? this.fontFamilyFallback,
+      fitGlyphsToCells: fitGlyphsToCells ?? this.fitGlyphsToCells,
     );
   }
 }

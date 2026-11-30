@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
+import '../app_font_theme.dart';
 import '../app_iconography.dart';
 import '../app_theme.dart' show AppStatusTone;
 import '../theme_roles.dart';
@@ -632,11 +633,16 @@ class KitTokens extends ThemeExtension<KitTokens> {
         spec.type.isNone) {
       return base;
     }
-    return base.styled(knobs, sharpRadius: spec.sharpRadius, type: spec.type);
+    return base.styled(
+      knobs,
+      sharpRadius: spec.sharpRadius,
+      type: spec.type,
+      preserveFamily: AppFontTheme.familyOf(theme) != null,
+    );
   }
 
   static final Expando<
-    Map<(KitCorners, KitDensity, double, KitStyleType), KitTokens>
+    Map<(KitCorners, KitDensity, double, KitStyleType, bool), KitTokens>
   >
   _styledCache = Expando('KitTokens.styled');
 
@@ -647,6 +653,7 @@ class KitTokens extends ThemeExtension<KitTokens> {
     KitKnobs knobs, {
     double sharpRadius = 2,
     KitStyleType type = const KitStyleType(),
+    bool preserveFamily = false,
   }) {
     if (knobs.corners == KitCorners.round &&
         knobs.density == KitDensity.comfortable &&
@@ -654,18 +661,35 @@ class KitTokens extends ThemeExtension<KitTokens> {
       return this;
     }
     final cache = _styledCache[this] ??= {};
-    return cache[(knobs.corners, knobs.density, sharpRadius, type)] ??= _styled(
+    return cache[(
+      knobs.corners,
+      knobs.density,
+      sharpRadius,
+      type,
+      preserveFamily,
+    )] ??= _styled(
       knobs,
       sharpRadius,
       type,
+      preserveFamily,
     );
   }
 
-  KitTokens _styled(KitKnobs knobs, double sharpRadius, KitStyleType type) {
+  KitTokens _styled(
+    KitKnobs knobs,
+    double sharpRadius,
+    KitStyleType type,
+    bool preserveFamily,
+  ) {
     // Hook H1: the token text styles take the Style's type tweaks too.
     final arabic = rowTitle.fontFamily == 'sans-serif';
-    TextStyle t(KitTextRole role, TextStyle style) =>
-        KitText.applyType(role, style, type, arabic: arabic);
+    TextStyle t(KitTextRole role, TextStyle style) => KitText.applyType(
+      role,
+      style,
+      type,
+      arabic: arabic,
+      preserveFamily: preserveFamily,
+    );
     double r(double radius, {double? sharp}) => KitStyles.corner(
       radius,
       knobs.corners,
@@ -757,22 +781,31 @@ class KitTokens extends ThemeExtension<KitTokens> {
   ).clamp(maxScaleFactor: maxIconScale).scale(size);
 
   /// Tokens derived from [theme]'s roles and type.
-  factory KitTokens.fallback(ThemeData theme) =>
-      KitTokens.fromRoles(ThemeRoles.resolve(theme), theme.textTheme);
+  factory KitTokens.fallback(ThemeData theme) => KitTokens.fromRoles(
+    ThemeRoles.resolve(theme),
+    theme.textTheme,
+    appFontFamily: AppFontTheme.familyOf(theme),
+  );
 
   /// The visual language's tokens in the colours of [r], with [text] (the
   /// theme's type scale, already in the kit's roles) for the styles.
-  factory KitTokens.fromRoles(ThemeRoles r, TextTheme text) {
+  factory KitTokens.fromRoles(
+    ThemeRoles r,
+    TextTheme text, {
+    String? appFontFamily,
+  }) {
     // The theme's face (Geist, or the system face under an Arabic locale,
     // where tracking stays zero for connected shaping) with the role's
-    // metrics; mono keeps its own face.
+    // metrics; mono keeps its own face unless the person chose a global one.
     final face = text.bodyLarge;
     final system = face?.fontFamily == 'sans-serif';
     TextStyle role(KitTextRole role, Color color) {
       final style = KitText.styleFor(role);
-      if (role == KitTextRole.mono) return style.copyWith(color: color);
+      if (role == KitTextRole.mono && appFontFamily == null) {
+        return style.copyWith(color: color);
+      }
       return style.copyWith(
-        fontFamily: face?.fontFamily,
+        fontFamily: appFontFamily ?? face?.fontFamily,
         fontFamilyFallback: face?.fontFamilyFallback,
         letterSpacing: system ? 0 : style.letterSpacing,
         color: color,

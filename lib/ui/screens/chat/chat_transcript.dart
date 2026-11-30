@@ -223,8 +223,9 @@ extension _ChatTranscript on _ChatScreenState {
         return KitJumpPillLayer(
           pill: KitJumpPill.older(
             pillKey: const ValueKey('earlier-messages-pill'),
-            label: _chatL10n(context)
-                .chatUiEarlierMessageCount(_earlierPillCount),
+            label: _chatL10n(
+              context,
+            ).chatUiEarlierMessageCount(_earlierPillCount),
             onPressed: () => unawaited(_openTimeline()),
             visible: earlier > 0,
           ),

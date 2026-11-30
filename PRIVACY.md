@@ -58,6 +58,10 @@ encrypted separately from the Android app sandbox. Queue entries are bounded by
 age, count, and total size. Server passwords are stored with Android secure
 storage. Android backup is disabled for this app.
 
+Imported app fonts are copied into app-private storage. They render interface
+text locally and are never sent to a server. Removing a font deletes the app's
+copy, not the original file.
+
 ### Optional Telegram bot
 
 When enabled for the phone's built-in OpenCode server, the app stores the bot

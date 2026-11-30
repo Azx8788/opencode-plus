@@ -3,6 +3,7 @@ package com.azx8788.opencode.mini
 import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 /**
  * What Android's App info › Storage › "Clear storage" (shown as "Manage
@@ -18,6 +19,7 @@ import io.flutter.embedding.engine.FlutterEngine
  */
 class ManageSpaceActivity : FlutterActivity() {
     private var bridge: ProjectExportBridge? = null
+    private var fontValidation: MethodChannel? = null
 
     override fun getDartEntrypointFunctionName(): String = "manageSpaceMain"
 
@@ -25,11 +27,15 @@ class ManageSpaceActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         bridge?.dispose()
         bridge = ProjectExportBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        fontValidation?.setMethodCallHandler(null)
+        fontValidation = registerChatFontValidation(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         bridge?.dispose()
         bridge = null
+        fontValidation?.setMethodCallHandler(null)
+        fontValidation = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

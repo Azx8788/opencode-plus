@@ -19,6 +19,51 @@ This project is in public alpha. Only the newest preview is supported.
   * Subagent model pools can be drafted locally per server and project. They do
     not change agent execution or permissions.
 
+## 0.3.36+45 — 2026-11-30
+
+  * **A phone chat header that leaves room for the conversation.** The project,
+    branch and hand-off origin share one line on compact windows instead of
+    stacking into several rows. The phrase-chip row no longer takes a fixed
+    slice of a phone's composer area.
+  * **Export the whole conversation in one tap.** The conversation menu now
+    opens a TXT export that loads every older page from the server, keeps the
+    current chat untouched, and writes oldest to newest. You can export only
+    model replies, choose individual messages, or include reasoning and tool
+    steps. Attachments are named, not embedded.
+  * **A document view made for long screenshots.** Chat is a reversed list:
+    its downward scroll capture ends at the newest message immediately. "Full
+    conversation" opens the same messages oldest first in a normal document,
+    with Android 12+ scroll-capture support, so the system's Capture more /
+    Scroll capture can continue downward through the history.
+
+## 0.3.35+44 — 2026-11-29
+
+  * **A font library for the whole app.** Settings → This app → App font
+    saves multiple local TTF, OTF and TTC files. Pick any saved font to
+    change the app’s text, including chats, settings, code and the terminal.
+    The last release’s imported font and selection carry over automatically.
+
+## 0.3.34+43 — 2026-11-29
+
+  * **Choose a chat font.** Settings → Conversations → Chat font previews
+    the default, serif, monospace or a local TTF, OTF or TTC font. The font
+    applies to message prose, not code or app controls, and the app keeps
+    its own copy until you replace or remove it. Inspired by
+    [RikkaHub's chat font settings](https://github.com/rikkahub/rikkahub/blob/c08d720036857445038249220a9168009e3160a0/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesUIPage.kt).
+
+## 0.3.33+42 — 2026-11-29
+
+  * **Long command output stays available.** The transcript still shows a bounded
+    preview, but output over 200 lines or 20000 characters now opens in the full
+    reader instead of silently losing its tail. The action remains available
+    when an expanded streaming preview grows past those limits; full output
+    keeps the existing credential masking.
+  * **Test, then build, then publish.** Flutter analysis and regression tests
+    must pass before native checks, and both must pass before APK packaging.
+    Successful `main` builds now publish a signed official release automatically,
+    not a rolling prerelease. The skip-tests switch is removed; reused versions
+    and missing official signing credentials fail closed.
+
 ## 0.3.32+41 — 2026-11-26
 
   * **The answer to "when is the agent done" is no longer a flag.** A turn now

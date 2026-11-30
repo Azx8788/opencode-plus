@@ -95,6 +95,7 @@ class KitMarkdown extends StatefulWidget {
     this.highlighter,
     this.fileLinks,
     this.codeWrap,
+    this.codePreviewLines,
     this.onCodeWrapChanged,
     this.onOpenCode,
     this.codeLanguage,
@@ -123,6 +124,7 @@ class KitMarkdown extends StatefulWidget {
 
   /// Null: [KitCodeBlock.defaultWrap] for the window.
   final bool? codeWrap;
+  final int? codePreviewLines;
 
   /// The reader preference; null: each block keeps its own.
   final ValueChanged<bool>? onCodeWrapChanged;
@@ -289,6 +291,7 @@ class _KitMdScope extends InheritedWidget {
     required this.highlighter,
     required this.fileLinks,
     required this.codeWrap,
+    required this.codePreviewLines,
     required this.onCodeWrapChanged,
     required this.onOpenCode,
     this.live = false,
@@ -310,6 +313,7 @@ class _KitMdScope extends InheritedWidget {
   final KitMarkdownHighlighter? highlighter;
   final KitMarkdownFileLinks? fileLinks;
   final bool? codeWrap;
+  final int? codePreviewLines;
   final ValueChanged<bool>? onCodeWrapChanged;
   final void Function(String code, String? language)? onOpenCode;
 
@@ -325,6 +329,7 @@ class _KitMdScope extends InheritedWidget {
       highlighter != old.highlighter ||
       fileLinks != old.fileLinks ||
       codeWrap != old.codeWrap ||
+      codePreviewLines != old.codePreviewLines ||
       onCodeWrapChanged != old.onCodeWrapChanged ||
       onOpenCode != old.onOpenCode ||
       live != old.live ||
@@ -702,6 +707,7 @@ class _KitMarkdownState extends State<KitMarkdown> {
       highlighter: widget.highlighter,
       fileLinks: widget.interactive ? widget.fileLinks : null,
       codeWrap: widget.codeWrap,
+      codePreviewLines: widget.codePreviewLines,
       onCodeWrapChanged: widget.onCodeWrapChanged,
       onOpenCode: widget.interactive ? widget.onOpenCode : null,
       child: widget.selectable ? KitSelectable(child: content) : content,
@@ -955,12 +961,19 @@ class _KitMdFence extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = _KitMdScope.of(context);
     final openCode = scope.onOpenCode;
+    final compact = scope.codePreviewLines != null;
     return KitCodeBlock(
       text: body,
       language: info,
-      maxLines: 12,
+      caption: compact
+          ? info ??
+                lookupAppLocalizations(
+                  Localizations.localeOf(context),
+                ).markdownReaderTitle
+          : null,
+      maxLines: scope.codePreviewLines ?? 12,
       highlight: closed,
-      copyText: original,
+      copyText: compact ? body : original,
       copyable: scope.interactive,
       showWrapToggle: scope.interactive,
       wrap: scope.codeWrap,
