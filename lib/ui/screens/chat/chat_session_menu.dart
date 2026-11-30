@@ -44,18 +44,19 @@ extension _ChatSessionMenu on _ChatScreenState {
   /// title, replies, reasoning, tool output, attachments' names and error
   /// text) is masked through [KitRedact] first, so a key a tool printed
   /// never reaches the clipboard.
-  String _transcriptMarkdown() {
+  String _transcriptMarkdown({Iterable<MessageWithParts>? messages}) {
     final l10n = _chatL10n(context);
     final title = _conn.sessionsById[widget.sessionID]?.title;
+    final transcript = messages ?? _visibleHistory;
     final out = StringBuffer();
     void put(String text) => out.write(KitRedact.text(text));
     put(
       '# ${title?.isNotEmpty == true ? title : l10n.chatUiOpenCodeSession}\n',
     );
-    if (_olderCursor != null) {
+    if (messages == null && _olderCursor != null) {
       out.write('\n> ${l10n.historyLoadedOnly}\n');
     }
-    for (final message in _visibleHistory) {
+    for (final message in transcript) {
       if (message.info.id.startsWith('local-')) continue;
       final own = message.info.role == 'user';
       out.write(
@@ -102,30 +103,13 @@ extension _ChatSessionMenu on _ChatScreenState {
   );
 
   Future<void> _exportTranscript() async {
-    final repository = _conn.repository;
-    if (repository is SessionExportGateway &&
-        (repository as SessionExportGateway).sessionExportSupported) {
-      await Navigator.of(context).push(
-        KitPageRoute<void>(
-          builder: (_) => SessionExportScreen(
-            controller: _conn,
-            sessionID: widget.sessionID,
-            markdown: () =>
-                Uint8List.fromList(utf8.encode(_transcriptMarkdown())),
-          ),
-        ),
-      );
-      return;
-    }
-    final path = await FilePicker.saveFile(
-      dialogTitle: _chatL10n(context).chatUiExportSessionTranscript,
-      fileName:
-          'opencode-${widget.sessionID.substring(0, widget.sessionID.length.clamp(0, 8))}.md',
-      bytes: Uint8List.fromList(utf8.encode(_transcriptMarkdown())),
+    await pushKitPage<void>(
+      context,
+      (_) => ConversationExportScreen(
+        controller: _conn,
+        sessionID: widget.sessionID,
+      ),
     );
-    if (mounted && path != null) {
-      _showComposerNote(_chatL10n(context).chatUiTranscriptSaved);
-    }
   }
 
   /// The conversation menu (slice-P10.2): "Go to" (Changes, Timeline,
@@ -142,6 +126,36 @@ extension _ChatSessionMenu on _ChatScreenState {
           message.info.role == 'user' && !message.info.id.startsWith('local-'),
     );
     return [
+      if (_conn.sessionsById[widget.sessionID]?.forkedFromID case final origin?
+          when KitLayout.windowOf(context) == KitWindow.compact)
+        KitMenuItem(
+          key: const ValueKey('chat-fork-origin-menu'),
+          label: _chatL10n(context).chatForkedOpen,
+          icon: AppIconography.branch,
+          onSelected: () => unawaited(_openForkOrigin(origin)),
+        ),
+      if (_visibleHistory.isNotEmpty)
+        KitMenuItem(
+          key: const ValueKey('chat-conversation-document'),
+          label: _chatL10n(context).conversationDocumentTitle,
+          icon: AppIconography.text,
+          onSelected: () => unawaited(
+            pushKitPage<void>(
+              context,
+              (_) => ConversationDocumentScreen(
+                controller: _conn,
+                sessionID: widget.sessionID,
+              ),
+            ),
+          ),
+        ),
+      if (_visibleHistory.isNotEmpty)
+        KitMenuItem(
+          key: const ValueKey('chat-export-all-transcript'),
+          label: _chatL10n(context).exportTitle,
+          icon: AppIconography.download,
+          onSelected: () => unawaited(_exportTranscript()),
+        ),
       KitMenuItem(
         key: const ValueKey('chat-memory'),
         label: _chatL10n(context).memoryTitle,

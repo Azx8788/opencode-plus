@@ -887,6 +887,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportTitle => '导出对话';
 
   @override
+  String get conversationExportDescription =>
+      '把对话保存成可直接用记事本打开的 TXT，自动加载全部历史。默认全选，也可以只勾选你想要的消息。';
+
+  @override
+  String get conversationExportAssistantOnly => '只导出模型回复';
+
+  @override
+  String get conversationExportProcess => '包含思考和工具执行过程';
+
+  @override
+  String get conversationExportSelectAll => '全选';
+
+  @override
+  String get conversationExportSelectNone => '取消全选';
+
+  @override
+  String get conversationExportPrivacy => '保留所选消息的原文，可能含有隐私信息。附件只记录名称，不打包附件文件。';
+
+  @override
+  String get conversationExportEmpty => '请至少选择一条消息。';
+
+  @override
+  String conversationExportSave(int count) {
+    return '保存 $count 条消息 · TXT';
+  }
+
+  @override
+  String get conversationDocumentTitle => '完整对话';
+
+  @override
+  String get conversationDocumentHint =>
+      '按时间从旧到新排列。要长截图，请在这里使用系统截屏的“滚动截取/长截图”，它会继续向下截取完整对话。';
+
+  @override
   String get exportDescription => '选择一种格式，将此对话保存到你的设备。';
 
   @override

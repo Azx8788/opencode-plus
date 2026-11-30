@@ -86,18 +86,22 @@ build that needs a new code must run the bump itself — or use
 ### Cutting a release
 
 Finish the task, run its tests locally, bump `pubspec.yaml` to an unused version
-and submit it to CI. The pipeline is strictly ordered:
+and submit it to CI, unless the person explicitly asks not to start another run.
+The pipeline is:
 
 ```text
 Flutter analysis + smoke/regression tests
   -> Android native regression tests
-  -> signed arm64 release APK + signature/ABI/checksum verification
-  -> official GitHub Release (Latest, not a prerelease or draft)
+  -> one delivery job: build and verify the signed arm64 APK, then publish it directly
 ```
 
 A failed or cancelled stage stops the downstream jobs. There is no skip-tests
-or package-only option. A push to `main` publishes automatically after all
-stages pass; CI creates `v<whole-pubspec-version>` at that exact commit. A reused
+or package-only option. The delivery job builds once, uploads the installable APK
+artifact and publishes the same file as an official GitHub Release (Latest,
+not a prerelease or draft), without a separate release runner or artifact download.
+New runs wait for the active run on the same ref rather than cancelling it.
+A push to `main` publishes automatically after all stages pass;
+CI creates `v<whole-pubspec-version>` at that exact commit. A reused
 version fails before testing, so every new `main` submission needs a version bump.
 Official releases require the release signing secrets, never a debug-key fallback.
 
@@ -124,7 +128,7 @@ install" should not depend on knowing which button creates a release:
 | push to `main` | a new official version in [Releases](https://github.com/Azx8788/opencode-plus/releases/latest) after tests and build succeed |
 | pull request or manual run on another branch | tested APK artifact on the run, zipped by `actions/upload-artifact`; never an official release |
 
-The run summary of the `package` job also prints the file name, size and
+The run summary of the delivery job also prints the file name, size and
 SHA256 of what it built, so a run answers "is there an APK" without opening
 the Releases page.
 

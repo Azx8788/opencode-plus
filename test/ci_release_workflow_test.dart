@@ -12,18 +12,11 @@ void main() {
       .cast<YamlMap>()
       .singleWhere((step) => step['name'] == name);
 
-  test('every test stage gates APK packaging without a skip-tests path', () {
-    expect(
-      jobs.keys,
-      unorderedEquals(['verify', 'native', 'package', 'release']),
-    );
+  test('tests gate one job that builds and publishes the same APK', () {
+    expect(jobs.keys, unorderedEquals(['verify', 'native', 'release']));
     expect(jobs['native']['needs'], ['verify']);
-    expect(jobs['package']['needs'], unorderedEquals(['verify', 'native']));
-    expect(
-      jobs['release']['needs'],
-      unorderedEquals(['verify', 'native', 'package']),
-    );
-    for (final job in ['verify', 'native', 'package']) {
+    expect(jobs['release']['needs'], unorderedEquals(['verify', 'native']));
+    for (final job in ['verify', 'native', 'release']) {
       expect(jobs[job]['if'], isNull);
       expect(jobs[job]['continue-on-error'], isNull);
       for (final entry in jobs[job]['steps'] as YamlList) {
@@ -31,6 +24,24 @@ void main() {
       }
     }
     expect(source, isNot(contains('package_only')));
+    expect(source, isNot(contains('actions/download-artifact')));
+    expect(source, isNot(contains('needs.package')));
+    final steps = jobs['release']['steps'] as YamlList;
+    int index(String name) => steps.indexOf(step('release', name));
+    expect(
+      index('Build arm64 release APK'),
+      lessThan(index('Verify and package the APK')),
+    );
+    expect(index('Verify and package the APK'), lessThan(index('Upload APK')));
+    expect(index('Upload APK'), lessThan(index('Publish the release')));
+    expect(
+      step('release', 'Build arm64 release APK')['run'],
+      'flutter build apk --release --target-platform android-arm64',
+    );
+    expect(
+      step('release', 'Upload APK')['with']['name'],
+      r'${{ steps.app.outputs.artifact }}',
+    );
     expect(step('verify', 'Analyze')['run'], 'flutter analyze');
     expect(
       step('verify', 'Flutter smoke and regression tests')['run'],
@@ -48,26 +59,30 @@ void main() {
   test(
     'only main and version tags publish an official release of the built SHA',
     () {
-      expect(
-        jobs['release']['if'],
-        r"${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}",
-      );
+      const official =
+          r"${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}";
+      expect(step('release', 'Write the release notes')['if'], official);
+      expect(step('release', 'Publish the release')['if'], official);
       expect(workflow['permissions']['contents'], 'read');
       expect(jobs['release']['permissions']['contents'], 'write');
       final publish = step('release', 'Publish the release')['with'];
-      expect(publish['tag_name'], r'v${{ needs.package.outputs.version }}');
+      expect(publish['tag_name'], r'v${{ steps.app.outputs.version }}');
       expect(publish['target_commitish'], r'${{ github.sha }}');
       expect(publish['draft'], isFalse);
       expect(publish['prerelease'], isFalse);
       expect(publish['make_latest'], isTrue);
       expect(publish['files'], contains('dist/*.apk'));
       expect(publish['files'], contains('dist/SHA256SUMS'));
-      expect(
-        step('release', 'Download the packaged APK')['with']['name'],
-        r'${{ needs.package.outputs.artifact }}',
-      );
     },
   );
+
+  test('new runs wait without cancelling the previous run on the same ref', () {
+    expect(
+      workflow['concurrency']['group'],
+      r'android-arm64-${{ github.ref }}',
+    );
+    expect(workflow['concurrency']['cancel-in-progress'], isFalse);
+  });
 
   group('release version preflight', () {
     late Directory temporary;
@@ -146,8 +161,11 @@ void main() {
   });
 
   test('official releases fail closed without signing secrets', () async {
-    final signing = step('package', 'Write the release signing key');
-    expect(signing['env']['PUBLISH_RELEASE'], jobs['release']['if']);
+    final signing = step('release', 'Write the release signing key');
+    expect(
+      signing['env']['PUBLISH_RELEASE'],
+      step('release', 'Publish the release')['if'],
+    );
     Future<ProcessResult> run(bool official, {String key = ''}) => Process.run(
       'bash',
       ['-c', signing['run'] as String],

@@ -2,6 +2,27 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.34+43 — 2026-11-30
+
+  * **A phone chat header that leaves room for the conversation.** The project,
+    branch and hand-off origin share one line on compact windows instead of
+    stacking into several rows. The phrase-chip row no longer takes a fixed
+    slice of a phone's composer area.
+  * **Export the whole conversation in one tap.** The conversation menu now
+    opens a TXT export that loads every older page from the server, keeps the
+    current chat untouched, and writes oldest to newest. You can export only
+    model replies, choose individual messages, or include reasoning and tool
+    steps. Attachments are named, not embedded.
+  * **A document view made for long screenshots.** Chat is a reversed list:
+    its downward scroll capture ends at the newest message immediately. "Full
+    conversation" opens the same messages oldest first in a normal document,
+    with Android 12+ scroll-capture support, so the system's Capture more /
+    Scroll capture can continue downward through the history.
+  * **One delivery job.** Tests and native checks still gate the APK, and the
+    job that builds it now uploads the artifact and publishes that same file
+    without a second runner or artifact download. New runs wait for the active
+    run on the same ref instead of cancelling it.
+
 ## 0.3.33+42 — 2026-11-29
 
   * **Long command output stays available.** The transcript still shows a bounded
