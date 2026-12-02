@@ -58,7 +58,9 @@ void main() {
     var undone = 0;
     await _mount(tester, _compaction(), onRevert: () => undone += 1);
 
-    await tester.longPress(find.byKey(const ValueKey('compaction-completed-m1')));
+    await tester.longPress(
+      find.byKey(const ValueKey('compaction-completed-m1')),
+    );
     await tester.pumpAndSettle();
 
     final item = find.text('Undo this compaction');
@@ -68,15 +70,18 @@ void main() {
     expect(undone, 1);
   });
 
-  testWidgets('a compaction with nothing to undo takes no long press', (
+  testWidgets('without undo support the summary still offers Copy', (
     tester,
   ) async {
     await _mount(tester, _compaction());
 
-    await tester.longPress(find.byKey(const ValueKey('compaction-completed-m1')));
+    await tester.longPress(
+      find.byKey(const ValueKey('compaction-completed-m1')),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Undo this compaction'), findsNothing);
+    expect(find.byKey(const ValueKey('compaction-copy')), findsOneWidget);
   });
 
   testWidgets('a failed compaction has no undo: it has Compact again', (
@@ -126,7 +131,9 @@ void main() {
       locale: const Locale('zh'),
     );
 
-    await tester.longPress(find.byKey(const ValueKey('compaction-completed-m1')));
+    await tester.longPress(
+      find.byKey(const ValueKey('compaction-completed-m1')),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('撤回本次压缩'), findsOneWidget);

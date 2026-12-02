@@ -375,13 +375,18 @@ extension _ConnectionControllerDeletionImpl on ConnectionController {
       await _serializeDraftChange(() async {
         final keptDrafts = SessionDraftStore.withoutProfile(_drafts, profileId);
         final removedDrafts = _drafts.length - keptDrafts.length;
-        if (removedDrafts > 0) {
-          if (await _draftStore.save(keptDrafts)) {
+        // Profile removal also discards its unreadable rows, while preserving
+        // rows explicitly owned by another profile.
+        final removedUnreadable = _draftStore.holdsUnreadableFor(profileId);
+        if (removedDrafts > 0 || removedUnreadable) {
+          if (await _draftStore.save(keptDrafts, removeProfileID: profileId)) {
             _sessionDrafts = keptDrafts;
             clearedDrafts = removedDrafts;
           } else {
             failures.add(
-              '$removedDrafts unsent ${removedDrafts == 1 ? 'draft' : 'drafts'}',
+              removedUnreadable
+                  ? 'unsent drafts'
+                  : '$removedDrafts unsent ${removedDrafts == 1 ? 'draft' : 'drafts'}',
             );
           }
         }

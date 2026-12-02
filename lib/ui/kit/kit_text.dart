@@ -255,26 +255,21 @@ class KitText extends StatelessWidget {
     required double max,
     double factor = 1.0,
   }) {
-    final scale = layoutScaleOf(scaler) * factor;
+    final scale = scaler.scale(1) * factor;
     return TextScaler.linear(scale > max ? max : scale);
   }
 
-  /// The size the layout questions are asked about: a body line's 20 dp.
-  static const _layoutProbe = 20.0;
-
-  /// How much larger text really is, measured where it matters.
+  /// How much larger than designed the text under [context] is: what every
+  /// "stack this at large text" threshold compares against, read the way
+  /// [appScaler] reads it.
   ///
-  /// `TextScaler.scale(1)` answers for a 1 dp glyph, and Android 14's
-  /// non-linear scaling barely grows one: at 200 % text it still reports
-  /// about 1.0, so every "stack this at large text" branch stayed off exactly
-  /// where it was needed. Measuring at body size gives the ratio the words on
-  /// screen actually have. Linear scalers answer the same either way.
-  static double layoutScaleOf(TextScaler scaler) =>
-      scaler.scale(_layoutProbe) / _layoutProbe;
-
-  /// [layoutScaleOf] for [context]'s text scaler.
+  /// `scale(1)` is the phone's own font scale even on Android 14's
+  /// non-linear curve, which runs straight from zero to its first point
+  /// (8 sp): 2.0 at 200 %. A body-size probe answers less there (1.7 at
+  /// 200 %), which left the app root and these thresholds short of the size
+  /// the person chose.
   static double layoutScale(BuildContext context) =>
-      layoutScaleOf(MediaQuery.textScalerOf(context));
+      MediaQuery.textScalerOf(context).scale(1);
 
   /// The app root's text scale: [appScaler] with the person's own text size
   /// ([size], Settings > Appearance > Text size) easing in on a change, and
@@ -287,12 +282,8 @@ class KitText extends StatelessWidget {
     required double max,
     required Widget child,
     double fontFactor = 1,
-  }) => _AppTextScale(
-    size: size,
-    max: max,
-    fontFactor: fontFactor,
-    child: child,
-  );
+  }) =>
+      _AppTextScale(size: size, max: max, fontFactor: fontFactor, child: child);
 
   /// Stops [child]'s text growing past [max] times its size, for a page
   /// title that must stay whole (A11Y-8: only kit parts clamp text scale).

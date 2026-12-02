@@ -1161,6 +1161,8 @@
   "queueStorageDiscardUnreadable": "This permanently deletes the unreadable queued prompts and their attachments from this device. Their contents and count are unknown. Nothing on the server is affected.",
   "filesViewerScopeChanged": "Server changed. Close and reopen this file.",
   "queueStorageCountUnknown": "Saved queued data could not be read. The number of queued prompts is unknown.",
+  "draftStorageUnreadable": "Saved drafts could not be read in full. Their total count is unknown.",
+  "draftStorageDiscardUnreadable": "This permanently deletes all saved drafts and their attachments from this device, including entries that cannot be read. Nothing on the server is affected.",
   "codexConnectionVerified": "Connection verified. Save and connect to continue.",
   "codexApprovalRecoveryNotice": "After reconnecting, review any pending approvals on your computer.",
   "connectionPasswordUnreadable": "Can't read the saved password for {server}",
@@ -27602,7 +27604,7 @@
   "@chatUiCompactConfirmTitle": {
     "description": "Confirm sheet title before compacting the conversation"
   },
-  "chatUiCompactConfirmBody": "Compact replaces earlier messages with a short summary to save space. Nothing is deleted.",
+  "chatUiCompactConfirmBody": "Compact replaces earlier messages with a short summary to save space. It can't be undone.",
   "@chatUiCompactConfirmBody": {
     "description": "Confirm sheet: one line on what Compact does"
   },

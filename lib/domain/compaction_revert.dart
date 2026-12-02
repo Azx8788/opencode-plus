@@ -4,13 +4,12 @@
 /// for the model. The stored messages stay on the server, and the server
 /// reports only the part the model still reads (`GET /session/{id}/context`).
 /// Whether it can also move that boundary back again is a server feature,
-/// not something this client can do on its own: the phone never holds the
-/// messages the server stopped showing the model.
+/// not something this client can do by editing its local transcript.
 ///
 /// [CompactionRevertSupport.unknown] is the honest starting state. A server
-/// that answers the revert call at all is [supported]; one that has no such
-/// route is [unsupported] and stays that way for this connection, so the app
-/// asks once instead of failing on every long press.
+/// that successfully answers the revert call is [supported]; one that has no
+/// such route is [unsupported] and is not probed again by this gateway. The
+/// chat does not offer an unknown capability as a destructive action.
 enum CompactionRevertSupport { unknown, supported, unsupported }
 
 /// Why a compaction could not be undone. Each one has its own sentence in the
@@ -45,9 +44,9 @@ class CompactionRevertException implements Exception {
 
 /// Implemented by gateways that can undo the newest compaction.
 ///
-/// Deliberately separate from [ServerCapabilities]: support is discovered
-/// from the server's answer, not declared up front, so a server that gains
-/// the route needs no new client build.
+/// Deliberately separate from [ServerCapabilities]: support is learned from
+/// the server's answer, not declared up front. The chat offers the undo only
+/// once support is known.
 abstract interface class CompactionRevertGateway {
   /// What this connection knows so far.
   CompactionRevertSupport get compactionRevertSupport;

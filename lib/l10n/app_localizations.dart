@@ -4075,6 +4075,18 @@ abstract class AppLocalizations {
   /// **'Saved queued data could not be read. The number of queued prompts is unknown.'**
   String get queueStorageCountUnknown;
 
+  /// No description provided for @draftStorageUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved drafts could not be read in full. Their total count is unknown.'**
+  String get draftStorageUnreadable;
+
+  /// No description provided for @draftStorageDiscardUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently deletes all saved drafts and their attachments from this device, including entries that cannot be read. Nothing on the server is affected.'**
+  String get draftStorageDiscardUnreadable;
+
   /// No description provided for @codexConnectionVerified.
   ///
   /// In en, this message translates to:
@@ -36401,7 +36413,7 @@ abstract class AppLocalizations {
   /// Confirm sheet: one line on what Compact does
   ///
   /// In en, this message translates to:
-  /// **'Compact replaces earlier messages with a short summary to save space. Nothing is deleted.'**
+  /// **'Compact replaces earlier messages with a short summary to save space. It can\'t be undone.'**
   String get chatUiCompactConfirmBody;
 
   /// Confirm sheet button that starts compacting

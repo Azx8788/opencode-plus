@@ -200,6 +200,8 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
 
   void _publish() {
     final selected = _saved.selected;
+    final available =
+        _registered.contains(selected) || _preset(selected) != null;
     value = (
       selected: selected,
       family: _registered.contains(selected)
@@ -207,7 +209,9 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
           : _preset(selected)?.family,
       fonts: _saved.fonts,
       unavailable: Set.unmodifiable(_unavailable),
-      scale: _saved.scales[selected] ?? 1,
+      // Compensation belongs to this face, not to the fallback shown while
+      // its file is loading or unavailable. Keep its saved setting for retry.
+      scale: available ? (_saved.scales[selected] ?? 1) : 1,
     );
   }
 
@@ -269,11 +273,7 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
         throw AppFontFailure.unavailable;
       }
     }
-    await _save((
-      selected: choice,
-      fonts: _saved.fonts,
-      scales: _saved.scales,
-    ));
+    await _save((selected: choice, fonts: _saved.fonts, scales: _saved.scales));
     _unavailable.remove(choice);
     _publish();
   });

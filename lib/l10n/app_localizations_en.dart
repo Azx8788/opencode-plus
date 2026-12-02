@@ -2355,6 +2355,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Saved queued data could not be read. The number of queued prompts is unknown.';
 
   @override
+  String get draftStorageUnreadable =>
+      'Saved drafts could not be read in full. Their total count is unknown.';
+
+  @override
+  String get draftStorageDiscardUnreadable =>
+      'This permanently deletes all saved drafts and their attachments from this device, including entries that cannot be read. Nothing on the server is affected.';
+
+  @override
   String get codexConnectionVerified =>
       'Connection verified. Save and connect to continue.';
 
@@ -23070,7 +23078,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatUiCompactConfirmBody =>
-      'Compact replaces earlier messages with a short summary to save space. Nothing is deleted.';
+      'Compact replaces earlier messages with a short summary to save space. It can\'t be undone.';
 
   @override
   String get chatUiCompactConfirmAction => 'Compact conversation';

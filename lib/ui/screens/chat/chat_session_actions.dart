@@ -343,15 +343,23 @@ extension _ChatSessionActions on _ChatScreenState {
     return true;
   }
 
-  /// Whether the finished compaction at [index] can be undone: it is the
-  /// newest compaction, nothing is running, and the conversation can compact
-  /// at all (a server without compaction has no boundary to move back).
+  /// Whether the finished compaction at [index] can be undone: this
+  /// connection's server is known to have the route, it is the newest
+  /// compaction, and nothing is running.
   ///
-  /// Whether the server can actually move it is only known after it answers,
-  /// so the menu is offered here and the answer decides the sentence; see
-  /// [_revertCompaction].
+  /// Hidden until then. OpenCode 2.1 has no such route (it answers the call
+  /// with an untagged 404), and a destructive question that can only end in
+  /// "this server cannot do that" is worse than no item. Nothing marks a
+  /// server as supporting it yet, so the item stays off until one can say so.
   bool _canRevertCompaction(int index) {
     if (_conn.isIsolated || !_supportsSessionCompact) return false;
+    final gateway = switch (_conn.repository) {
+      final CompactionRevertGateway revert => revert,
+      _ => null,
+    };
+    if (gateway?.compactionRevertSupport != CompactionRevertSupport.supported) {
+      return false;
+    }
     if (_conn.busySessions.contains(widget.sessionID)) return false;
     final part = v2VariantPart(_messages[index]);
     if (part?.type != 'v2:compaction' || part?.toolName != 'completed') {
@@ -374,16 +382,14 @@ extension _ChatSessionActions on _ChatScreenState {
     try {
       final repository = await _requireActionRepository();
       if (!mounted) return;
-      // Not a capability flag: support is learned from the server's answer,
-      // and a gateway without the route simply is not this interface.
+      // The connection can change under an open menu: ask the gateway in use
+      // now, and raise no destructive question for an act it cannot do.
       final gateway = repository is CompactionRevertGateway
           ? repository as CompactionRevertGateway
           : null;
-      // A server that already said it has no such route is not asked again,
-      // and no destructive question is raised for an act that cannot happen.
       if (gateway == null ||
-          gateway.compactionRevertSupport ==
-              CompactionRevertSupport.unsupported) {
+          gateway.compactionRevertSupport !=
+              CompactionRevertSupport.supported) {
         _showComposerNote(strings.chatUiCompactionRevertUnsupported);
         return;
       }

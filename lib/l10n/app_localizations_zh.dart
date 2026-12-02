@@ -2150,6 +2150,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get queueStorageCountUnknown => '无法读取已保存的排队数据。排队提示词的数量未知。';
 
   @override
+  String get draftStorageUnreadable => '无法完整读取已保存的草稿，草稿总数未知。';
+
+  @override
+  String get draftStorageDiscardUnreadable =>
+      '这将从此设备永久删除所有已保存的草稿及其附件，包括无法读取的条目。服务器上的内容不受影响。';
+
+  @override
   String get codexConnectionVerified => '连接已验证。保存并连接以继续。';
 
   @override
@@ -21691,7 +21698,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUiCompactConfirmTitle => '压缩此对话？';
 
   @override
-  String get chatUiCompactConfirmBody => '压缩会用简短摘要替换较早的消息以节省空间，不会删除任何消息。';
+  String get chatUiCompactConfirmBody => '压缩会用简短摘要替换较早的消息以节省空间，且无法撤销。';
 
   @override
   String get chatUiCompactConfirmAction => '压缩对话';
