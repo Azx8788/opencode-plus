@@ -1,0 +1,1540 @@
+diff --git a/packages/client/src/effect/api/api.ts b/packages/client/src/effect/api/api.ts
+index 4592c8cf50ca033fd315cb01c776e2a4e272c379..f96fe0d24016ade6adee9a4807dfab6bb1d1a103 100644
+--- a/packages/client/src/effect/api/api.ts
++++ b/packages/client/src/effect/api/api.ts
+@@ -335,6 +335,33 @@ export type SessionCompactInput = {
+ export type SessionCompactOutput = SessionInbox.Compaction
+ export type SessionCompactOperation<E = never> = (input: SessionCompactInput) => Effect.Effect<SessionCompactOutput, E>
+ 
++export type SessionCompactionStateInput = { readonly sessionID: Session.ID }
++export type SessionCompactionStateOutput = {
++  readonly version: 1
++  readonly maxRetainTurns: number
++  readonly compactionID?: SessionMessage.ID | undefined
++}
++export type SessionCompactionStateOperation<E = never> = (
++  input: SessionCompactionStateInput,
++) => Effect.Effect<SessionCompactionStateOutput, E>
++
++export type SessionCompactionCreateInput = {
++  readonly sessionID: Session.ID
++  readonly id: SessionMessage.ID
++  readonly instructions?: string | undefined
++  readonly retain: { readonly mode: "turn"; readonly turns: number }
++}
++export type SessionCompactionCreateOutput = SessionInbox.Compaction
++export type SessionCompactionCreateOperation<E = never> = (
++  input: SessionCompactionCreateInput,
++) => Effect.Effect<SessionCompactionCreateOutput, E>
++
++export type SessionCompactionRevertInput = { readonly sessionID: Session.ID; readonly compactionID: SessionMessage.ID }
++export type SessionCompactionRevertOutput = void
++export type SessionCompactionRevertOperation<E = never> = (
++  input: SessionCompactionRevertInput,
++) => Effect.Effect<SessionCompactionRevertOutput, E>
++
+ export type SessionWaitInput = { readonly sessionID: Session.ID }
+ export type SessionWaitOutput = void
+ export type SessionWaitOperation<E = never> = (input: SessionWaitInput) => Effect.Effect<SessionWaitOutput, E>
+@@ -1161,6 +1188,17 @@ export type SessionLogOutput =
+               | undefined
+           }
+         }
++      | {
++          readonly id: Event.ID
++          readonly created: number
++          readonly metadata?: { readonly [x: string]: unknown } | undefined
++          readonly type: "session.compaction.reverted"
++          readonly durable: { readonly aggregateID: string; readonly seq: Event.Seq; readonly version: Event.Version }
++          readonly location?:
++            | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
++            | undefined
++          readonly data: { readonly sessionID: Session.ID; readonly compactionID: SessionMessage.ID }
++        }
+       | {
+           readonly id: Event.ID
+           readonly created: number
+@@ -1327,6 +1365,11 @@ export interface SessionApi<E = never> {
+   readonly synthetic: SessionSyntheticOperation<E>
+   readonly shell: SessionShellOperation<E>
+   readonly compact: SessionCompactOperation<E>
++  readonly compaction: {
++    readonly state: SessionCompactionStateOperation<E>
++    readonly create: SessionCompactionCreateOperation<E>
++    readonly revert: SessionCompactionRevertOperation<E>
++  }
+   readonly wait: SessionWaitOperation<E>
+   readonly revert: {
+     readonly stage: SessionRevertStageOperation<E>
+diff --git a/packages/client/src/effect/generated/client.ts b/packages/client/src/effect/generated/client.ts
+index bcff357c9da87fa672579299ec35b907b5e85cf6..120f41a7caed9453075a34fba0453251f86a6c58 100644
+--- a/packages/client/src/effect/generated/client.ts
++++ b/packages/client/src/effect/generated/client.ts
+@@ -59,6 +59,12 @@ import type {
+   SessionShellOutput,
+   SessionCompactInput,
+   SessionCompactOutput,
++  SessionCompactionStateInput,
++  SessionCompactionStateOutput,
++  SessionCompactionCreateInput,
++  SessionCompactionCreateOutput,
++  SessionCompactionRevertInput,
++  SessionCompactionRevertOutput,
+   SessionWaitInput,
+   SessionWaitOutput,
+   SessionRevertStageInput,
+@@ -589,6 +595,32 @@ const EndpointSessionCompact = (raw: RawClient["server.session"]) => (input: Ses
+     ),
+   )
+ 
++const EndpointSessionCompactionState = (raw: RawClient["server.session"]) => (input: SessionCompactionStateInput) =>
++  preserveEffect<SessionCompactionStateOutput>()(
++    raw["session.compaction.state"]({ params: { sessionID: input["sessionID"] } }).pipe(
++      Effect.mapError(mapClientError),
++      Effect.map((value) => value.data),
++    ),
++  )
++
++const EndpointSessionCompactionCreate = (raw: RawClient["server.session"]) => (input: SessionCompactionCreateInput) =>
++  preserveEffect<SessionCompactionCreateOutput>()(
++    raw["session.compaction.create"]({
++      params: { sessionID: input["sessionID"] },
++      payload: { id: input["id"], instructions: input["instructions"], retain: input["retain"] },
++    }).pipe(
++      Effect.mapError(mapClientError),
++      Effect.map((value) => value.data),
++    ),
++  )
++
++const EndpointSessionCompactionRevert = (raw: RawClient["server.session"]) => (input: SessionCompactionRevertInput) =>
++  preserveEffect<SessionCompactionRevertOutput>()(
++    raw["session.compaction.revert"]({
++      params: { sessionID: input["sessionID"], compactionID: input["compactionID"] },
++    }).pipe(Effect.mapError(mapClientError)),
++  )
++
+ const EndpointSessionWait = (raw: RawClient["server.session"]) => (input: SessionWaitInput) =>
+   preserveEffect<SessionWaitOutput>()(
+     raw["session.wait"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
+@@ -802,6 +834,11 @@ const adaptGroupSession = (raw: RawClient["server.session"]) => ({
+   synthetic: EndpointSessionSynthetic(raw),
+   shell: EndpointSessionShell(raw),
+   compact: EndpointSessionCompact(raw),
++  compaction: {
++    state: EndpointSessionCompactionState(raw),
++    create: EndpointSessionCompactionCreate(raw),
++    revert: EndpointSessionCompactionRevert(raw),
++  },
+   wait: EndpointSessionWait(raw),
+   revert: {
+     stage: EndpointSessionRevertStage(raw),
+diff --git a/packages/client/src/promise/generated/client.ts b/packages/client/src/promise/generated/client.ts
+index ca3c2ad885c31e87e405d95f6562c84d3c662f52..fbbaa381f2b87f40482547cfbfdac8a48fa7537c 100644
+--- a/packages/client/src/promise/generated/client.ts
++++ b/packages/client/src/promise/generated/client.ts
+@@ -53,6 +53,12 @@ import type {
+   SessionShellOutput,
+   SessionCompactInput,
+   SessionCompactOutput,
++  SessionCompactionStateInput,
++  SessionCompactionStateOutput,
++  SessionCompactionCreateInput,
++  SessionCompactionCreateOutput,
++  SessionCompactionRevertInput,
++  SessionCompactionRevertOutput,
+   SessionWaitInput,
+   SessionWaitOutput,
+   SessionRevertStageInput,
+@@ -818,6 +824,42 @@ export function make(options: ClientOptions) {
+           },
+           requestOptions,
+         ).then((value) => value.data),
++      compaction: {
++        state: (input: SessionCompactionStateInput, requestOptions?: RequestOptions) =>
++          request<{ readonly data: SessionCompactionStateOutput }>(
++            {
++              method: "GET",
++              path: `/api/session/${encodeURIComponent(input.sessionID)}/compaction`,
++              successStatus: 200,
++              declaredStatuses: [400, 401, 404],
++              empty: false,
++            },
++            requestOptions,
++          ).then((value) => value.data),
++        create: (input: SessionCompactionCreateInput, requestOptions?: RequestOptions) =>
++          request<{ readonly data: SessionCompactionCreateOutput }>(
++            {
++              method: "POST",
++              path: `/api/session/${encodeURIComponent(input.sessionID)}/compaction`,
++              body: { id: input["id"], instructions: input["instructions"], retain: input["retain"] },
++              successStatus: 200,
++              declaredStatuses: [400, 401, 404, 409],
++              empty: false,
++            },
++            requestOptions,
++          ).then((value) => value.data),
++        revert: (input: SessionCompactionRevertInput, requestOptions?: RequestOptions) =>
++          request<SessionCompactionRevertOutput>(
++            {
++              method: "POST",
++              path: `/api/session/${encodeURIComponent(input.sessionID)}/compaction/${encodeURIComponent(input.compactionID)}/revert`,
++              successStatus: 204,
++              declaredStatuses: [400, 401, 404, 409],
++              empty: true,
++            },
++            requestOptions,
++          ),
++      },
+       wait: (input: SessionWaitInput, requestOptions?: RequestOptions) =>
+         request<SessionWaitOutput>(
+           {
+diff --git a/packages/client/src/promise/generated/types.ts b/packages/client/src/promise/generated/types.ts
+index be9351b6cca420017ed3c2272a4347050aaf073e..ff844e87af614502ab232c6151b3837fa5d59b9c 100644
+--- a/packages/client/src/promise/generated/types.ts
++++ b/packages/client/src/promise/generated/types.ts
+@@ -116,7 +116,7 @@ export type SessionInboxDelivery = "steer" | "queue"
+ 
+ export type SessionInboxSyntheticPayload = { text: string; description?: string; metadata?: { [x: string]: JsonValue } }
+ 
+-export type SessionInboxCompactionPayload = {}
++export type SessionInboxCompactionPayload = { instructions?: string; retain?: { mode: "turn"; turns: number } }
+ 
+ export type InstructionEntryKey = string
+ 
+@@ -1422,6 +1422,16 @@ export type SessionCompactionFailed = {
+   }
+ }
+ 
++export type SessionCompactionReverted = {
++  id: EventID
++  created: number
++  metadata?: { [x: string]: any }
++  type: "session.compaction.reverted"
++  durable: { aggregateID: string; seq: EventSeq; version: 1 }
++  location?: LocationRef
++  data: { sessionID: SessionID; compactionID: SessionMessageID }
++}
++
+ export type SessionRevertStaged = {
+   id: EventID
+   created: number
+@@ -2544,6 +2554,7 @@ export type SessionEventDurable =
+   | SessionCompactionStarted
+   | SessionCompactionEnded
+   | SessionCompactionFailed
++  | SessionCompactionReverted
+   | SessionRevertStaged
+   | SessionRevertCleared
+   | SessionRevertCommitted
+@@ -2615,6 +2626,7 @@ export type V2Event =
+   | SessionCompactionDelta
+   | SessionCompactionEnded
+   | SessionCompactionFailed
++  | SessionCompactionReverted
+   | SessionRevertStaged
+   | SessionRevertCleared
+   | SessionRevertCommitted
+@@ -3847,6 +3859,40 @@ export type SessionCompactInput = {
+ 
+ export type SessionCompactOutput = { data: SessionInboxCompaction }["data"]
+ 
++export type SessionCompactionStateInput = { readonly sessionID: { readonly sessionID: string }["sessionID"] }
++
++export type SessionCompactionStateOutput = {
++  data: { version: 1; maxRetainTurns: number; compactionID?: SessionMessageID }
++}["data"]
++
++export type SessionCompactionCreateInput = {
++  readonly sessionID: { readonly sessionID: string }["sessionID"]
++  readonly id: {
++    readonly id: string
++    readonly instructions?: string
++    readonly retain: { readonly mode: "turn"; readonly turns: number }
++  }["id"]
++  readonly instructions?: {
++    readonly id: string
++    readonly instructions?: string
++    readonly retain: { readonly mode: "turn"; readonly turns: number }
++  }["instructions"]
++  readonly retain: {
++    readonly id: string
++    readonly instructions?: string
++    readonly retain: { readonly mode: "turn"; readonly turns: number }
++  }["retain"]
++}
++
++export type SessionCompactionCreateOutput = { data: SessionInboxCompaction }["data"]
++
++export type SessionCompactionRevertInput = {
++  readonly sessionID: { readonly sessionID: string; readonly compactionID: string }["sessionID"]
++  readonly compactionID: { readonly sessionID: string; readonly compactionID: string }["compactionID"]
++}
++
++export type SessionCompactionRevertOutput = void
++
+ export type SessionWaitInput = { readonly sessionID: { readonly sessionID: string }["sessionID"] }
+ 
+ export type SessionWaitOutput = void
+diff --git a/packages/core/src/session.ts b/packages/core/src/session.ts
+index 46a6eb0b8e3cd533f01e701cd2701c444867ff80..5b19e9d40191cc0dd9f84e1d2030fc5e79d3a4ff 100644
+--- a/packages/core/src/session.ts
++++ b/packages/core/src/session.ts
+@@ -30,6 +30,7 @@ import {
+   AttachmentError,
+   BusyError,
+   CompactionConflictError,
++  CompactionOptionsError,
+   ForkEmptyError,
+   InboxConflictError,
+   InvalidListCursorError,
+@@ -95,6 +96,7 @@ type CreateInput = CreateBaseInput &
+   ({ location: Location.Ref; parentID?: never } | { parentID: SessionSchema.ID; location?: never })
+ 
+ type CompactInput = Parameters<Session.Handle["compact"]>[0] & { sessionID: SessionSchema.ID }
++type CompactExactInput = Parameters<Session.Handle["compactExact"]>[0] & { sessionID: SessionSchema.ID }
+ 
+ type ForkInput = {
+   sessionID: SessionSchema.ID
+@@ -105,6 +107,7 @@ export {
+   AttachmentError,
+   BusyError,
+   CompactionConflictError,
++  CompactionOptionsError,
+   InboxConflictError,
+   InvalidListCursorError,
+   MessageDecodeError,
+@@ -223,6 +226,17 @@ export interface Interface {
+   readonly compact: (
+     input: CompactInput,
+   ) => Effect.Effect<SessionInbox.Compaction, NotFoundError | CompactionConflictError>
++  readonly compactExact: (
++    input: CompactExactInput,
++  ) => Effect.Effect<
++    SessionInbox.Compaction,
++    NotFoundError | CompactionConflictError | BusyError | CompactionOptionsError
++  >
++  readonly compactionState: (sessionID: SessionSchema.ID) => ReturnType<Session.Handle["compactionState"]>
++  readonly revertCompaction: (input: {
++    sessionID: SessionSchema.ID
++    compactionID: SessionMessage.ID
++  }) => Effect.Effect<void, NotFoundError | BusyError | MessageNotFoundError>
+   readonly wait: (id: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
+   readonly active: Effect.Effect<ReadonlySet<SessionSchema.ID>>
+   readonly background: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
+@@ -473,6 +487,9 @@ const layer = Layer.effect(
+       setPermissions: (input) => sessions.forSession(input.sessionID).setPermissions(input),
+       move: moves.move,
+       compact: (input) => sessions.forSession(input.sessionID).compact(input),
++      compactExact: (input) => sessions.forSession(input.sessionID).compactExact(input),
++      compactionState: (sessionID) => sessions.forSession(sessionID).compactionState(),
++      revertCompaction: (input) => sessions.forSession(input.sessionID).revertCompaction(input.compactionID),
+       wait: (sessionID) => sessions.forSession(sessionID).wait(),
+       active: execution.active,
+       background: Effect.fn("Session.background")(function* (sessionID) {
+diff --git a/packages/core/src/session/compaction.ts b/packages/core/src/session/compaction.ts
+index b2f4599fd8ecefb9116cbcdf9b368981da96bf1b..8b2549e2a7def0afa84a3641f1b5d63ade0a99c6 100644
+--- a/packages/core/src/session/compaction.ts
++++ b/packages/core/src/session/compaction.ts
+@@ -17,6 +17,7 @@ import {
+ import type { StreamOptions } from "@opencode/ai/route"
+ import type { SessionCompactionResult } from "@opencode/plugin/effect/session"
+ import type { SessionError } from "@opencode/schema/session-error"
++import { CompactionPayload, ExactCompactionVersion } from "@opencode/schema/session-inbox"
+ import { makeLocationNode } from "@opencode/util/effect/app-node"
+ import { Context, Effect, Layer, Result, Stream } from "effect"
+ import { Agent } from "../agent.js"
+@@ -31,6 +32,7 @@ import { SessionEvent } from "./event.js"
+ import { SessionHistory } from "./history.js"
+ import type { SessionMessage } from "./message.js"
+ import { SessionModelRequest } from "./model-request.js"
++import { PlusCompaction } from "./plus-compaction.js"
+ import { SessionRunnerModel } from "./runner/model.js"
+ import { SessionRunnerRetry } from "./runner/retry.js"
+ import { toLLMMessages } from "./runner/to-llm-message.js"
+@@ -54,7 +56,12 @@ export type Trigger =
+   /** `overflow`: the provider just rejected this context as too long. */
+   | { readonly reason: "auto" | "overflow"; readonly context: SessionContext.Loaded }
+   /** `inputID` is the `/compact` inbox item, whose message shows the outcome. */
+-  | { readonly reason: "manual"; readonly context: SessionContext.Loaded; readonly inputID: SessionMessage.ID }
++  | {
++      readonly reason: "manual"
++      readonly context: SessionContext.Loaded
++      readonly inputID: SessionMessage.ID
++      readonly options?: CompactionPayload
++    }
+ 
+ export type Outcome =
+   /** Only `auto` skips: the context fits, or automatic compaction is off. */
+@@ -213,7 +220,8 @@ export const layer = Layer.effect(
+       if (trigger.reason !== "manual" && !settings.auto) return { status: "skipped" }
+       if (trigger.reason === "auto" && !due(context, calculateCeiling(context.model.limit, settings.buffer)))
+         return { status: "skipped" }
+-      const native = context.model.compaction?.type === "native"
++      const exact = trigger.reason === "manual" && trigger.options?.retain !== undefined
++      const native = !exact && context.model.compaction?.type === "native"
+       const agent = native ? undefined : yield* agents.get(Agent.ID.make("compaction"))
+       const model =
+         (agent?.model &&
+@@ -279,14 +287,27 @@ export const layer = Layer.effect(
+       keep: number,
+     ): Effect.fn.Return<Result, Failure> {
+       const context = trigger.context
+-      const split = splitConversation(context.messages, keep)
++      const options = trigger.reason === "manual" ? trigger.options : undefined
++      const exact = options?.retain
++      const boundary = exact ? yield* PlusCompaction.boundary(db, context.session.id, exact.turns) : undefined
++      if (exact && (context.session.revert || !boundary)) return yield* Effect.fail(NOTHING_TO_COMPACT)
++      const split = exact ? { keepID: boundary?.firstKept?.id } : splitConversation(context.messages, keep)
+       if (split === undefined) return yield* Effect.fail(NOTHING_TO_COMPACT)
+ 
+-      const previous = previousCompaction(context.messages)
+-      const prompt = buildPrompt(previous !== undefined, previous?.summary.includes(LEGACY_HEADING) ?? false)
++      const messages = exact
++        ? yield* PlusCompaction.olderMessages(db, context.session.id, boundary?.firstKept?.seq).pipe(
++            Effect.mapError((cause): Failure => ({ error: toSessionError(cause) })),
++          )
++        : context.messages
++      const previous = exact ? undefined : previousCompaction(messages)
++      const basePrompt = buildPrompt(previous !== undefined, previous?.summary.includes(LEGACY_HEADING) ?? false)
++      const prompt =
++        exact && options.instructions
++          ? `${basePrompt}\n\nAdditional instructions for this summary only (keep the required format):\n${options.instructions}`
++          : basePrompt
+       const headings = SUMMARY_TEMPLATE.split("\n").filter((line) => line.startsWith("##"))
+       const filled = (text: string) => text.split("\n").some((line) => headings.includes(line.trim()))
+-      const prepared = yield* prepare(context, context.messages, budget)
++      const prepared = yield* prepare(context, messages, budget)
+ 
+       // Hooks saw the request without the summary prompt, so it is appended here. A reply that ignores the
+       // template gets one reminder before it counts as a failure.
+@@ -324,8 +345,14 @@ export const layer = Layer.effect(
+       const fit = trigger.reason === "overflow" ? budget : Math.max(budget, summaryRoom(context.model.limit))
+       const result = yield* deliver(trigger, prepared, budget - overhead, send, {
+         fit: fit - overhead,
+-        history: withoutTail(prepared.request, split.keepID),
++        history: exact ? prepared.request : withoutTail(prepared.request, split.keepID),
++        exact: exact !== undefined,
+       })
++      if (exact)
++        return {
++          ...result,
++          metadata: { ocPlusCompaction: ExactCompactionVersion, ...(split.keepID ? { keepID: split.keepID } : {}) },
++        }
+       if (!split.keepID) return result
+       // A compaction hook may choose its own kept range.
+       return { ...result, metadata: { keepID: split.keepID, ...result.metadata } }
+@@ -399,14 +426,17 @@ export const layer = Layer.effect(
+       prepared: Prepared,
+       target: number,
+       send: (request: LLMRequest) => Effect.Effect<Result, AIError | Failure>,
+-      shrink: { readonly fit: number; readonly history: LLMRequest } = { fit: target, history: prepared.request },
++      shrink: { readonly fit: number; readonly history: LLMRequest; readonly exact?: boolean } = {
++        fit: target,
++        history: prepared.request,
++      },
+     ): Effect.fn.Return<Result, Failure> {
+       const context = trigger.context
+       // The runner opened the manual compaction's message when it delivered the `/compact` item.
+       if (trigger.reason !== "manual") {
+         yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
+       }
+-      if (prepared.event.result) return yield* fromHook(context, prepared.event.result)
++      if (!shrink.exact && prepared.event.result) return yield* fromHook(context, prepared.event.result)
+ 
+       const policy = yield* SessionRunnerRetry.policy(context.session.id)
+       let rejections = 0
+@@ -422,20 +452,22 @@ export const layer = Layer.effect(
+             : estimateRequest(shrink.history) <= target
+               ? shrink.history
+               : undefined
+-        const request =
+-          unchanged ??
+-          flattenAndDropOldest(shrink.history, context, target) ??
+-          (rejections > 0
+-            ? undefined
+-            : asText
+-              ? flattenAndDropOldest(shrink.history, context, Number.POSITIVE_INFINITY)
+-              : shrink.history)
++        const request = shrink.exact
++          ? unchanged
++          : (unchanged ??
++            flattenAndDropOldest(shrink.history, context, target) ??
++            (rejections > 0
++              ? undefined
++              : asText
++                ? flattenAndDropOldest(shrink.history, context, Number.POSITIVE_INFINITY)
++                : shrink.history))
+         if (!request) {
+           return yield* Effect.fail<Failure>({
+             error: {
+               type: "compaction.failed",
+-              message:
+-                "The compaction request cannot be reduced further without losing the latest exchange or checkpoint",
++              message: shrink.exact
++                ? "The older turns do not fit in the compaction model's context without dropping messages"
++                : "The compaction request cannot be reduced further without losing the latest exchange or checkpoint",
+             },
+           })
+         }
+@@ -447,6 +479,8 @@ export const layer = Layer.effect(
+         const error = toSessionError(cause)
+         const tooLarge = cause.reason._tag === "InvalidRequest" && cause.reason.classification === "payload-too-large"
+ 
++        if (shrink.exact && (tooLarge || isContextOverflowFailure(cause))) return yield* Effect.fail<Failure>({ error })
++
+         if (tooLarge && (request === prepared.request || request === shrink.history)) {
+           asText = true
+           continue
+diff --git a/packages/core/src/session/error.ts b/packages/core/src/session/error.ts
+index 5d0fb7754ac473d27aebabb7f7acc64ca7d38ead..611eaea0ebff8385132c69bd6c504a83c06b54ea 100644
+--- a/packages/core/src/session/error.ts
++++ b/packages/core/src/session/error.ts
+@@ -89,6 +89,14 @@ export class BusyError extends Schema.TaggedError<BusyError>()("Session.BusyErro
+   sessionID: SessionSchema.ID,
+ }) {}
+ 
++export class CompactionOptionsError extends Schema.TaggedError<CompactionOptionsError>()(
++  "Session.CompactionOptionsError",
++  {
++    kind: Schema.Literals(["nothing_to_compact", "staged_revert"]),
++    message: Schema.String,
++  },
++) {}
++
+ export class InboxConflictError extends Schema.TaggedError<InboxConflictError>()("Session.InboxConflictError", {
+   sessionID: SessionSchema.ID,
+   inboxID: SessionMessage.ID,
+diff --git a/packages/core/src/session/history.ts b/packages/core/src/session/history.ts
+index 74159a27b2bbab988e520a65691e656c4b335950..60bd5d1d7c71184c911aafe1accb27f145120d9e 100644
+--- a/packages/core/src/session/history.ts
++++ b/packages/core/src/session/history.ts
+@@ -1,8 +1,9 @@
+-import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm"
++import { and, asc, desc, eq, gt, gte, lt, ne, or, sql } from "drizzle-orm"
+ import { Message } from "@opencode/ai"
+ import { Effect, Option, Schema } from "effect"
+ import type { Model } from "@opencode/schema/model"
+ import { SessionLegacy } from "@opencode/schema/session-legacy"
++import { ExactCompactionVersion } from "@opencode/schema/session-inbox"
+ import { Database } from "../database/database.js"
+ import { MessageDecodeError } from "./error.js"
+ import { SessionMessage } from "./message.js"
+@@ -10,7 +11,7 @@ import { SessionSchema } from "./schema.js"
+ import { Instructions } from "../instructions/index.js"
+ import { InstructionState } from "./instruction-state.js"
+ import { SessionRecentText } from "./recent-text.js"
+-import { SessionMessageTable } from "./sql.js"
++import { InstructionStateTable, SessionMessageTable } from "./sql.js"
+ 
+ type DatabaseService = Database.Interface["db"]
+ 
+@@ -128,7 +129,12 @@ const messageEntries = Effect.fnUntraced(function* (
+   const start = decoded[0]
+   if (compaction && start && !replayable(start.message, boundary))
+     return yield* messageEntries(db, sessionID, boundary, compaction.seq)
+-  const entries = compaction ? yield* withRecentText(db, sessionID, decoded) : decoded
++  const entries =
++    !compaction || !start
++      ? decoded
++      : start.message.type === "compaction" && start.message.metadata?.ocPlusCompaction === ExactCompactionVersion
++        ? yield* withExactHistory(db, sessionID, start, decoded.slice(1))
++        : yield* withRecentText(db, sessionID, decoded)
+   // Re-expansion may cross a native checkpoint whose completion already advanced the instruction
+   // epoch: the baseline supersedes the chronological updates before it. Forks seed their baseline
+   // at sequence 0 but retain parent sequences, so the copied checkpoint still retires them.
+@@ -140,6 +146,65 @@ const messageEntries = Effect.fnUntraced(function* (
+   )
+ })
+ 
++type Entry = { readonly seq: number; readonly message: SessionMessage.Info }
++
++const withExactHistory = Effect.fnUntraced(function* (
++  db: DatabaseService,
++  sessionID: SessionSchema.ID,
++  summary: Entry,
++  later: readonly Entry[],
++) {
++  const keepID = summary.message.metadata?.keepID
++  const start =
++    typeof keepID !== "string"
++      ? undefined
++      : yield* db
++          .select({ seq: SessionMessageTable.seq })
++          .from(SessionMessageTable)
++          .where(
++            and(
++              eq(SessionMessageTable.session_id, sessionID),
++              eq(SessionMessageTable.type, "user"),
++              eq(SessionMessageTable.id, SessionMessage.ID.make(keepID)),
++            ),
++          )
++          .get()
++          .pipe(Effect.orDie)
++  const baseline = yield* db
++    .select({ seq: InstructionStateTable.epoch_start })
++    .from(InstructionStateTable)
++    .where(eq(InstructionStateTable.session_id, sessionID))
++    .get()
++    .pipe(Effect.orDie)
++  const epoch = baseline?.seq ?? 0
++  const rows = yield* db
++    .select()
++    .from(SessionMessageTable)
++    .where(
++      and(
++        eq(SessionMessageTable.session_id, sessionID),
++        lt(SessionMessageTable.seq, summary.seq),
++        ne(SessionMessageTable.type, "compaction"),
++        or(
++          start ? gte(SessionMessageTable.seq, start.seq) : undefined,
++          and(eq(SessionMessageTable.type, "system"), gt(SessionMessageTable.seq, epoch)),
++        ),
++      ),
++    )
++    .orderBy(asc(SessionMessageTable.seq))
++    .all()
++    .pipe(Effect.orDie)
++  const original = yield* Effect.forEach(rows, (row) =>
++    decodeMessageRow(row).pipe(Effect.map((message) => ({ seq: row.seq, message }))),
++  )
++  // Summary first for the model, then original records in order. Instruction updates since the unchanged
++  // baseline must also survive even if they preceded the first kept user message.
++  const kept = original.filter(({ seq, message }) =>
++    message.type === "system" ? seq > epoch : start !== undefined && seq >= start.seq,
++  )
++  return [summary, ...kept, ...later]
++})
++
+ /**
+  * A summary compaction references its kept messages by `metadata.keepID` instead of storing them, so
+  * history rebuilds their text from the messages between that one and the compaction, in memory only (see
+diff --git a/packages/core/src/session/inbox.ts b/packages/core/src/session/inbox.ts
+index 052a15525a76c864805a7fd1eb761558a1b0ce65..fd9d95f8e81db09f79f080a7d916ca706674d77c 100644
+--- a/packages/core/src/session/inbox.ts
++++ b/packages/core/src/session/inbox.ts
+@@ -166,19 +166,26 @@ export const make = Effect.fn("SessionInbox.make")(function* () {
+     return existing
+   })
+ 
+-  const admit = Effect.fn("SessionInbox.admit")(function* <Type extends Item["type"]>(request: {
+-    readonly id: SessionMessage.ID
+-    readonly sessionID: SessionSchema.ID
+-    readonly item: Item & { readonly type: Type }
+-  }) {
++  const admit = Effect.fn("SessionInbox.admit")(function* <Type extends Item["type"]>(
++    request: {
++      readonly id: SessionMessage.ID
++      readonly sessionID: SessionSchema.ID
++      readonly item: Item & { readonly type: Type }
++    },
++    options?: Bus.PublishOptions,
++  ) {
+     const existing = yield* reconcile({ ...request, type: request.item.type, delivery: request.item.delivery })
+     if (existing !== undefined) return existing
+     const admitted = yield* bus
+-      .publish(SessionEvent.InboxEnqueued, {
+-        inboxID: request.id,
+-        sessionID: request.sessionID,
+-        item: request.item,
+-      })
++      .publish(
++        SessionEvent.InboxEnqueued,
++        {
++          inboxID: request.id,
++          sessionID: request.sessionID,
++          item: request.item,
++        },
++        options,
++      )
+       .pipe(
+         Effect.map((event) =>
+           Info.make({
+@@ -205,24 +212,39 @@ export const make = Effect.fn("SessionInbox.make")(function* () {
+     readonly id: SessionMessage.ID
+     readonly sessionID: SessionSchema.ID
+     readonly delivery: Delivery
++    readonly payload?: CompactionPayload
++    readonly commit?: Bus.PublishOptions["commit"]
+   }) {
++    const payload = input.payload ?? {}
+     return yield* serialized(
+       input.sessionID,
+       Effect.gen(function* () {
+         const exact = yield* find(db, input.id)
+         if (exact) {
+-          if (exact.type === "compaction" && exact.sessionID === input.sessionID) return exact
++          if (
++            exact.type === "compaction" &&
++            exact.sessionID === input.sessionID &&
++            exact.payload.retain?.turns === payload.retain?.turns &&
++            exact.payload.instructions === payload.instructions
++          )
++            return exact
+           return yield* new LifecycleConflict({ id: input.id })
+         }
+         if (yield* promotedFromMessage(db, input.sessionID, input.id, input.delivery))
+           return yield* new LifecycleConflict({ id: input.id })
+         const pending = (yield* list(db, input.sessionID)).find((item) => item.type === "compaction")
+-        if (pending) return pending
+-        return yield* admit({
+-          id: input.id,
+-          sessionID: input.sessionID,
+-          item: { type: "compaction", payload: {}, delivery: Delivery.make(input.delivery) },
+-        })
++        if (pending && !payload.retain) {
++          if (!pending.payload.retain) return pending
++          return yield* new LifecycleConflict({ id: input.id })
++        }
++        return yield* admit(
++          {
++            id: input.id,
++            sessionID: input.sessionID,
++            item: { type: "compaction", payload, delivery: Delivery.make(input.delivery) },
++          },
++          { commit: input.commit },
++        )
+       }),
+     )
+   })
+diff --git a/packages/core/src/session/message-updater.ts b/packages/core/src/session/message-updater.ts
+index 8913b1a87ed5e9a84b493e26d1f0e3cdf5db85b7..f9022e851ffec8056c2a152f07e6fa227ad94d79 100644
+--- a/packages/core/src/session/message-updater.ts
++++ b/packages/core/src/session/message-updater.ts
+@@ -474,6 +474,7 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent) {
+           if (current?.status === "running") return yield* adapter.updateCompaction(failed)
+           yield* adapter.appendMessage(failed)
+         }),
++      "session.compaction.reverted": () => Effect.void,
+       "session.revert.staged": () => Effect.void,
+       "session.revert.cleared": () => Effect.void,
+       "session.revert.committed": () => Effect.void,
+diff --git a/packages/core/src/session/plus-compaction.ts b/packages/core/src/session/plus-compaction.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4a0a0b08b2c20f69ef67b3f2a8037f470145f29
+--- /dev/null
++++ b/packages/core/src/session/plus-compaction.ts
+@@ -0,0 +1,110 @@
++export * as PlusCompaction from "./plus-compaction.js"
++
++import { ExactCompactionVersion } from "@opencode/schema/session-inbox"
++import { and, asc, desc, eq, lt, ne, notInArray, sql } from "drizzle-orm"
++import { Effect } from "effect"
++import type { Database } from "../database/database.js"
++import { BusyError, CompactionOptionsError, MessageNotFoundError, NotFoundError } from "./error.js"
++import { SessionHistory } from "./history.js"
++import type { SessionMessage } from "./message.js"
++import type { SessionSchema } from "./schema.js"
++import { SessionInboxTable, SessionMessageTable, SessionTable } from "./sql.js"
++
++type DB = Database.Interface["db"]
++
++export const boundary = Effect.fnUntraced(function* (db: DB, sessionID: SessionSchema.ID, keep: number) {
++  const turns = yield* db
++    .select({ id: SessionMessageTable.id, seq: SessionMessageTable.seq })
++    .from(SessionMessageTable)
++    .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.type, "user")))
++    .orderBy(desc(SessionMessageTable.seq))
++    .limit(keep + 1)
++    .all()
++    .pipe(Effect.orDie)
++  if (turns.length > keep) return { firstKept: keep === 0 ? undefined : turns[keep - 1] }
++})
++
++export const olderMessages = Effect.fnUntraced(function* (
++  db: DB,
++  sessionID: SessionSchema.ID,
++  before: number | undefined,
++) {
++  // Older summaries may contain turns that are now retained. Always cut the original transcript.
++  const rows = yield* db
++    .select()
++    .from(SessionMessageTable)
++    .where(
++      and(
++        eq(SessionMessageTable.session_id, sessionID),
++        notInArray(SessionMessageTable.type, ["compaction", "idle"]),
++        before === undefined ? undefined : lt(SessionMessageTable.seq, before),
++      ),
++    )
++    .orderBy(asc(SessionMessageTable.seq))
++    .all()
++    .pipe(Effect.orDie)
++  return yield* Effect.forEach(rows, SessionHistory.decodeMessageRow)
++})
++
++export const latest = Effect.fnUntraced(function* (db: DB, sessionID: SessionSchema.ID) {
++  const row = yield* db
++    .select({ id: SessionMessageTable.id, data: SessionMessageTable.data })
++    .from(SessionMessageTable)
++    .where(
++      and(
++        eq(SessionMessageTable.session_id, sessionID),
++        eq(SessionMessageTable.type, "compaction"),
++        sql`json_extract(${SessionMessageTable.data}, '$.status') = 'completed'`,
++      ),
++    )
++    .orderBy(desc(SessionMessageTable.seq))
++    .limit(1)
++    .get()
++    .pipe(Effect.orDie)
++  if (row?.data.metadata?.ocPlusCompaction === ExactCompactionVersion) return row.id
++})
++
++/** A local commit guard, not a replay rule. The same transaction owns both the new event and this check. */
++export const requireIdle = Effect.fnUntraced(function* (
++  db: DB,
++  sessionID: SessionSchema.ID,
++  newItem?: SessionMessage.ID,
++) {
++  const row = yield* db
++    .select({ revert: SessionTable.revert, claim: SessionTable.time_suspended })
++    .from(SessionTable)
++    .where(eq(SessionTable.id, sessionID))
++    .get()
++    .pipe(Effect.orDie)
++  if (!row) return yield* Effect.die(new NotFoundError({ sessionID }))
++  if (row.revert)
++    return yield* Effect.die(
++      new CompactionOptionsError({
++        kind: "staged_revert",
++        message: "Resolve the staged turn revert before changing compaction.",
++      }),
++    )
++  const pending = yield* db
++    .select({ id: SessionInboxTable.id })
++    .from(SessionInboxTable)
++    .where(and(eq(SessionInboxTable.session_id, sessionID), newItem ? ne(SessionInboxTable.id, newItem) : undefined))
++    .limit(1)
++    .get()
++    .pipe(Effect.orDie)
++  if (row.claim !== null || pending) return yield* Effect.die(new BusyError({ sessionID }))
++})
++
++export const projectReverted = Effect.fnUntraced(function* (
++  db: DB,
++  sessionID: SessionSchema.ID,
++  compactionID: SessionMessage.ID,
++) {
++  if ((yield* latest(db, sessionID)) !== compactionID)
++    return yield* Effect.die(new MessageNotFoundError({ sessionID, messageID: compactionID }))
++  // Undo only the summary projection. The original messages were never removed.
++  yield* db
++    .delete(SessionMessageTable)
++    .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.id, compactionID)))
++    .run()
++    .pipe(Effect.orDie)
++})
+diff --git a/packages/core/src/session/projector.ts b/packages/core/src/session/projector.ts
+index 63ccbd79c5a03dc6eb81d0add4b87539e458330f..649c370fc3b5be5a915f78899f83eb45b3e26699 100644
+--- a/packages/core/src/session/projector.ts
++++ b/packages/core/src/session/projector.ts
+@@ -12,6 +12,8 @@ import { SessionEvent } from "./event.js"
+ import { SessionMessage } from "./message.js"
+ import { SessionMessageUpdater } from "./message-updater.js"
+ import { SessionInbox } from "./inbox.js"
++import { ExactCompactionVersion } from "@opencode/schema/session-inbox"
++import { PlusCompaction } from "./plus-compaction.js"
+ import { Workspace } from "@opencode/schema/workspace"
+ import { InstructionState } from "./instruction-state.js"
+ import { SessionInboxTable, SessionMessageTable, SessionTable } from "./sql.js"
+@@ -763,10 +765,15 @@ const layer = Layer.effectDiscard(
+     yield* bus.project(SessionEvent.Compaction.Ended, (event) =>
+       Effect.gen(function* () {
+         yield* run(db, event)
+-        yield* InstructionState.advanceEpoch(db, event.data.sessionID, event.durable.seq)
++        // A reversible checkpoint must leave the instruction baseline intact for undo.
++        if (event.metadata?.ocPlusCompaction !== ExactCompactionVersion)
++          yield* InstructionState.advanceEpoch(db, event.data.sessionID, event.durable.seq)
+       }),
+     )
+     yield* bus.project(SessionEvent.Compaction.Failed, (event) => run(db, event))
++    yield* bus.project(SessionEvent.Compaction.Reverted, (event) =>
++      PlusCompaction.projectReverted(db, event.data.sessionID, event.data.compactionID),
++    )
+     yield* bus.project(SessionEvent.RevertEvent.Staged, (event) =>
+       Effect.gen(function* () {
+         const revert = event.data.revert
+diff --git a/packages/core/src/session/runner/llm.ts b/packages/core/src/session/runner/llm.ts
+index 17a0bd9be1b0d920c499ba6c6654ea5328647602..2401777ba448fd55f3859d275a7276daf09e2ddc 100644
+--- a/packages/core/src/session/runner/llm.ts
++++ b/packages/core/src/session/runner/llm.ts
+@@ -121,6 +121,7 @@ const layer = Layer.effect(
+                     return yield* compaction.compact({
+                       reason: "manual",
+                       inputID: pending.id,
++                      options: pending.payload,
+                       context: {
+                         session: selected.session,
+                         agent: selected.agent,
+diff --git a/packages/core/src/session/session.ts b/packages/core/src/session/session.ts
+index 0e44a456b4f2c2452edb677e270812e4392ea652..65649e67f1f4f68fb5e2ffbd805e8ba065521d85 100644
+--- a/packages/core/src/session/session.ts
++++ b/packages/core/src/session/session.ts
+@@ -5,6 +5,7 @@ import type { Agent } from "@opencode/schema/agent"
+ import type { Model } from "@opencode/schema/model"
+ import type { Permission } from "@opencode/schema/permission"
+ import { Event } from "@opencode/schema/event"
++import { ExactCompactionVersion, MaxRetainTurns } from "@opencode/schema/session-inbox"
+ import { FSUtil } from "@opencode/util/fs-util"
+ import { Bus } from "../bus.js"
+ import { Database } from "../database/database.js"
+@@ -14,7 +15,9 @@ import type { Skill } from "../skill.js"
+ import {
+   BusyError,
+   CompactionConflictError,
++  CompactionOptionsError,
+   InboxConflictError,
++  MessageNotFoundError,
+   NotFoundError,
+   PromptConflictError,
+   SyntheticConflictError,
+@@ -22,6 +25,7 @@ import {
+ import { SessionEvent } from "./event.js"
+ import { SessionExecution } from "./execution.js"
+ import { SessionInbox } from "./inbox.js"
++import { PlusCompaction } from "./plus-compaction.js"
+ import { SessionMessage } from "./message.js"
+ import { SessionPrompt } from "./prompt.js"
+ import { SessionRevert } from "./revert.js"
+@@ -272,6 +276,81 @@ export const make = Effect.fn("Session.make")(function* () {
+     yield* execution.wake(sessionID)
+     return admitted
+   })
++  const compactExact = Effect.fn("Session.compactExact")(function* (
++    sessionID: SessionSchema.ID,
++    input: Required<Pick<SessionInbox.CompactionPayload, "retain">> & { id: SessionMessage.ID; instructions?: string },
++  ) {
++    yield* get(sessionID)
++    const admitted = yield* admission
++      .admitCompaction({
++        id: input.id,
++        sessionID,
++        delivery: "steer",
++        payload: { retain: input.retain, instructions: input.instructions?.trim() || undefined },
++        commit: () =>
++          Effect.gen(function* () {
++            if (yield* execution.isActive(sessionID)) return yield* Effect.die(new BusyError({ sessionID }))
++            yield* PlusCompaction.requireIdle(database.db, sessionID, input.id)
++            if (!(yield* PlusCompaction.boundary(database.db, sessionID, input.retain.turns)))
++              return yield* Effect.die(
++                new CompactionOptionsError({
++                  kind: "nothing_to_compact",
++                  message: "There are no earlier turns to summarize.",
++                }),
++              )
++          }),
++      })
++      .pipe(
++        Effect.catchTag(
++          "SessionInbox.LifecycleConflict",
++          () => new CompactionConflictError({ sessionID, inputID: input.id }),
++        ),
++        Effect.catchDefect((cause) =>
++          cause instanceof CompactionOptionsError || cause instanceof BusyError || cause instanceof NotFoundError
++            ? Effect.fail(cause)
++            : Effect.die(cause),
++        ),
++      )
++    yield* execution.wake(sessionID)
++    return admitted
++  })
++  const compactionState = Effect.fn("Session.compactionState")(function* (sessionID: SessionSchema.ID) {
++    const session = yield* get(sessionID)
++    return {
++      version: ExactCompactionVersion,
++      maxRetainTurns: MaxRetainTurns,
++      compactionID: session.revert ? undefined : yield* PlusCompaction.latest(database.db, sessionID),
++    } as const
++  })
++  const revertCompaction = Effect.fn("Session.revertCompaction")(function* (
++    sessionID: SessionSchema.ID,
++    compactionID: SessionMessage.ID,
++  ) {
++    yield* SessionInbox.serialized(
++      sessionID,
++      Effect.gen(function* () {
++        yield* get(sessionID)
++        if (yield* execution.isActive(sessionID)) return yield* new BusyError({ sessionID })
++        yield* bus
++          .publish(
++            SessionEvent.Compaction.Reverted,
++            { sessionID, compactionID },
++            {
++              commit: () => PlusCompaction.requireIdle(database.db, sessionID),
++            },
++          )
++          .pipe(
++            Effect.catchDefect((cause) => {
++              if (cause instanceof BusyError || cause instanceof NotFoundError || cause instanceof MessageNotFoundError)
++                return Effect.fail<BusyError | NotFoundError | MessageNotFoundError>(cause)
++              if (cause instanceof CompactionOptionsError)
++                return Effect.fail(new MessageNotFoundError({ sessionID, messageID: compactionID }))
++              return Effect.die(cause)
++            }),
++          )
++      }),
++    )
++  })
+   const wait = Effect.fn("Session.wait")(function* (sessionID: SessionSchema.ID) {
+     yield* get(sessionID)
+     yield* execution.awaitIdle(sessionID)
+@@ -370,6 +449,9 @@ export const make = Effect.fn("Session.make")(function* () {
+     shell,
+     skill,
+     compact,
++    compactExact,
++    compactionState,
++    revertCompaction,
+     wait,
+     resume,
+     interrupt,
+@@ -396,6 +478,9 @@ export const make = Effect.fn("Session.make")(function* () {
+     const shell = operations.shell.bind(undefined, sessionID)
+     const skill = operations.skill.bind(undefined, sessionID)
+     const compact = operations.compact.bind(undefined, sessionID)
++    const compactExact = operations.compactExact.bind(undefined, sessionID)
++    const compactionState = operations.compactionState.bind(undefined, sessionID)
++    const revertCompaction = operations.revertCompaction.bind(undefined, sessionID)
+     const wait = operations.wait.bind(undefined, sessionID)
+     const resume = operations.resume.bind(undefined, sessionID)
+     const interrupt = operations.interrupt.bind(undefined, sessionID)
+@@ -425,6 +510,9 @@ export const make = Effect.fn("Session.make")(function* () {
+       shell,
+       skill,
+       compact,
++      compactExact,
++      compactionState,
++      revertCompaction,
+       wait,
+       resume,
+       interrupt,
+diff --git a/packages/core/src/session/sql.ts b/packages/core/src/session/sql.ts
+index 4465d885b33aac614689f68ed8d8683a10729355..6c562a889f0b8999b1f57788fb2ea8a9d7aef3ad 100644
+--- a/packages/core/src/session/sql.ts
++++ b/packages/core/src/session/sql.ts
+@@ -131,7 +131,14 @@ export const SessionInboxTable = sqliteTable(
+       .notNull()
+       .references(() => SessionTable.id, { onDelete: "cascade" }),
+     type: text().$type<SessionInbox.Info["type"]>().notNull(),
+-    payload: text({ mode: "json" }).$type<UserPayload | SyntheticPayload | CompactionPayload | MovePayload>().notNull(),
++    payload: text({ mode: "json" })
++      .$type<
++        | typeof UserPayload.Encoded
++        | typeof SyntheticPayload.Encoded
++        | typeof CompactionPayload.Encoded
++        | typeof MovePayload.Encoded
++      >()
++      .notNull(),
+     delivery: text().$type<SessionInbox.Delivery>().notNull(),
+     enqueued_seq: integer().notNull(),
+     time_created: integer()
+diff --git a/packages/core/test/session-compact.test.ts b/packages/core/test/session-compact.test.ts
+index cb9f7b25548305e035b0eab69cc9f988b3495125..ffba7e83c40de006b0e2180f599a6e37a49cb7bd 100644
+--- a/packages/core/test/session-compact.test.ts
++++ b/packages/core/test/session-compact.test.ts
+@@ -132,6 +132,57 @@ describe("Session.compact", () => {
+     }),
+   )
+ 
++  it.effect("only retries identical exact options and leaves a staged revert untouched", () =>
++    Effect.gen(function* () {
++      const session = yield* Session.Service
++      const bus = yield* Bus.Service
++      const created = yield* session.create({ location })
++      const sessionID = created.id
++      const inboxID = SessionMessage.ID.create()
++      // A delivered user message counts even when the assistant never replied.
++      yield* bus.publish(SessionEvent.InboxEnqueued, {
++        sessionID,
++        inboxID,
++        item: { type: "user", payload: { text: "Unanswered question" }, delivery: "steer" },
++      })
++      yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID })
++
++      const exact = {
++        sessionID,
++        id: SessionMessage.ID.create(),
++        instructions: " Keep the conclusion. ",
++        retain: { mode: "turn" as const, turns: 0 },
++      }
++      const both = yield* Effect.all([session.compactExact(exact), session.compactExact(exact)], { concurrency: 2 })
++      expect(both[0]).toEqual(both[1])
++      expect(both[0].payload).toEqual({ retain: exact.retain, instructions: "Keep the conclusion." })
++      expect(yield* session.compactExact({ ...exact, instructions: "Different" }).pipe(Effect.flip)).toMatchObject({
++        _tag: "Session.CompactionConflictError",
++      })
++      expect(yield* session.compactExact({ ...exact, id: SessionMessage.ID.create() }).pipe(Effect.flip)).toMatchObject(
++        {
++          _tag: "Session.BusyError",
++        },
++      )
++      expect(yield* session.compact({ sessionID }).pipe(Effect.flip)).toMatchObject({
++        _tag: "Session.CompactionConflictError",
++      })
++      expect(yield* session.inbox(sessionID)).toEqual([both[0]])
++
++      yield* session.cancelInbox({ sessionID, inboxID: exact.id })
++      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: inboxID, files: [] } })
++      expect(yield* session.compactExact({ ...exact, id: SessionMessage.ID.create() }).pipe(Effect.flip)).toMatchObject(
++        {
++          _tag: "Session.CompactionOptionsError",
++          kind: "staged_revert",
++        },
++      )
++      expect((yield* session.get(sessionID)).revert?.messageID).toBe(inboxID)
++      expect(yield* session.message({ sessionID, messageID: inboxID })).toMatchObject({ text: "Unanswered question" })
++      expect(yield* session.inbox(sessionID)).toEqual([])
++    }),
++  )
++
+   it.effect("commits a staged revert before admitting manual compaction", () =>
+     Effect.gen(function* () {
+       const session = yield* Session.Service
+diff --git a/packages/core/test/session-execution.test.ts b/packages/core/test/session-execution.test.ts
+index d6cafcf7b5b1628c71fc4465a14f489f6d8990e9..f7f9eb1e8fb6de7b9a593ffe87d7bd99c91eaf59 100644
+--- a/packages/core/test/session-execution.test.ts
++++ b/packages/core/test/session-execution.test.ts
+@@ -1262,16 +1262,17 @@ function seedInbox(
+     SessionInbox.Delivery | { readonly delivery: SessionInbox.Delivery; readonly type: "compaction" }
+   >,
+ ) {
++  const compactionPayload: typeof SessionInbox.CompactionPayload.Encoded = {}
+   return database.db
+     .insert(SessionInboxTable)
+     .values(
+-      items.map((item, index) => {
++      items.map<typeof SessionInboxTable.$inferInsert>((item, index) => {
+         const entry = typeof item === "string" ? { delivery: item, type: "user" as const } : item
+         return {
+           id: SessionMessage.ID.create(),
+           session_id: sessionID,
+           type: entry.type,
+-          payload: entry.type === "user" ? { text: "queued prompt" } : {},
++          payload: entry.type === "user" ? { text: "queued prompt" } : compactionPayload,
+           delivery: entry.delivery,
+           enqueued_seq: index + 1,
+         }
+diff --git a/packages/protocol/src/groups/session.ts b/packages/protocol/src/groups/session.ts
+index 95683c846c3cc69b56fb29a42389059c1ae97327..ef45f16307e980e3290e1ba8b4f1abc671cafb64 100644
+--- a/packages/protocol/src/groups/session.ts
++++ b/packages/protocol/src/groups/session.ts
+@@ -5,7 +5,7 @@ import { Session } from "@opencode/schema/session"
+ import { SessionStats } from "@opencode/schema/session-stats"
+ import { InstructionEntry } from "@opencode/schema/instruction-entry"
+ import { Project } from "@opencode/schema/project"
+-import { DateTimeUtcFromMillis, NonNegativeInt, PositiveInt } from "@opencode/schema/schema"
++import { DateTimeUtcFromMillis, NonNegativeInt, PositiveInt, optional } from "@opencode/schema/schema"
+ import { Event } from "@opencode/schema/event"
+ import { SessionLegacy } from "@opencode/schema/session-legacy"
+ import { Context, Schema, SchemaGetter, Struct } from "effect"
+@@ -302,7 +302,8 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
+           metadata: Session.Metadata.pipe(Schema.optional),
+           permissions: Permission.Ruleset.pipe(Schema.optional),
+           archived: Schema.Boolean.pipe(Schema.optional).annotate({
+-            description: "Archive the session with true or restore it with false. Repeating the current state is a no-op.",
++            description:
++              "Archive the session with true or restore it with false. Repeating the current state is a no-op.",
+           }),
+         }),
+         success: HttpApiSchema.NoContent,
+@@ -455,6 +456,60 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
+           }),
+         ),
+     )
++    .add(
++      HttpApiEndpoint.get("session.compaction.state", "/api/session/:sessionID/compaction", {
++        params: { sessionID: Session.ID },
++        success: Schema.Struct({
++          data: Schema.Struct({
++            version: Schema.Literal(SessionInbox.ExactCompactionVersion),
++            maxRetainTurns: NonNegativeInt,
++            compactionID: SessionMessage.ID.pipe(optional),
++          }),
++        }),
++        error: [SessionNotFoundError],
++      })
++        .middleware(sessionLocationMiddleware)
++        .annotateMerge(
++          OpenApi.annotations({
++            identifier: "session.compaction.state",
++            summary: "Read exact-turn compaction capability and the latest reversible checkpoint",
++          }),
++        ),
++    )
++    .add(
++      HttpApiEndpoint.post("session.compaction.create", "/api/session/:sessionID/compaction", {
++        params: { sessionID: Session.ID },
++        payload: Schema.Struct({
++          id: SessionMessage.ID,
++          instructions: SessionInbox.CompactionPayload.fields.instructions,
++          retain: SessionInbox.RetainTurns,
++        }),
++        success: Schema.Struct({ data: SessionInbox.Compaction }),
++        error: [ConflictError, InvalidRequestError, SessionNotFoundError, SessionBusyError],
++      })
++        .middleware(sessionLocationMiddleware)
++        .annotateMerge(
++          OpenApi.annotations({
++            identifier: "session.compaction.create",
++            summary: "Summarize older turns and keep exact recent turns",
++            description: "Requires an idle session with an empty inbox. Applies the instructions to this summary only.",
++          }),
++        ),
++    )
++    .add(
++      HttpApiEndpoint.post("session.compaction.revert", "/api/session/:sessionID/compaction/:compactionID/revert", {
++        params: { sessionID: Session.ID, compactionID: SessionMessage.ID },
++        success: HttpApiSchema.NoContent,
++        error: [MessageNotFoundError, SessionNotFoundError, SessionBusyError],
++      })
++        .middleware(sessionLocationMiddleware)
++        .annotateMerge(
++          OpenApi.annotations({
++            identifier: "session.compaction.revert",
++            summary: "Remove the latest reversible summary without altering any conversation messages",
++          }),
++        ),
++    )
+     .add(
+       HttpApiEndpoint.post("session.wait", "/api/experimental/session/:sessionID/wait", {
+         params: { sessionID: Session.ID },
+diff --git a/packages/schema/src/session-event.ts b/packages/schema/src/session-event.ts
+index cf26e0543aeb15d04b5fe0262c992e68bd0a7658..92aff3399057a774665488291866515a7097dc32 100644
+--- a/packages/schema/src/session-event.ts
++++ b/packages/schema/src/session-event.ts
+@@ -644,6 +644,12 @@ export namespace Compaction {
+     },
+   })
+   export type Failed = typeof Failed.Type
++
++  export const Reverted = Event.durable({
++    type: "session.compaction.reverted",
++    ...options,
++    schema: { ...Base, compactionID: SessionMessage.ID },
++  })
+ }
+ 
+ export namespace RevertEvent {
+@@ -709,6 +715,7 @@ export const Definitions = Event.inventory(
+   Compaction.Delta,
+   Compaction.Ended,
+   Compaction.Failed,
++  Compaction.Reverted,
+   RevertEvent.Staged,
+   RevertEvent.Cleared,
+   RevertEvent.Committed,
+diff --git a/packages/schema/src/session-inbox.ts b/packages/schema/src/session-inbox.ts
+index 361c0c492ce81aaea18fa31d36d3b00dc8d13c7b..b1d55fcfa0fb61de2caf5a51eff3e1481fa2af19 100644
+--- a/packages/schema/src/session-inbox.ts
++++ b/packages/schema/src/session-inbox.ts
+@@ -24,8 +24,18 @@ export const SyntheticPayload = Schema.Struct({
+   metadata: Schema.Record(Schema.String, Schema.Unknown).pipe(optional),
+ }).annotate({ identifier: "Session.Inbox.SyntheticPayload" })
+ 
++export const ExactCompactionVersion = 1
++export const MaxRetainTurns = 100
++export const RetainTurns = Schema.Struct({
++  mode: Schema.Literal("turn"),
++  turns: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MaxRetainTurns })),
++})
++
+ export interface CompactionPayload extends Schema.Schema.Type<typeof CompactionPayload> {}
+-export const CompactionPayload = Schema.Struct({}).annotate({ identifier: "Session.Inbox.CompactionPayload" })
++export const CompactionPayload = Schema.Struct({
++  instructions: Schema.String.check(Schema.isMaxLength(4000)).pipe(optional),
++  retain: RetainTurns.pipe(optional),
++}).annotate({ identifier: "Session.Inbox.CompactionPayload" })
+ 
+ export interface MovePayload extends Schema.Schema.Type<typeof MovePayload> {}
+ export const MovePayload = Schema.Struct({
+diff --git a/packages/server/src/handlers/session.ts b/packages/server/src/handlers/session.ts
+index 0386bd44931a8c4b8d74bdcc414024552e88abae..322d198468d80eb78a03afa38f82b2d5da8ace9f 100644
+--- a/packages/server/src/handlers/session.ts
++++ b/packages/server/src/handlers/session.ts
+@@ -423,6 +423,52 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+           }
+         }),
+       )
++      .handle(
++        "session.compaction.state",
++        Effect.fn(function* (ctx) {
++          return {
++            data: yield* session
++              .compactionState(ctx.params.sessionID)
++              .pipe(Effect.catchTag("Session.NotFoundError", missingSession)),
++          }
++        }),
++      )
++      .handle(
++        "session.compaction.create",
++        Effect.fn(function* (ctx) {
++          return {
++            data: yield* session.compactExact({ ...ctx.params, ...ctx.payload }).pipe(
++              Effect.catchTag("Session.NotFoundError", missingSession),
++              Effect.catchTag("Session.BusyError", busySession),
++              Effect.catchTag(
++                "Session.CompactionOptionsError",
++                (error) => new InvalidRequestError({ kind: error.kind, message: error.message }),
++              ),
++              Effect.catchTag(
++                "Session.CompactionConflictError",
++                (error) =>
++                  new ConflictError({
++                    message: `Compaction input ID conflicts with an existing durable record: ${error.inputID}`,
++                    resource: error.inputID,
++                  }),
++              ),
++            ),
++          }
++        }),
++      )
++      .handle(
++        "session.compaction.revert",
++        Effect.fn(function* (ctx) {
++          yield* session
++            .revertCompaction(ctx.params)
++            .pipe(
++              Effect.catchTag("Session.NotFoundError", missingSession),
++              Effect.catchTag("Session.MessageNotFoundError", missingMessage),
++              Effect.catchTag("Session.BusyError", busySession),
++            )
++          return HttpApiSchema.NoContent.make()
++        }),
++      )
+       .handle(
+         "session.wait",
+         Effect.fn(function* (ctx) {
+diff --git a/packages/server/test/plus-compaction.test.ts b/packages/server/test/plus-compaction.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bab69c70a65e639b7fd1febfd670f903a2dd8570
+--- /dev/null
++++ b/packages/server/test/plus-compaction.test.ts
+@@ -0,0 +1,228 @@
++import { expect } from "bun:test"
++import { OpenCode, type SessionMessageInfo } from "@opencode/client"
++import { llmClient } from "@opencode/core/effect/app-node-platform"
++import { SessionRunnerModel } from "@opencode/core/session/runner/model"
++import { Session } from "@opencode/schema/session"
++import { SessionMessage } from "@opencode/schema/session-message"
++import { Effect, Layer } from "effect"
++import { LanguageModel, LLMClient } from "../../ai/src"
++import { OpenAIChat } from "../../ai/src/protocols/openai-chat"
++import { TestLLM } from "../../ai/src/testing"
++import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
++import { it } from "../../core/test/lib/effect"
++import { ServerFetch } from "../src/fetch"
++
++const model = SessionRunnerModel.resolved(
++  LanguageModel.make({ id: "fixture", provider: "test", route: OpenAIChat.route }),
++  {
++    capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
++    cost: [],
++    limit: { context: 200_000, output: 8192 },
++  },
++)
++
++const start = Effect.fnUntraced(function* (db: string) {
++  const llm = yield* TestLLM.Test.pipe(Effect.provide(TestLLM.testLayer()))
++  const handler = yield* ServerFetch.make(
++    {
++      app: { version: "2.1.1" },
++      database: { path: db },
++      config: { project: false },
++      models: { fetch: false },
++      fs: { filewatcher: false },
++    },
++    {
++      overrides: [
++        llmClient.replace(Layer.succeed(LLMClient.Service, llm)),
++        SessionRunnerModel.node.replace(
++          Layer.succeed(SessionRunnerModel.Service, { resolve: () => Effect.succeed(model) }),
++        ),
++      ],
++    },
++  )
++  const server = yield* Effect.acquireRelease(
++    Effect.sync(() => Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handler(request) })),
++    (server) => Effect.promise(() => server.stop(true)),
++  )
++  const api = OpenCode.make({ baseUrl: server.url.origin })
++  const request = (route: string, body?: unknown, method = body === undefined ? "GET" : "POST") =>
++    Effect.promise(() =>
++      fetch(new URL(`/api${route}`, server.url), {
++        method,
++        headers: { "content-type": "application/json" },
++        body: body === undefined ? undefined : JSON.stringify(body),
++      }),
++    )
++  return { api, llm, request }
++})
++
++const retain = (turns: number) => ({ mode: "turn" as const, turns })
++const title = (i: number) => `Original turn #${String(i).padStart(2, "0")}.`
++const attachment = {
++  mime: "image/png",
++  name: "kept.png",
++  source: { type: "inline" as const },
++  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQ2QAAAAASUVORK5CYII=",
++}
++const output = `${"unabridged tool output\n".repeat(1200)}TOOL_RESULT_END`
++const fixture: SessionMessageInfo[] = [
++  ...Array.from(
++    { length: 12 },
++    (_, i): SessionMessageInfo => ({
++      id: SessionMessage.ID.create(),
++      type: "user",
++      text: title(i + 1),
++      time: { created: 100 - i },
++      ...(i === 11 ? { files: [attachment] } : {}),
++    }),
++  ),
++  {
++    id: SessionMessage.ID.create(),
++    type: "assistant",
++    agent: "build",
++    model: { providerID: "test", id: "fixture" },
++    time: { created: 100, completed: 101 },
++    content: [
++      {
++        type: "tool",
++        id: "call_retained",
++        name: "read",
++        time: { created: 100 },
++        state: { status: "completed", input: { filePath: "notes.txt" }, content: [{ type: "text", text: output }] },
++      },
++      { type: "text", text: "Original assistant reply." },
++    ],
++  },
++]
++
++it.live("retains the twelfth turn verbatim and durably undoes only the requested checkpoint", () =>
++  Effect.gen(function* () {
++    const dir = yield* tmpdirScoped()
++    const db = `${dir.path}/compaction.db`
++    const id = SessionMessage.ID.create()
++    const instructions = "One-off instruction: include the decision."
++    const summary = `## Objective\n${title(11)} Important decision.`
++    const saved = yield* Effect.scoped(
++      Effect.gen(function* () {
++        const { api, llm, request } = yield* start(db)
++        const info = yield* Effect.promise(() =>
++          api.session.create({
++            title: "Compaction fixture",
++            location: { directory: dir.path },
++            model: { providerID: "test", id: "fixture" },
++          }),
++        )
++        const sessionID = Session.ID.create()
++        yield* Effect.promise(() => api.session.import({ info: { ...info, id: sessionID }, messages: fixture }))
++        const path = `/session/${sessionID}`
++        const history = () => Effect.promise(() => api.message.list({ sessionID, order: "asc", limit: 100 }))
++        const original = (yield* history()).data
++        expect(original.map((msg) => msg.id)).toEqual(fixture.map((msg) => msg.id))
++        expect(yield* Effect.promise(() => api.session.compaction.state({ sessionID }))).toEqual({
++          version: 1,
++          maxRetainTurns: 100,
++        })
++        const invalid = yield* request(`${path}/compaction`, { id, retain: retain(12) })
++        expect(invalid.status).toBe(400)
++        expect(yield* Effect.promise(() => invalid.json())).toMatchObject({
++          _tag: "InvalidRequestError",
++          kind: "nothing_to_compact",
++        })
++        expect((yield* history()).data).toEqual(original)
++
++        yield* llm.push(TestLLM.text(summary, "first-summary"))
++        const response = yield* request(`${path}/compaction`, {
++          id,
++          instructions: `  ${instructions}  `,
++          retain: retain(1),
++        })
++        expect(response.status).toBe(200)
++        expect(yield* Effect.promise(() => response.json())).toMatchObject({
++          data: {
++            id,
++            type: "compaction",
++            payload: { instructions, retain: retain(1) },
++          },
++        })
++        expect((yield* request(`/experimental${path}/wait`, {})).status).toBe(204)
++        const summaryCalls = yield* llm.requests()
++        expect(summaryCalls).toHaveLength(1)
++        const firstRequest = JSON.stringify(summaryCalls[0].messages)
++        expect(firstRequest).toContain(title(1))
++        expect(firstRequest).toContain(title(11))
++        expect(firstRequest).toContain(instructions)
++        expect(firstRequest).not.toContain(title(12))
++        expect(firstRequest).not.toContain(attachment.data)
++        expect(firstRequest).not.toContain("TOOL_RESULT_END")
++        const compacted = yield* Effect.promise(() => api.session.context({ sessionID }))
++        expect(compacted[0]).toMatchObject({ id, type: "compaction", summary })
++        expect(compacted.slice(1, 3)).toEqual(original.slice(-2))
++        expect((yield* history()).data.slice(0, original.length)).toEqual(original)
++
++        const nextID = SessionMessage.ID.create()
++        const undo = `${path}/compaction/${id}/revert`
++        expect((yield* request(`${path}/prompt`, { id: nextID, text: "queued", resume: false })).status).toBe(200)
++        expect((yield* request(undo, {})).status).toBe(409)
++        expect(
++          (yield* request(`${path}/compaction`, { id: SessionMessage.ID.create(), retain: retain(1) })).status,
++        ).toBe(409)
++        expect((yield* request(`${path}/inbox/${nextID}`, undefined, "DELETE")).status).toBe(204)
++        expect((yield* Effect.promise(() => api.session.compaction.state({ sessionID }))).compactionID).toBe(id)
++
++        yield* llm.push(TestLLM.text("Reply after compaction.", "reply"))
++        expect((yield* request(`${path}/prompt`, { text: "Message after compaction." })).status).toBe(200)
++        expect((yield* request(`/experimental${path}/wait`, {})).status).toBe(204)
++        const calls = yield* llm.requests()
++        expect(calls).toHaveLength(2)
++        const nextRequest = JSON.stringify(calls[1].messages)
++        expect(nextRequest).toContain(title(12))
++        expect(nextRequest).toContain(attachment.data)
++        expect(nextRequest).toContain(JSON.stringify(output).slice(1, -1))
++        expect(nextRequest).toContain("Original assistant reply.")
++        expect(nextRequest).toContain("Message after compaction.")
++        expect(nextRequest).not.toContain(instructions)
++        expect(nextRequest).not.toContain(title(1))
++        return {
++          sessionID,
++          history: (yield* history()).data,
++          context: yield* Effect.promise(() => api.session.context({ sessionID })),
++        }
++      }),
++    )
++
++    const { api, llm, request } = yield* start(db)
++    const sessionID = saved.sessionID
++    const path = `/session/${sessionID}`
++    const state = () => Effect.promise(() => api.session.compaction.state({ sessionID }))
++    const history = () => Effect.promise(() => api.message.list({ sessionID, order: "asc", limit: 100 }))
++    expect((yield* state()).compactionID).toBe(id)
++    const second = SessionMessage.ID.create()
++    yield* llm.push(TestLLM.text("## Objective\nSecond checkpoint.", "second-summary"))
++    expect((yield* request(`${path}/compaction`, { id: second, retain: retain(3) })).status).toBe(200)
++    expect((yield* request(`/experimental${path}/wait`, {})).status).toBe(204)
++    const secondRequest = JSON.stringify((yield* llm.requests())[0].messages)
++    expect(secondRequest).toContain(title(10))
++    expect(secondRequest).not.toContain(title(11))
++    expect((yield* request(`${path}/compaction/${id}/revert`, {})).status).toBe(404)
++    expect((yield* request(`${path}/compaction/${second}/revert`, {})).status).toBe(204)
++    expect((yield* state()).compactionID).toBe(id)
++    const recovered = yield* Effect.promise(() => api.session.context({ sessionID }))
++    expect(recovered.slice(0, saved.context.length)).toEqual(saved.context)
++    expect((yield* request(`${path}/compaction/${id}/revert`, {})).status).toBe(204)
++    expect((yield* request(`${path}/compaction/${id}/revert`, {})).status).toBe(404)
++    expect((yield* history()).data.slice(0, saved.history.length - 1)).toEqual(
++      saved.history.filter((msg) => msg.id !== id),
++    )
++    const restored = yield* Effect.promise(() => api.session.context({ sessionID }))
++    expect(restored.slice(0, fixture.length)).toEqual(saved.history.slice(0, fixture.length))
++    expect(restored).toContainEqual(expect.objectContaining({ type: "user", text: "Message after compaction." }))
++
++    const zero = SessionMessage.ID.create()
++    yield* llm.push(TestLLM.text("## Objective\nNothing kept verbatim.", "zero"))
++    expect((yield* request(`${path}/compaction`, { id: zero, retain: retain(0) })).status).toBe(200)
++    expect((yield* request(`/experimental${path}/wait`, {})).status).toBe(204)
++    const noTail = yield* Effect.promise(() => api.session.context({ sessionID }))
++    expect(noTail.filter((msg) => msg.type === "user" || msg.type === "assistant")).toEqual([])
++    expect((yield* history()).data.slice(0, fixture.length)).toEqual(saved.history.slice(0, fixture.length))
++  }).pipe(Effect.scoped),
++)

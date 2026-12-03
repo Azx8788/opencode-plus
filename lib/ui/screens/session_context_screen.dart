@@ -13,6 +13,7 @@ import '../../state/connection.dart';
 import '../app_iconography.dart';
 import '../app_theme.dart' show AppStatusTone;
 import '../kit/kit.dart';
+import '../widgets/compaction_sheet.dart';
 import '../widgets/product_states.dart'
     show productErrorDetails, productErrorText;
 import 'active_context_screen.dart';
@@ -378,34 +379,32 @@ class _SessionContextScreenState extends State<SessionContextScreen> {
   /// runs inside the question, so a failure keeps it open with Try again.
   Future<void> _compact() async {
     final l10n = _sharedCopy(context);
-    final conn = widget.controller;
-    final started = await showKitConfirm(
-      context,
-      title: l10n.sessionContextCompactTitle,
-      body: l10n.sessionContextCompactBody,
-      confirmLabel: l10n.sessionContextCompactConfirm,
-      icon: AppIconography.collapse,
-      confirmKey: const Key('session-context-compact-confirm'),
-      consequenceItems: [
-        KitConsequence(
-          l10n.sessionContextCompactKept,
-          mark: KitConsequenceMark.kept,
-        ),
-      ],
-      action: () async {
-        final repository = await conn.prepareActionRepository();
-        if (repository == null || !_sameLocation) {
-          throw ProductException(l10n.e7SharedOpenCodeIsReconnectingTryAgain);
-        }
-        final model = conn.modelForSession(widget.sessionID);
-        await repository.compactSession(
-          widget.sessionID,
-          providerID: model?.providerID ?? '',
-          modelID: model?.modelID ?? '',
-        );
-      },
-    );
-    if (started && mounted) setState(() => _compactStarted = true);
+    try {
+      final started = await showSessionCompaction(
+        context,
+        controller: widget.controller,
+        sessionID: widget.sessionID,
+        knownTurns: _messages
+            .where(
+              (message) =>
+                  message.info.role == 'user' &&
+                  !message.parts.any((part) => part.type.startsWith('v2:')),
+            )
+            .length,
+        historyComplete: !_hasOlder && !_loading && _error == null,
+        confirmKey: const Key('session-context-compact-confirm'),
+      );
+      if (started && mounted && _sameLocation) {
+        setState(() => _compactStarted = true);
+      }
+    } catch (error) {
+      if (!mounted || !_sameLocation) return;
+      await showKitAlert(
+        context,
+        title: l10n.chatUiCompactConfirmTitle,
+        body: productErrorText(error, l10n: l10n),
+      );
+    }
   }
 
   @override

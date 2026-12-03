@@ -165,23 +165,6 @@ class _TranscriptNoticeState extends State<TranscriptNotice> {
   }
 }
 
-/// What a finished compaction says: what started it and how long the
-/// conversation was, when the agent's host told. Else the mapper's words.
-String _compactionWords(Part part, AppLocalizations strings) {
-  final meta = part.toolState.metadata;
-  final trigger = meta?['trigger'];
-  final tokens = meta?['preTokens'];
-  final lines = [
-    if (trigger == 'auto') strings.chatUiCompactedAutomatically,
-    if (trigger == 'manual') strings.chatUiCompactedWhenAsked,
-    if (tokens is num && tokens > 0)
-      strings.chatUiCompactedFrom(
-        tokens >= 1000 ? '${(tokens / 1000).round()}k' : '${tokens.round()}',
-      ),
-  ];
-  return lines.isEmpty ? part.text : lines.join(' ');
-}
-
 /// Dispatches a mapper-tagged v2-only message (`v2:switch` / `v2:notice` /
 /// `v2:compaction`) to its transcript treatment. Unknown tags degrade to a
 /// generic notice — never crash, never drop silently.
@@ -275,7 +258,10 @@ class V2TranscriptRow extends StatelessWidget {
             // What it means for the reader, then the reason when the app
             // knows it (the server's own text is never the copy).
             text: [
-              strings.chatUiCompactionFailedHint,
+              if (part.noticeMetadata['errorCode'] == 'compaction.unavailable')
+                strings.compactionNoEarlierTurns
+              else
+                strings.chatUiCompactionFailedHint,
               if (agentErrorWords(part.text, strings) case (
                 :final headline,
                 humanized: true,
@@ -291,16 +277,17 @@ class V2TranscriptRow extends StatelessWidget {
             key: ValueKey('compaction-completed-$messageId'),
             icon: AppIconography.collapse,
             header: strings.chatUiContextCompacted,
-            text: _compactionWords(part, strings),
+            text: part.text,
             menu: [
               // The summary is the one thing worth keeping from this row;
               // it is the person's own conversation, so no redaction.
-              KitMenuItem.copy(
-                key: const ValueKey('compaction-copy'),
-                label: strings.chatUiCopyMessageText,
-                text: () => _compactionWords(part, strings),
-                redact: false,
-              ),
+              if (part.text.trim().isNotEmpty)
+                KitMenuItem.copy(
+                  key: const ValueKey('compaction-copy'),
+                  label: strings.compactionCopySummary,
+                  text: () => part.text,
+                  redact: false,
+                ),
               if (onRevertCompaction case final revert?)
                 KitMenuItem(
                   key: const ValueKey('compaction-revert'),

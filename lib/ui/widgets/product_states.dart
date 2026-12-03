@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../domain/compaction_revert.dart';
+import '../../domain/compaction.dart';
 import '../../domain/product_failure.dart';
 import '../../domain/long_term_memory.dart';
 import '../../l10n/app_localizations.dart';
@@ -78,6 +78,15 @@ String? connectionErrorText(ConnectionController c, {AppLocalizations? l10n}) {
 String productErrorText(Object error, {AppLocalizations? l10n}) {
   final copy =
       l10n ?? _ambientCopy ?? lookupAppLocalizations(const Locale('en'));
+  if (error is CompactionStartException) {
+    return switch (error.failure) {
+      CompactionStartFailure.noEarlierTurns => copy.compactionNoEarlierTurns,
+      CompactionStartFailure.stagedRevert => copy.compactionStagedRevert,
+      CompactionStartFailure.busy => copy.compactionWaitForQueue,
+      CompactionStartFailure.conflict => copy.compactionCheckBeforeRetry,
+      CompactionStartFailure.unsupported => copy.compactionOptionsUnsupported,
+    };
+  }
   if (error is CompactionRevertException) {
     // Each failure has its own sentence: "try again" is wrong for a server
     // that has no route for this at all.

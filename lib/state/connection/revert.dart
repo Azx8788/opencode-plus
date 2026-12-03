@@ -29,6 +29,8 @@ mixin _ConnectionControllerRevert on ChangeNotifier {
           _self.profile?.backend == ServerBackend.openCode);
 
   int sessionHistoryRevision(String id) => _self._historyRevisions[id] ?? 0;
+  void compactionHistoryChanged(String id) =>
+      _self._resetSessionHistory(id, preserveTranscript: true);
   bool sessionRevertSaving(String id) => _self._revertMutations.containsKey(id);
 
   SessionRevertReview reviewSessionRevert(String id) =>
@@ -70,7 +72,11 @@ extension _ConnectionControllerRevertImpl on ConnectionController {
       review.revert?.fingerprint ==
           sessionsById[review.sessionID]?.stagedRevert?.fingerprint;
 
-  void _resetSessionHistory(String id, {String? removedFrom}) {
+  void _resetSessionHistory(
+    String id, {
+    String? removedFrom,
+    bool preserveTranscript = false,
+  }) {
     final cardScope = _genUiScope;
     if (cardScope != null) _genUiState.stale(cardScope, id);
     _historyRevisions[id] = sessionHistoryRevision(id) + 1;
@@ -81,7 +87,11 @@ extension _ConnectionControllerRevertImpl on ConnectionController {
     _eventBus.add(
       EventEnvelope(
         type: 'session.history.reset',
-        properties: {'sessionID': id, 'removedFrom': ?removedFrom},
+        properties: {
+          'sessionID': id,
+          'removedFrom': ?removedFrom,
+          if (preserveTranscript) 'preserveTranscript': true,
+        },
       ),
     );
     _notifyListeners();

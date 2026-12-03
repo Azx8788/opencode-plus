@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/app_localizations.dart';
 import '../state/app_locale.dart' show resolveAppLocales;
+import '../state/effects.dart' show KitTextSize;
 import '../state/profiles.dart' show AppAppearance, ProfileStore, ThemePackId;
 import '../ui/app_theme.dart';
 import '../ui/kit/kit_text.dart';
@@ -30,15 +31,15 @@ Future<void> _start() async {
   var appearance = AppAppearance.dark;
   var themePack = ThemePackId.opencode;
   String? fontFamily;
-  var fontScale = 1.0;
+  var textSize = KitTextSize.normal;
   try {
     // Only the plain display preferences; no secure storage is touched.
     final store = ProfileStore(prefs: await SharedPreferences.getInstance());
     appearance = store.appearance;
     themePack = store.themePack;
+    textSize = store.textSize;
     await store.appFonts.ready;
     fontFamily = store.appFonts.value.family;
-    fontScale = store.appFonts.value.scale;
   } on Object {
     // Unreadable preferences: the app's defaults (dark, OpenCode).
   }
@@ -61,7 +62,7 @@ Future<void> _start() async {
       appearance: appearance,
       themePack: themePack,
       fontFamily: fontFamily,
-      fontScale: fontScale,
+      textSize: textSize,
     ),
   );
 }
@@ -74,7 +75,7 @@ class WidgetOverlayApp extends StatelessWidget {
     this.appearance = AppAppearance.dark,
     this.themePack = ThemePackId.opencode,
     this.fontFamily,
-    this.fontScale = 1,
+    this.textSize = KitTextSize.normal,
   });
 
   final WidgetOverlayApi api;
@@ -83,9 +84,7 @@ class WidgetOverlayApp extends StatelessWidget {
   final ThemePackId themePack;
   final String? fontFamily;
 
-  /// The chosen face's own size (Settings > App font): the overlay shows the
-  /// same words as the app, so it follows the same compensation.
-  final double fontScale;
+  final KitTextSize textSize;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +107,7 @@ class WidgetOverlayApp extends StatelessWidget {
           textScaler: KitText.appScaler(
             MediaQuery.textScalerOf(context),
             max: AppTheme.maxTextScale,
-            factor: fontScale,
+            factor: textSize.factor,
           ),
         ),
         child: child!,

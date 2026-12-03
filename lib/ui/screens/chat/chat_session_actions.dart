@@ -343,54 +343,56 @@ extension _ChatSessionActions on _ChatScreenState {
     return true;
   }
 
-  /// Whether the finished compaction at [index] can be undone: this
-  /// connection's server is known to have the route, it is the newest
-  /// compaction, and nothing is running.
-  ///
-  /// Hidden until then. OpenCode 2.1 has no such route (it answers the call
-  /// with an untagged 404), and a destructive question that can only end in
-  /// "this server cannot do that" is worse than no item. Nothing marks a
-  /// server as supporting it yet, so the item stays off until one can say so.
+  /// Only a checkpoint marked reversible by its server. The handler also
+  /// verifies the live server state before offering the confirmation.
   bool _canRevertCompaction(int index) {
     if (_conn.isIsolated || !_supportsSessionCompact) return false;
-    final gateway = switch (_conn.repository) {
-      final CompactionRevertGateway revert => revert,
-      _ => null,
-    };
-    if (gateway?.compactionRevertSupport != CompactionRevertSupport.supported) {
+    if (_conn.repository is! CompactionGateway) return false;
+    if (_conn.busySessions.contains(widget.sessionID) ||
+        _conn.inboxItemsFor(widget.sessionID).isNotEmpty ||
+        _conn.sessionsById[widget.sessionID]?.stagedRevert != null) {
       return false;
     }
-    if (_conn.busySessions.contains(widget.sessionID)) return false;
     final part = v2VariantPart(_messages[index]);
-    if (part?.type != 'v2:compaction' || part?.toolName != 'completed') {
+    if (part?.type != 'v2:compaction' ||
+        part?.toolName != 'completed' ||
+        part?.noticeMetadata['reversible'] != '1') {
       return false;
     }
     for (var later = index + 1; later < _messages.length; later += 1) {
-      if (v2VariantPart(_messages[later])?.type == 'v2:compaction') {
+      final next = v2VariantPart(_messages[later]);
+      if (next?.type == 'v2:compaction' && next?.toolName != 'failed') {
         return false;
       }
     }
     return true;
   }
 
-  /// Undoes the newest compaction: the model reads the messages the summary
-  /// replaced again. No message is deleted, so the transcript only has to be
-  /// reloaded for the boundary the server now reports.
   Future<void> _revertCompaction(String compactionID) async {
     if (!_supportsSessionCompact) return;
     final strings = _chatL10n(context);
+    final location = _conn.locationRevision;
+    final id = widget.sessionID;
     try {
       final repository = await _requireActionRepository();
-      if (!mounted) return;
-      // The connection can change under an open menu: ask the gateway in use
-      // now, and raise no destructive question for an act it cannot do.
-      final gateway = repository is CompactionRevertGateway
-          ? repository as CompactionRevertGateway
+      bool sameScope() =>
+          mounted &&
+          widget.sessionID == id &&
+          _conn.locationRevision == location &&
+          identical(_conn.repository, repository);
+      if (!sameScope()) return;
+      final gateway = repository is CompactionGateway
+          ? repository as CompactionGateway
           : null;
-      if (gateway == null ||
-          gateway.compactionRevertSupport !=
-              CompactionRevertSupport.supported) {
+      final state = await gateway?.loadCompactionState(id);
+      if (!mounted || !sameScope()) return;
+      if (gateway == null || state == null) {
         _showComposerNote(strings.chatUiCompactionRevertUnsupported);
+        return;
+      }
+      if (state.compactionID != compactionID) {
+        _showComposerNote(strings.chatUiCompactionRevertStale);
+        await _load(resetHistory: true);
         return;
       }
       final confirmed = await showKitConfirm(
@@ -400,28 +402,20 @@ extension _ChatSessionActions on _ChatScreenState {
         body: strings.chatUiCompactionRevertBody,
         confirmLabel: strings.chatUiCompactionRevertConfirm,
         kind: KitConfirmKind.destructive,
+        action: () async {
+          if (!sameScope()) {
+            throw ProductException(strings.activeContextChanged);
+          }
+          if (_conn.busySessions.contains(id) ||
+              _conn.inboxItemsFor(id).isNotEmpty) {
+            throw ProductException(strings.chatUiCompactionRevertBusy);
+          }
+          await gateway.revertCompaction(id, compactionID);
+        },
       );
-      if (!confirmed || !mounted) return;
-      _showComposerNote(strings.chatUiCompactionReverting);
-      try {
-        await gateway.revertCompaction(widget.sessionID, compactionID);
-      } on CompactionRevertException catch (error) {
-        if (!mounted) return;
-        // Each one has its own sentence: only "failed" is worth trying
-        // again, and none of them may read like a successful undo.
-        _showComposerNote(switch (error.failure) {
-          CompactionRevertFailure.unsupported =>
-            strings.chatUiCompactionRevertUnsupported,
-          CompactionRevertFailure.stale => strings.chatUiCompactionRevertStale,
-          CompactionRevertFailure.busy => strings.chatUiCompactionRevertBusy,
-          CompactionRevertFailure.failed =>
-            strings.chatUiCompactionRevertFailed,
-        });
-        return;
-      }
-      if (!mounted) return;
+      if (!confirmed || !sameScope()) return;
       _showComposerNote(strings.chatUiCompactionReverted);
-      await _load(resetHistory: true);
+      _conn.compactionHistoryChanged(id);
     } catch (error) {
       if (mounted) _showActionError(error);
     }
@@ -429,31 +423,14 @@ extension _ChatSessionActions on _ChatScreenState {
 
   Future<void> _compact() async {
     if (!_supportsSessionCompact) return;
-    final model = _conn.modelForSession(widget.sessionID);
-    if (model == null && !_conn.serverOwnsSessionSelection) {
-      _showActionError(
-        _chatL10n(context).chatUiSelectAModelBeforeCompactingThisSession,
-      );
-      return;
-    }
-    final strings = _chatL10n(context);
     try {
-      // Asked first; the sheet shows progress while the request runs and
-      // keeps the question open with Try again if it fails.
-      final confirmed = await showKitConfirm(
+      final confirmed = await showSessionCompaction(
         context,
-        icon: AppIconography.collapse,
-        title: strings.chatUiCompactConfirmTitle,
-        body: strings.chatUiCompactConfirmBody,
-        confirmLabel: strings.chatUiCompactConfirmAction,
-        action: () async {
-          final repository = await _requireActionRepository();
-          await repository.compactSession(
-            widget.sessionID,
-            providerID: model?.providerID ?? '',
-            modelID: model?.modelID ?? '',
-          );
-        },
+        controller: _conn,
+        sessionID: widget.sessionID,
+        knownTurns: _visibleHistory.where(_isPrompt).length,
+        historyComplete:
+            !_loading && _olderCursor == null && !_olderNeedsReload,
       );
       if (!confirmed || !mounted) return;
       _showComposerNote(_chatL10n(context).chatUiCompactionStarted);

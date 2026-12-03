@@ -977,16 +977,33 @@ class _FoldState extends State<_Fold> with SingleTickerProviderStateMixin {
 
     // One shape open or shut, so the header (and its focus) never remounts.
     final body = widget.body;
+    Widget? detail = body == null ? null : _Body(child: body);
+    if (detail != null && widget.menu.isNotEmpty) {
+      // The same actions are reachable on the expanded summary text, not
+      // just its header. Nested controls still own their own gestures.
+      detail = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onLongPressStart: (event) => showKitMenu(
+          context,
+          items: widget.menu,
+          position: event.globalPosition,
+        ),
+        onSecondaryTapUp: (event) => showKitMenu(
+          context,
+          items: widget.menu,
+          position: event.globalPosition,
+        ),
+        child: detail,
+      );
+    }
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         top,
-        if (open && body != null)
-          FadeTransition(
-            opacity: _fadeCurve,
-            child: _Body(child: body),
-          ),
+        if (open && detail != null)
+          FadeTransition(opacity: _fadeCurve, child: detail),
       ],
     );
     // The node goes around the whole step, outside the tap region (which

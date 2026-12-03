@@ -1,7 +1,7 @@
 {
   "appFontTitle": "App font",
   "appFontSearch": "appearance font library custom fonts chat font typeface typography serif monospace transcript TTF OTF TTC",
-  "appFontDescription": "Choose one font for the whole app, including chats and code. Default restores the original fonts.",
+  "appFontDescription": "Choose a typeface for the whole app. To change text size, go to Appearance → Text size.",
   "appFontDefault": "Default",
   "appFontSerif": "Serif",
   "appFontMonospace": "Monospace",
@@ -27604,7 +27604,7 @@
   "@chatUiCompactConfirmTitle": {
     "description": "Confirm sheet title before compacting the conversation"
   },
-  "chatUiCompactConfirmBody": "Compact replaces earlier messages with a short summary to save space. It can't be undone.",
+  "chatUiCompactConfirmBody": "This server only supports standard compaction, without summary instructions, exact turn retention, or undo. The original messages stay in history.",
   "@chatUiCompactConfirmBody": {
     "description": "Confirm sheet: one line on what Compact does"
   },
@@ -45265,7 +45265,7 @@
   "@chatUiCompactionRevertTitle": {
     "description": "Confirm sheet title before undoing the newest compaction"
   },
-  "chatUiCompactionRevertBody": "The conversation goes back to what the model read before this compaction. No message is deleted.",
+  "chatUiCompactionRevertBody": "Only this summary is removed. The model can read the earlier conversation again, and messages added later stay as they are.",
   "@chatUiCompactionRevertBody": {
     "description": "Confirm sheet: what undoing a compaction does"
   },
@@ -45289,18 +45289,26 @@
   "@chatUiCompactionRevertStale": {
     "description": "Composer note when the compaction is no longer the newest one"
   },
-  "chatUiCompactionRevertBusy": "The conversation is still running. Undo the compaction once it stops.",
+  "chatUiCompactionRevertBusy": "Wait until the conversation is idle and its queue is empty before undoing the compaction.",
   "@chatUiCompactionRevertBusy": {
     "description": "Composer note when the conversation is busy"
   },
-  "chatUiCompactionRevertFailed": "The compaction was not undone. Try again.",
+  "chatUiCompactionRevertFailed": "Could not confirm that the compaction was undone. Reload the conversation and try again.",
   "@chatUiCompactionRevertFailed": {
     "description": "Composer note when the server refused to undo the compaction"
   },
-  "appFontScaleTitle": "Text size for this font",
-  "@appFontScaleTitle": {"description": "App font screen: heading of the per-face text size control"},
-  "appFontScaleBody": "Some fonts draw their glyphs smaller than the app's own. Raise this until words read at the size you expect.",
-  "@appFontScaleBody": {"description": "App font screen: why a face may need a larger size"},
-  "appFontScalePercent": "{percent}%",
-  "@appFontScalePercent": {"description": "App font screen: one step of the per-face text size, a percentage", "placeholders":{"percent":{"type":"String"}}}
+  "compactionExactBody": "Only older turns are summarized. The recent turns you keep stay intact. You can undo this compaction from its summary.",
+  "compactionKeepLabel": "Recent turns to keep",
+  "compactionKeepPreset": "{count, plural, =0{Keep none} =1{Keep 1 turn} other{Keep {count} turns}}",
+  "@compactionKeepPreset": {"placeholders":{"count":{"type":"int"}}},
+  "compactionKeepRange": "Enter a number from 0 to {max}.",
+  "@compactionKeepRange": {"placeholders":{"max":{"type":"int"}}},
+  "compactionNoEarlierTurns": "There are no earlier turns to summarize. Try keeping fewer turns.",
+  "compactionInstructions": "Summary instructions",
+  "compactionInstructionsHint": "For example: keep the decisions and omit the exploration.",
+  "compactionStagedRevert": "Resolve the staged turn revert before compacting.",
+  "compactionWaitForQueue": "Wait until the conversation is idle and its queue is empty.",
+  "compactionCheckBeforeRetry": "Check the conversation for this compaction before starting another.",
+  "compactionOptionsUnsupported": "This server no longer supports these compaction options. No standard compaction was sent.",
+  "compactionCopySummary": "Copy summary"
 }

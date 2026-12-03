@@ -1,0 +1,59 @@
+OpenCode v2.1.1 精确压缩预览
+
+本补丁只基于 anomalyco/opencode v2.1.1（ba546ec1598a70db2570e9c6258028d955ba8f58），
+不依赖 v2.4.3 或 v2.4.4。Plus 客户端版本号另计。官方 v2.1.1 仍只提供传统压缩。
+预览程序与 APK 分开打包；不替换 opencode2，不修改 Plus 的内置安装或更新目标。
+
+获取预览
+
+在同一次 Android GitHub Actions 运行中下载 Android 预览 APK 和
+opencode-v2.1.1-plus-compaction-linux-arm64-* 产物。解开其中的 tar.gz 后，
+用 sha256sum -c SHA256SUMS 核对 opencode-plus-compaction。该二进制在 Ubuntu 中运行，
+不是 Android 安装包。--version 仍报告 opencode v2.1.1；功能由只读协议探测确认。
+
+自行构建可在 Plus 仓库根目录执行：
+
+    scratch=$(mktemp -d /tmp/opencode/plus-compaction-build.XXXXXX)
+    bash tool/qa/prepare_opencode_compaction.sh "$scratch/source"
+    cd "$scratch/source"
+    # 上游锁定 Bun 1.4.2。手机上用独立缓存，不和其他版本共用打过补丁的依赖。
+    HUSKY=0 BUN_INSTALL_CACHE_DIR="$scratch/cache" bun install --frozen-lockfile --backend=copyfile
+    bun run --cwd packages/core typecheck
+    bun run --cwd packages/server typecheck
+    bun run --cwd packages/core test ./test/session-compact.test.ts ./test/session-compaction.test.ts ./test/session-native-compaction.test.ts ./test/session-execution.test.ts
+    (cd packages/server && bun run ../core/script/test.ts ./test/plus-compaction.test.ts ./test/message.test.ts)
+    OPENCODE_VERSION=2.1.1 OPENCODE_CHANNEL=plus-compaction bun run --cwd packages/cli build --target=opencode-linux-arm64 --skip-install --skip-web-ui
+
+本地构建输出：packages/cli/dist/cli-linux-arm64/bin/opencode。
+改 HTTP 协议后须在 packages/client 运行 bun run generate，不手改生成文件。
+
+隔离试用
+
+不要让预览读取正在使用的数据库、配置或工作目录，也不要拿原版服务打开写过扩展事件的预览库。
+启动时使用空项目、独立 HOME/XDG 与回环端口。把下方 binary 改为产物的绝对路径：
+
+    binary=/absolute/path/to/opencode-plus-compaction
+    preview=$(mktemp -d /tmp/opencode/plus-compaction-preview.XXXXXX)
+    mkdir -p "$preview/project" "$preview/home"
+    cd "$preview/project"
+    env -u OPENCODE_CONFIG -u OPENCODE_CONFIG_CONTENT \
+      HOME="$preview/home" XDG_CONFIG_HOME="$preview/config" XDG_DATA_HOME="$preview/data" \
+      XDG_CACHE_HOME="$preview/cache" XDG_STATE_HOME="$preview/state" \
+      OPENCODE_CONFIG_DIR="$preview/config/opencode" \
+      "$binary" serve --hostname 127.0.0.1 --port 14111
+
+在 Plus 中新增独立服务器配置，连接 http://127.0.0.1:14111；若服务打印密码，只在应用里填写。
+按需给这个测试项目配置单独的测试模型。不要覆盖原连接。试完用 Ctrl+C 关掉预览服务。
+
+协议和验收
+
+- GET /api/session/{sessionID}/compaction：返回 data.version=1、data.maxRetainTurns=100，有可撤回摘要时返回 compactionID。不写数据。
+- POST 同一路径：id 必填，retain 为 {"mode":"turn","turns":1}，instructions 可省（最多 4000 字符）。200 只表示已入队，生成结果以会话事件和摘要记录为准。
+- POST /api/session/{sessionID}/compaction/{compactionID}/revert：只撤回最新扩展摘要。成功 204；排队或执行中拒绝，过期摘要不恢复。不改变文件或原消息。
+- 不支持扩展的服务只在用户另行确认后运行传统压缩，不自动回退。0 轮意为不在摘要旁附原轮次，并不删除历史；没有旧轮次时拒绝。
+- 限制：模型仍须支持相应附件，旧轮次超出摘要模型窗口时会报错，不会丢掉一部分旧内容再假报成功。
+
+真机请用新会话，做 12 轮，最后一轮加测试附件和较长工具结果。检查 /compact、聊天菜单、上下文入口；
+用默认 1 轮加一条一次性说明。压缩后发送一条消息，再长按摘要标题或展开正文：复制应保留换行，撤回应保留
+原历史与新增消息，Active Context 应跟着恢复。另测旧服务提示、取消不写入、回合空白区长按和外观字号唯一。
+本机 HTTP 测试和 Android UI 自动测试不替代这次真机验收。

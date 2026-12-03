@@ -292,7 +292,6 @@ class Api2EventAdapter {
         // message per token.
         final phase = switch (event.phase) {
           Api2Phase.started => 'started',
-          Api2Phase.delta => 'delta',
           Api2Phase.ended => 'ended',
           Api2Phase.failed => 'failed',
           _ => null,
@@ -303,8 +302,18 @@ class Api2EventAdapter {
             'sessionID': event.sessionID,
             if (event.reason != null) 'reason': event.reason,
             if (event.error?.type != null) 'name': event.error!.type,
-            if (event.error?.message != null)
-              'message': event.error!.message,
+            if (event.error?.message != null) 'message': event.error!.message,
+          }),
+        ];
+
+      case Api2CompactionRevertedEvent():
+        if (event.sessionID.isEmpty || event.compactionID.isEmpty) {
+          return const [];
+        }
+        return [
+          _env('session.compaction.reverted', {
+            'sessionID': event.sessionID,
+            'compactionID': event.compactionID,
           }),
         ];
 

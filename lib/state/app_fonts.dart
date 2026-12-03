@@ -40,17 +40,9 @@ typedef AppFontLibrary = ({
   String? family,
   List<AppFontEntry> fonts,
   Set<String> unavailable,
-
-  /// How much the active face's words are grown to look the size the rest of
-  /// the interface was drawn for. See [AppFontStore.setScale].
-  double scale,
 });
 typedef AppFontImport = ({int added, List<AppFontFailure> failures});
-typedef _SavedFonts = ({
-  String selected,
-  List<AppFontEntry> fonts,
-  Map<String, double> scales,
-});
+typedef _SavedFonts = ({String selected, List<AppFontEntry> fonts});
 
 /// Device-local font files and one active typeface. Only the active font is
 /// loaded when an engine starts. Import never needs a server or the original
@@ -72,7 +64,6 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
          family: null,
          fonts: const [],
          unavailable: const {},
-         scale: 1,
        )) {
     _saved = _read();
     _publish();
@@ -87,20 +78,7 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
   static const extensions = ['ttf', 'otf', 'ttc'];
   static const _default = 'defaultFont';
 
-  /// The range a face's words may be grown or shrunk. Faces differ in how
-  /// large their glyphs are drawn inside the same em, and a face whose glyphs
-  /// are small reads as "tiny text" at a size that suits the bundled one.
-  static const minScale = 0.9;
-  static const maxScale = 1.4;
-
-  /// The steps the settings slider offers, as percentages.
-  static const scalePercents = [90, 100, 110, 120, 130, 140];
-
-  static const _empty = (
-    selected: _default,
-    fonts: <AppFontEntry>[],
-    scales: <String, double>{},
-  );
+  static const _empty = (selected: _default, fonts: <AppFontEntry>[]);
   static final _idPattern = RegExp(r'^[a-f0-9]{32}$');
 
   final SharedPreferences _preferences;
@@ -154,7 +132,6 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
             ? font.id
             : _preset(mode)?.name ?? _default,
         fonts: List.unmodifiable([?font]),
-        scales: const <String, double>{},
       );
     }
     final data = _object(raw);
@@ -169,6 +146,8 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
       }
     }
     final selected = data['selected'];
+    // Ignore `scales` from the preview. Appearance owns text size; reading
+    // old font preferences must neither resize text nor change that setting.
     return (
       selected:
           selected is String &&
@@ -176,32 +155,11 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
           ? selected
           : _default,
       fonts: List.unmodifiable(fonts),
-      scales: _scales(data['scales']),
     );
-  }
-
-  /// A saved scale per face id. Out-of-range and non-numeric entries are
-  /// dropped rather than clamped: a corrupt value must not silently make
-  /// every screen's words the wrong size.
-  static Map<String, double> _scales(Object? raw) {
-    if (raw is! Map) return const <String, double>{};
-    final scales = <String, double>{};
-    for (final entry in raw.entries) {
-      final key = entry.key;
-      final value = entry.value;
-      if (key is! String || key.isEmpty || key.length > 64) continue;
-      if (value is! num) continue;
-      final scale = value.toDouble();
-      if (scale < minScale || scale > maxScale) continue;
-      scales[key] = scale;
-    }
-    return Map.unmodifiable(scales);
   }
 
   void _publish() {
     final selected = _saved.selected;
-    final available =
-        _registered.contains(selected) || _preset(selected) != null;
     value = (
       selected: selected,
       family: _registered.contains(selected)
@@ -209,9 +167,6 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
           : _preset(selected)?.family,
       fonts: _saved.fonts,
       unavailable: Set.unmodifiable(_unavailable),
-      // Compensation belongs to this face, not to the fallback shown while
-      // its file is loading or unavailable. Keep its saved setting for retry.
-      scale: available ? (_saved.scales[selected] ?? 1) : 1,
     );
   }
 
@@ -240,7 +195,6 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
           'fonts': [
             for (final f in next.fonts) {'id': f.id, 'name': f.name},
           ],
-          'scales': next.scales,
         }),
       );
       if (!saved) throw AppFontFailure.saveFailed;
@@ -252,11 +206,7 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
       }
       throw AppFontFailure.saveFailed;
     }
-    _saved = (
-      selected: next.selected,
-      fonts: List.unmodifiable(next.fonts),
-      scales: Map.unmodifiable(next.scales),
-    );
+    _saved = (selected: next.selected, fonts: List.unmodifiable(next.fonts));
   }
 
   Future<void> select(String choice) => _enqueue(() async {
@@ -273,7 +223,7 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
         throw AppFontFailure.unavailable;
       }
     }
-    await _save((selected: choice, fonts: _saved.fonts, scales: _saved.scales));
+    await _save((selected: choice, fonts: _saved.fonts));
     _unavailable.remove(choice);
     _publish();
   });
@@ -309,11 +259,7 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
         if (added.isNotEmpty) {
           final active = added.first.id;
           try {
-            await _save((
-              selected: active,
-              fonts: [..._saved.fonts, ...added],
-              scales: _saved.scales,
-            ));
+            await _save((selected: active, fonts: [..._saved.fonts, ...added]));
           } catch (_) {
             for (final font in added) {
               await _delete(font.id);
@@ -332,45 +278,14 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
   Future<void> remove(String id) => _enqueue(() async {
     final remaining = _saved.fonts.where((font) => font.id != id).toList();
     if (remaining.length == _saved.fonts.length) return;
-    final scales = Map<String, double>.of(_saved.scales)..remove(id);
     await _save((
       selected: _saved.selected == id ? _default : _saved.selected,
       fonts: remaining,
-      scales: scales,
     ));
     _unavailable.remove(id);
     _registered.remove(id);
     _publish();
     await _delete(id);
-  });
-
-  /// Grows or shrinks the words of [id] so a face drawn small inside its own
-  /// em looks like the size the interface was designed around. Stored per
-  /// face: switching back to a face keeps the size chosen for it.
-  ///
-  /// A value outside [minScale]..[maxScale] is refused, not clamped: a typo
-  /// in a restored backup must not silently resize every screen.
-  Future<void> setScale(String id, double scale) => _enqueue(() async {
-    if (!scale.isFinite || scale < minScale || scale > maxScale) {
-      throw AppFontFailure.invalidFile;
-    }
-    if (_preset(id) == null && !_saved.fonts.any((font) => font.id == id)) {
-      throw AppFontFailure.unavailable;
-    }
-    final rounded = (scale * 100).round() / 100;
-    if ((_saved.scales[id] ?? 1) == rounded) return;
-    final scales = Map<String, double>.of(_saved.scales);
-    if (rounded == 1) {
-      scales.remove(id);
-    } else {
-      scales[id] = rounded;
-    }
-    await _save((
-      selected: _saved.selected,
-      fonts: _saved.fonts,
-      scales: scales,
-    ));
-    _publish();
   });
 
   Future<(String, int)> _sourceInfo(AppFontFile source) async {

@@ -2,6 +2,21 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.38+47 — 2026-12-03
+
+  * **Exact, reversible manual compaction on the opt-in OpenCode 2.1.1 server.**
+    Add instructions for one summary and keep the last 0–100 complete turns
+    (default: 1). Long-press the latest supported summary to undo it without
+    losing conversation recorded before or after it. Stock servers still offer
+    their existing compaction, with separate confirmation. The app does not
+    replace its installed server for this feature.
+  * **One app text-size setting.** Settings → This app → Appearance controls
+    app text size. The font library still selects, imports, previews and
+    removes fonts. Android's system text scaling continues to apply.
+  * **Long-press the summary text or a turn's empty space.** Copy a summary
+    from its expanded text as well as its heading, and open a turn's actions
+    without having to hit its text.
+
 ## 0.3.37+46 — 2026-11-30
 
   * **Copy a compaction's summary from the line itself.** Long-press the

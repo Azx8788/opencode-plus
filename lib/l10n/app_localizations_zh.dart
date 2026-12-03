@@ -15,7 +15,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appFontSearch => '外观 字体库 自定义字体 应用字体 聊天字体 衬线 等宽 字形 TTF OTF TTC';
 
   @override
-  String get appFontDescription => '选择一款字体，应用到包括聊天和代码在内的整个界面。选择「默认」可恢复原有字体。';
+  String get appFontDescription => '选择一款字体，应用到整个界面。调整字号请前往「外观 → 文字大小」。';
 
   @override
   String get appFontDefault => '默认';
@@ -21698,7 +21698,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUiCompactConfirmTitle => '压缩此对话？';
 
   @override
-  String get chatUiCompactConfirmBody => '压缩会用简短摘要替换较早的消息以节省空间，且无法撤销。';
+  String get chatUiCompactConfirmBody =>
+      '当前服务只支持传统压缩，不能添加说明、精确保留轮次或撤回压缩。原消息仍保留在历史中。';
 
   @override
   String get chatUiCompactConfirmAction => '压缩对话';
@@ -35614,7 +35615,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUiCompactionRevertTitle => '撤回这次压缩？';
 
   @override
-  String get chatUiCompactionRevertBody => '对话会回到这次压缩之前模型看到的内容，不会删除任何消息。';
+  String get chatUiCompactionRevertBody =>
+      '只移除这次压缩生成的摘要，让模型重新读取原对话。压缩后新增的消息也保持原样。';
 
   @override
   String get chatUiCompactionRevertConfirm => '撤回压缩';
@@ -35632,19 +35634,54 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUiCompactionRevertStale => '只能撤回最近一次压缩，请重新加载对话后再试。';
 
   @override
-  String get chatUiCompactionRevertBusy => '对话仍在运行，请等它停止后再撤回压缩。';
+  String get chatUiCompactionRevertBusy => '请等到对话空闲且队列清空后再撤回压缩。';
 
   @override
-  String get chatUiCompactionRevertFailed => '压缩没有撤回，请重试。';
+  String get chatUiCompactionRevertFailed => '无法确认压缩是否已撤回，请刷新对话后再试。';
 
   @override
-  String get appFontScaleTitle => '此字体的字号';
+  String get compactionExactBody => '只总结更早的对话，选中保留的最近几轮原样保留。你可以长按摘要撤回本次压缩。';
 
   @override
-  String get appFontScaleBody => '有些字体把字形画得比应用自带的更小。调高这一项，让文字回到你期望的大小。';
+  String get compactionKeepLabel => '保留最近几轮';
 
   @override
-  String appFontScalePercent(String percent) {
-    return '$percent%';
+  String compactionKeepPreset(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '保留 $count 轮',
+      zero: '不保留',
+    );
+    return '$_temp0';
   }
+
+  @override
+  String compactionKeepRange(int max) {
+    return '请输入 0 到 $max 之间的整数。';
+  }
+
+  @override
+  String get compactionNoEarlierTurns => '没有更早的对话可压缩，请减少保留轮数。';
+
+  @override
+  String get compactionInstructions => '摘要说明';
+
+  @override
+  String get compactionInstructionsHint => '例如：保留方案结论，省略探索过程。';
+
+  @override
+  String get compactionStagedRevert => '请先处理暂存的回合撤销，再压缩对话。';
+
+  @override
+  String get compactionWaitForQueue => '请等到对话空闲且队列清空。';
+
+  @override
+  String get compactionCheckBeforeRetry => '请先检查对话里是否已有这次压缩，再发起新的压缩。';
+
+  @override
+  String get compactionOptionsUnsupported => '此服务器已不支持这些压缩选项，未发送普通压缩请求。';
+
+  @override
+  String get compactionCopySummary => '复制摘要';
 }

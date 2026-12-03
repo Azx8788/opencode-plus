@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencode_mobile/domain/models.dart';
 import 'package:opencode_mobile/l10n/app_localizations.dart';
@@ -73,7 +74,19 @@ void main() {
   testWidgets('without undo support the summary still offers Copy', (
     tester,
   ) async {
-    await _mount(tester, _compaction());
+    String? clipboard;
+    final messages = tester.binding.defaultBinaryMessenger;
+    messages.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messages.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    const summary = '## Summary\n\nKeep line breaks and punctuation.';
+    await _mount(tester, _compaction(text: summary));
 
     await tester.longPress(
       find.byKey(const ValueKey('compaction-completed-m1')),
@@ -81,7 +94,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Undo this compaction'), findsNothing);
-    expect(find.byKey(const ValueKey('compaction-copy')), findsOneWidget);
+    expect(find.text('Copy summary'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('compaction-copy')));
+    await tester.pumpAndSettle();
+    expect(clipboard, summary);
   });
 
   testWidgets('a failed compaction has no undo: it has Compact again', (
@@ -120,6 +136,9 @@ void main() {
     );
     expect(find.text('Undo this compaction'), findsNothing);
     expect(undone, 0);
+    await tester.longPress(find.text('The plan was agreed and the migration finished.'));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo this compaction'), findsOneWidget);
   });
 
   testWidgets('the menu is translated', (tester) async {

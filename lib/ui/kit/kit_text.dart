@@ -272,18 +272,12 @@ class KitText extends StatelessWidget {
       MediaQuery.textScalerOf(context).scale(1);
 
   /// The app root's text scale: [appScaler] with the person's own text size
-  /// ([size], Settings > Appearance > Text size) easing in on a change, and
-  /// [fontFactor] on top of it for the face they chose (Settings > This app >
-  /// App font > Text size): faces differ in how large their glyphs are drawn
-  /// inside the same em, so a face drawn small needs its words grown to read
-  /// at the size the interface was designed around.
+  /// ([size], Settings > Appearance > Text size) easing in on a change.
   static Widget appScale({
     required ValueListenable<KitTextSize> size,
     required double max,
     required Widget child,
-    double fontFactor = 1,
-  }) =>
-      _AppTextScale(size: size, max: max, fontFactor: fontFactor, child: child);
+  }) => _AppTextScale(size: size, max: max, child: child);
 
   /// Stops [child]'s text growing past [max] times its size, for a page
   /// title that must stay whole (A11Y-8: only kit parts clamp text scale).
@@ -1089,12 +1083,10 @@ class _AppTextScale extends StatelessWidget {
     required this.size,
     required this.max,
     required this.child,
-    this.fontFactor = 1,
   });
 
   final ValueListenable<KitTextSize> size;
   final double max;
-  final double fontFactor;
   final Widget child;
 
   @override
@@ -1114,7 +1106,7 @@ class _AppTextScale extends StatelessWidget {
             textScaler: KitText.appScaler(
               MediaQuery.textScalerOf(context),
               max: max,
-              factor: factor * fontFactor,
+              factor: factor,
             ),
           ),
           child: child!,

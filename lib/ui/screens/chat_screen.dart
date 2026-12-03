@@ -195,6 +195,7 @@ import 'mcp_catalog_screen.dart' show McpCatalogScreen;
 import 'project_health_screen.dart';
 import 'review_workspace.dart';
 import 'session_context_screen.dart';
+import '../widgets/compaction_sheet.dart';
 import 'session_note_screen.dart';
 import 'memory/memory_screen.dart';
 import 'memory/memory_editor.dart';

@@ -341,6 +341,13 @@ extension _ConnectionControllerEventsImpl on ConnectionController {
         _onRunStatusEvent(env, props);
         break;
 
+      case 'session.compaction.ended':
+      case 'session.compaction.reverted':
+        if (props['sessionID'] case final String id when id.isNotEmpty) {
+          compactionHistoryChanged(id);
+        }
+        break;
+
       case 'todo.updated':
         // The agent's plan changed: "5 of 6 tasks" on the status notification.
         final todoSession = props['sessionID']?.toString() ?? '';

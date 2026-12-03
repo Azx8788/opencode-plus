@@ -2,6 +2,7 @@ import '../../domain/mcp_oauth.dart';
 import '../../domain/models.dart';
 import '../../api2/models.dart' show Api2FormInfo, Api2FormState, Api2InboxItem;
 import '../managed_shell.dart';
+import '../compaction.dart';
 
 import 'capabilities.dart';
 import 'value_types_core.dart';
@@ -268,6 +269,7 @@ abstract class SessionOperationsGateway {
     String id, {
     required String providerID,
     required String modelID,
+    CompactionOptions? options,
   });
   Future<void> addSessionLocationReminder(String sessionID, String directory);
 }

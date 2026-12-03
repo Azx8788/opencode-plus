@@ -494,9 +494,6 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
                   child: KitText.appScale(
                     size: _controller.textSize,
                     max: AppTheme.maxTextScale,
-                    // The chosen face's own compensation: some faces draw
-                    // their glyphs small inside the same em.
-                    fontFactor: _controller.store.appFonts.value.scale,
                     // The app's own line joins the conditions every screen's
                     // status slot reads; the update notices below add theirs.
                     child: AppConnectionStatusScope(

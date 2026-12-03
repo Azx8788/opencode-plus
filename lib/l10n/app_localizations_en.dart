@@ -17,7 +17,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appFontDescription =>
-      'Choose one font for the whole app, including chats and code. Default restores the original fonts.';
+      'Choose a typeface for the whole app. To change text size, go to Appearance → Text size.';
 
   @override
   String get appFontDefault => 'Default';
@@ -23078,7 +23078,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatUiCompactConfirmBody =>
-      'Compact replaces earlier messages with a short summary to save space. It can\'t be undone.';
+      'This server only supports standard compaction, without summary instructions, exact turn retention, or undo. The original messages stay in history.';
 
   @override
   String get chatUiCompactConfirmAction => 'Compact conversation';
@@ -37718,7 +37718,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatUiCompactionRevertBody =>
-      'The conversation goes back to what the model read before this compaction. No message is deleted.';
+      'Only this summary is removed. The model can read the earlier conversation again, and messages added later stay as they are.';
 
   @override
   String get chatUiCompactionRevertConfirm => 'Undo compaction';
@@ -37739,21 +37739,63 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatUiCompactionRevertBusy =>
-      'The conversation is still running. Undo the compaction once it stops.';
+      'Wait until the conversation is idle and its queue is empty before undoing the compaction.';
 
   @override
   String get chatUiCompactionRevertFailed =>
-      'The compaction was not undone. Try again.';
+      'Could not confirm that the compaction was undone. Reload the conversation and try again.';
 
   @override
-  String get appFontScaleTitle => 'Text size for this font';
+  String get compactionExactBody =>
+      'Only older turns are summarized. The recent turns you keep stay intact. You can undo this compaction from its summary.';
 
   @override
-  String get appFontScaleBody =>
-      'Some fonts draw their glyphs smaller than the app\'s own. Raise this until words read at the size you expect.';
+  String get compactionKeepLabel => 'Recent turns to keep';
 
   @override
-  String appFontScalePercent(String percent) {
-    return '$percent%';
+  String compactionKeepPreset(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Keep $count turns',
+      one: 'Keep 1 turn',
+      zero: 'Keep none',
+    );
+    return '$_temp0';
   }
+
+  @override
+  String compactionKeepRange(int max) {
+    return 'Enter a number from 0 to $max.';
+  }
+
+  @override
+  String get compactionNoEarlierTurns =>
+      'There are no earlier turns to summarize. Try keeping fewer turns.';
+
+  @override
+  String get compactionInstructions => 'Summary instructions';
+
+  @override
+  String get compactionInstructionsHint =>
+      'For example: keep the decisions and omit the exploration.';
+
+  @override
+  String get compactionStagedRevert =>
+      'Resolve the staged turn revert before compacting.';
+
+  @override
+  String get compactionWaitForQueue =>
+      'Wait until the conversation is idle and its queue is empty.';
+
+  @override
+  String get compactionCheckBeforeRetry =>
+      'Check the conversation for this compaction before starting another.';
+
+  @override
+  String get compactionOptionsUnsupported =>
+      'This server no longer supports these compaction options. No standard compaction was sent.';
+
+  @override
+  String get compactionCopySummary => 'Copy summary';
 }
