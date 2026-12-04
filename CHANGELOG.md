@@ -2,6 +2,12 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.39+48 — 2026-12-04
+
+  * **Compaction menus explain when Undo is unavailable.** Long-press a
+    finished summary to copy it or see why it cannot be undone. For the newest
+    exact summary, wait until the conversation is idle and its queue is empty.
+
 ## 0.3.38+47 — 2026-12-03
 
   * **Exact, reversible manual compaction on the opt-in OpenCode 2.1.1 server.**

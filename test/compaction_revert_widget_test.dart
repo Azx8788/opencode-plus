@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opencode_mobile/api2/gateway_mappers.dart';
+import 'package:opencode_mobile/api2/models.dart';
+import 'package:opencode_mobile/demo/demo_gateway.dart';
+import 'package:opencode_mobile/demo/demo_store.dart';
 import 'package:opencode_mobile/domain/models.dart';
+import 'package:opencode_mobile/domain/server_gateway.dart';
 import 'package:opencode_mobile/l10n/app_localizations.dart';
+import 'package:opencode_mobile/state/connection.dart';
+import 'package:opencode_mobile/state/review_handoff.dart';
 import 'package:opencode_mobile/ui/app_theme.dart';
 import 'package:opencode_mobile/ui/kit/kit.dart';
 import 'package:opencode_mobile/ui/kit/style/kit_style_theme.dart';
@@ -16,10 +24,13 @@ Part _compaction({String kind = 'completed', String text = 'Summary.'}) => Part(
   text: text,
 );
 
-Future<void> _mount(
+const _copyKey = ValueKey('compaction-copy');
+const _undoKey = ValueKey('compaction-revert');
+const _undoLabel = 'Undo this compaction';
+
+Future<void> _mountApp(
   WidgetTester tester,
-  Part part, {
-  VoidCallback? onRevert,
+  Widget home, {
   Locale locale = const Locale('en'),
 }) async {
   await tester.pumpWidget(
@@ -35,21 +46,97 @@ Future<void> _mount(
         ),
         child: kitStyleTheme(child: child!),
       ),
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 390,
-            child: chat.V2TranscriptRow(
-              part: part,
-              messageId: 'm1',
-              onRevertCompaction: onRevert,
-            ),
-          ),
-        ),
-      ),
+      home: home,
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Future<void> _mount(
+  WidgetTester tester,
+  Part part, {
+  VoidCallback? onRevert,
+  Locale locale = const Locale('en'),
+}) => _mountApp(
+  tester,
+  Scaffold(
+    body: Center(
+      child: SizedBox(
+        width: 390,
+        child: chat.V2TranscriptRow(
+          part: part,
+          messageId: 'm1',
+          onRevertCompaction: onRevert,
+        ),
+      ),
+    ),
+  ),
+  locale: locale,
+);
+
+const _sessionID = DemoGateway.sessionID;
+const _latestID = 'msg_latest';
+
+MessageWithParts _v2Message(String id, int created, Map<String, Object> data) =>
+    mapApi2Message(
+      _sessionID,
+      Api2Message.fromJson({
+        'id': id,
+        'time': {'created': created},
+        ...data,
+      })!,
+    );
+
+class _HistoryGateway extends DemoGateway implements CompactionGateway {
+  final history = [
+    _v2Message('msg_before', 1, {'type': 'user', 'text': 'Before compaction'}),
+    for (final (id, created) in [('msg_older', 2), (_latestID, 3)])
+      _v2Message(id, created, {
+        'type': 'compaction',
+        'status': 'completed',
+        'summary': 'Summary $created',
+        'metadata': {'ocPlusCompaction': 1},
+      }),
+    _v2Message('msg_after', 4, {'type': 'user', 'text': 'After compaction'}),
+    // A stale running notice is not a new completed context boundary.
+    _v2Message('msg_running', 5, {'type': 'compaction', 'status': 'running'}),
+  ];
+  final restored = <String>[];
+  var stateReads = 0;
+
+  @override
+  Future<List<MessageWithParts>> messages(String id) async => List.of(history);
+
+  @override
+  Future<CompactionState> loadCompactionState(String sessionID) async {
+    expect(sessionID, _sessionID);
+    stateReads++;
+    return CompactionState(
+      maxRetainTurns: 100,
+      compactionID: restored.isEmpty ? _latestID : 'msg_older',
+    );
+  }
+
+  @override
+  Future<void> revertCompaction(String sessionID, String compactionID) async {
+    expect(sessionID, _sessionID);
+    restored.add(compactionID);
+    history.removeWhere((message) => message.info.id == compactionID);
+  }
+}
+
+class _ChatConnection extends ConnectionController {
+  _ChatConnection(super.store, _HistoryGateway gateway)
+    : super(isSideBackend: true) {
+    api = gateway;
+    repository = gateway;
+    sessionsById = {_sessionID: DemoGateway.sampleSession};
+  }
+
+  void setBusy(bool busy) {
+    busySessions = {if (busy) _sessionID};
+    notifyListeners();
+  }
 }
 
 void main() {
@@ -64,14 +151,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final item = find.text('Undo this compaction');
+    final item = find.text(_undoLabel);
     expect(item, findsOneWidget);
     await tester.tap(item);
     await tester.pumpAndSettle();
     expect(undone, 1);
   });
 
-  testWidgets('without undo support the summary still offers Copy', (
+  testWidgets('standard summaries can be copied and explain disabled Undo', (
     tester,
   ) async {
     String? clipboard;
@@ -93,11 +180,97 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Undo this compaction'), findsNothing);
-    expect(find.text('Copy summary'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('compaction-copy')));
+    final item = find.byKey(_undoKey);
+    expect(find.text(_undoLabel), findsOneWidget);
+    expect(tester.widget<Semantics>(item).properties.enabled, isFalse);
+    expect(
+      find.text('Only summaries from exact compaction can be undone.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(_copyKey));
     await tester.pumpAndSettle();
     expect(clipboard, summary);
+  });
+
+  testWidgets('chat explains unavailable Undo and enables it when idle', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = DemoProfileStore();
+    final gateway = _HistoryGateway();
+    final controller = _ChatConnection(store, gateway)..setBusy(true);
+    addTearDown(controller.dispose);
+    await _mountApp(
+      tester,
+      ProviderScope(
+        overrides: [
+          connProvider.overrideWithValue(controller),
+          bootstrapProvider.overrideWithValue(AppBootstrap(store)),
+        ],
+        child: chat.ChatScreen(
+          sessionID: _sessionID,
+          handoffStore: ReviewHandoffStore(),
+        ),
+      ),
+    );
+
+    Future<void> openMenu(String id) async {
+      await tester.longPress(find.byKey(ValueKey('compaction-completed-$id')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> closeMenu() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+
+    await openMenu('msg_older');
+    expect(
+      find.text('Only the most recent completed compaction can be undone.'),
+      findsOneWidget,
+    );
+    await closeMenu();
+
+    await openMenu(_latestID);
+    expect(find.byKey(_copyKey), findsOneWidget);
+    expect(
+      tester.widget<Semantics>(find.byKey(_undoKey)).properties.enabled,
+      isFalse,
+    );
+    expect(
+      find.textContaining('Wait until the conversation is idle'),
+      findsOneWidget,
+    );
+    expect(gateway.stateReads, 0);
+    expect(gateway.restored, isEmpty);
+    await closeMenu();
+
+    controller.setBusy(false);
+    await tester.pumpAndSettle();
+    await openMenu(_latestID);
+    await tester.tap(find.byKey(_undoKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo this compaction?'), findsOneWidget);
+    expect(gateway.stateReads, 1);
+    expect(gateway.restored, isEmpty);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(gateway.restored, isEmpty);
+
+    await openMenu(_latestID);
+    await tester.tap(find.byKey(_undoKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo compaction'));
+    await tester.pumpAndSettle();
+    expect(gateway.restored, [_latestID]);
+    expect(
+      find.byKey(ValueKey('compaction-completed-$_latestID')),
+      findsNothing,
+    );
+    expect(find.text('Before compaction'), findsOneWidget);
+    expect(find.text('After compaction'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('a failed compaction has no undo: it has Compact again', (
@@ -136,7 +309,9 @@ void main() {
     );
     expect(find.text('Undo this compaction'), findsNothing);
     expect(undone, 0);
-    await tester.longPress(find.text('The plan was agreed and the migration finished.'));
+    await tester.longPress(
+      find.text('The plan was agreed and the migration finished.'),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Undo this compaction'), findsOneWidget);
   });

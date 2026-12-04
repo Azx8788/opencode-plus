@@ -45293,6 +45293,10 @@
   "@chatUiCompactionRevertBusy": {
     "description": "Composer note when the conversation is busy"
   },
+  "chatUiCompactionRevertLegacy": "Only summaries from exact compaction can be undone.",
+  "chatUiCompactionRevertOlder": "Only the most recent completed compaction can be undone.",
+  "chatUiCompactionRevertReadOnly": "This conversation is read-only.",
+  "chatUiCompactionRevertStaged": "Resolve the staged turn revert first.",
   "chatUiCompactionRevertFailed": "Could not confirm that the compaction was undone. Reload the conversation and try again.",
   "@chatUiCompactionRevertFailed": {
     "description": "Composer note when the server refused to undo the compaction"

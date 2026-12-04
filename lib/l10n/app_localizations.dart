@@ -59474,6 +59474,30 @@ abstract class AppLocalizations {
   /// **'Wait until the conversation is idle and its queue is empty before undoing the compaction.'**
   String get chatUiCompactionRevertBusy;
 
+  /// No description provided for @chatUiCompactionRevertLegacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Only summaries from exact compaction can be undone.'**
+  String get chatUiCompactionRevertLegacy;
+
+  /// No description provided for @chatUiCompactionRevertOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the most recent completed compaction can be undone.'**
+  String get chatUiCompactionRevertOlder;
+
+  /// No description provided for @chatUiCompactionRevertReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is read-only.'**
+  String get chatUiCompactionRevertReadOnly;
+
+  /// No description provided for @chatUiCompactionRevertStaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve the staged turn revert first.'**
+  String get chatUiCompactionRevertStaged;
+
   /// Composer note when the server refused to undo the compaction
   ///
   /// In en, this message translates to:

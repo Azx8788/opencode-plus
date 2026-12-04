@@ -178,6 +178,7 @@ class V2TranscriptRow extends StatelessWidget {
     this.onOpenChild,
     this.onCompactAgain,
     this.onRevertCompaction,
+    this.compactionRevertDisabledReason,
     this.modelName,
   });
 
@@ -192,6 +193,9 @@ class V2TranscriptRow extends StatelessWidget {
   /// Undoes a finished compaction. Given only for the newest one while the
   /// conversation is idle; older ones are no longer the boundary in effect.
   final VoidCallback? onRevertCompaction;
+
+  /// When Undo is unavailable, the reason on the disabled menu item.
+  final String? compactionRevertDisabledReason;
   final Part part;
   final String messageId;
   final String? parentSessionID;
@@ -288,13 +292,21 @@ class V2TranscriptRow extends StatelessWidget {
                   text: () => part.text,
                   redact: false,
                 ),
-              if (onRevertCompaction case final revert?)
+              if (kind == 'completed')
                 KitMenuItem(
                   key: const ValueKey('compaction-revert'),
                   label: strings.chatUiCompactionRevertAction,
                   icon: AppIconography.history,
                   destructive: true,
-                  onSelected: revert,
+                  enabled:
+                      onRevertCompaction != null &&
+                      compactionRevertDisabledReason == null,
+                  disabledReason:
+                      compactionRevertDisabledReason ??
+                      (onRevertCompaction == null
+                          ? strings.chatUiCompactionRevertLegacy
+                          : null),
+                  onSelected: () => onRevertCompaction?.call(),
                 ),
             ],
           ),

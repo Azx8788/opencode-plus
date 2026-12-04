@@ -35637,6 +35637,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUiCompactionRevertBusy => '请等到对话空闲且队列清空后再撤回压缩。';
 
   @override
+  String get chatUiCompactionRevertLegacy => '只有精确压缩生成的摘要可以撤回。';
+
+  @override
+  String get chatUiCompactionRevertOlder => '只能撤回最近一次完成的压缩。';
+
+  @override
+  String get chatUiCompactionRevertReadOnly => '此会话是只读的。';
+
+  @override
+  String get chatUiCompactionRevertStaged => '请先处理暂存的回合撤销。';
+
+  @override
   String get chatUiCompactionRevertFailed => '无法确认压缩是否已撤回，请刷新对话后再试。';
 
   @override

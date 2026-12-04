@@ -343,41 +343,56 @@ extension _ChatSessionActions on _ChatScreenState {
     return true;
   }
 
-  /// Only a checkpoint marked reversible by its server. The handler also
-  /// verifies the live server state before offering the confirmation.
-  bool _canRevertCompaction(int index) {
-    if (_conn.isIsolated || !_supportsSessionCompact) return false;
-    if (_conn.repository is! CompactionGateway) return false;
-    if (_conn.busySessions.contains(widget.sessionID) ||
-        _conn.inboxItemsFor(widget.sessionID).isNotEmpty ||
-        _conn.sessionsById[widget.sessionID]?.stagedRevert != null) {
-      return false;
+  /// Keep Undo visible even when it is unavailable, so Copy alone is not
+  /// mistaken for a broken long-press menu. The server still decides which
+  /// checkpoint can be undone and whether the session is idle.
+  String? _compactionRevertDisabledReason(int index, Part summary) {
+    final copy = _chatL10n(context);
+    if (summary.noticeMetadata['reversible'] != '1') {
+      return copy.chatUiCompactionRevertLegacy;
     }
-    final part = v2VariantPart(_messages[index]);
-    if (part?.type != 'v2:compaction' ||
-        part?.toolName != 'completed' ||
-        part?.noticeMetadata['reversible'] != '1') {
-      return false;
+    if (_watching || _conn.isIsolated) {
+      return copy.chatUiCompactionRevertReadOnly;
+    }
+    if (_conn.repository == null) {
+      return copy.chatUiNotConnectedToTheServerRightNow;
+    }
+    if (!_supportsSessionCompact || _conn.repository is! CompactionGateway) {
+      return copy.chatUiCompactionRevertUnsupported;
     }
     for (var later = index + 1; later < _messages.length; later += 1) {
       final next = v2VariantPart(_messages[later]);
-      if (next?.type == 'v2:compaction' && next?.toolName != 'failed') {
-        return false;
+      if (next?.type == 'v2:compaction' && next?.toolName == 'completed') {
+        return copy.chatUiCompactionRevertOlder;
       }
     }
-    return true;
+    return _compactionRevertSessionBlocker(copy);
+  }
+
+  String? _compactionRevertSessionBlocker(AppLocalizations copy) {
+    if (_conn.busySessions.contains(widget.sessionID) ||
+        _conn.inboxItemsFor(widget.sessionID).isNotEmpty) {
+      return copy.chatUiCompactionRevertBusy;
+    }
+    if (_conn.sessionsById[widget.sessionID]?.stagedRevert != null) {
+      return copy.chatUiCompactionRevertStaged;
+    }
+    return null;
   }
 
   Future<void> _revertCompaction(String compactionID) async {
-    if (!_supportsSessionCompact) return;
+    if (_watching || _conn.isIsolated || !_supportsSessionCompact) return;
     final strings = _chatL10n(context);
     final location = _conn.locationRevision;
+    final profile = _conn.profile?.id;
     final id = widget.sessionID;
     try {
       final repository = await _requireActionRepository();
       bool sameScope() =>
           mounted &&
+          !_watching &&
           widget.sessionID == id &&
+          _conn.profile?.id == profile &&
           _conn.locationRevision == location &&
           identical(_conn.repository, repository);
       if (!sameScope()) return;
@@ -388,6 +403,10 @@ extension _ChatSessionActions on _ChatScreenState {
       if (!mounted || !sameScope()) return;
       if (gateway == null || state == null) {
         _showComposerNote(strings.chatUiCompactionRevertUnsupported);
+        return;
+      }
+      if (_compactionRevertSessionBlocker(strings) case final reason?) {
+        _showComposerNote(reason);
         return;
       }
       if (state.compactionID != compactionID) {
@@ -406,9 +425,8 @@ extension _ChatSessionActions on _ChatScreenState {
           if (!sameScope()) {
             throw ProductException(strings.activeContextChanged);
           }
-          if (_conn.busySessions.contains(id) ||
-              _conn.inboxItemsFor(id).isNotEmpty) {
-            throw ProductException(strings.chatUiCompactionRevertBusy);
+          if (_compactionRevertSessionBlocker(strings) case final reason?) {
+            throw ProductException(reason);
           }
           await gateway.revertCompaction(id, compactionID);
         },

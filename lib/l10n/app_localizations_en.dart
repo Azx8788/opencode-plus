@@ -37742,6 +37742,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Wait until the conversation is idle and its queue is empty before undoing the compaction.';
 
   @override
+  String get chatUiCompactionRevertLegacy =>
+      'Only summaries from exact compaction can be undone.';
+
+  @override
+  String get chatUiCompactionRevertOlder =>
+      'Only the most recent completed compaction can be undone.';
+
+  @override
+  String get chatUiCompactionRevertReadOnly =>
+      'This conversation is read-only.';
+
+  @override
+  String get chatUiCompactionRevertStaged =>
+      'Resolve the staged turn revert first.';
+
+  @override
   String get chatUiCompactionRevertFailed =>
       'Could not confirm that the compaction was undone. Reload the conversation and try again.';
 
