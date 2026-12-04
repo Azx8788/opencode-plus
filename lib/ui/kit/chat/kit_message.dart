@@ -156,7 +156,8 @@ class KitMessage extends StatelessWidget {
 
   /// Something that happened during a turn that nobody typed ("Context
   /// added", "Instructions updated", a compaction summary). It does not end
-  /// the turn. One line; opens to [detail] when given.
+  /// the turn. One line; opens to [detail] when given, and offers [menu] on
+  /// long press whether or not it opens.
   const KitMessage.notice({
     super.key,
     required String this.text,
@@ -167,6 +168,7 @@ class KitMessage extends StatelessWidget {
     this.failed = false,
     this.expanded,
     this.onExpansionChanged,
+    this.menu = const <KitMenuItem>[],
     this.noticeKey,
   }) : kind = KitMessageKind.notice,
        compact = false,
@@ -178,7 +180,6 @@ class KitMessage extends StatelessWidget {
        body = null,
        attachments = const <KitAttachment>[],
        time = null,
-       menu = const <KitMenuItem>[],
        heading = null,
        took = null,
        working = false,
@@ -252,8 +253,9 @@ class KitMessage extends StatelessWidget {
   final KitAction? noteAction;
   final DateTime? noteSince;
 
-  /// prompt: Copy message, Edit and resend, Revert to here… Empty makes the
-  /// bubble inert.
+  /// prompt: Copy message, Edit and resend, Revert to here… notice: the one
+  /// thing its line can do (undo a compaction). Empty makes the bubble inert
+  /// and leaves a notice with only its fold, if any.
   final List<KitMenuItem> menu;
 
   /// notice, marker: the one line of words.
@@ -776,6 +778,7 @@ class _Fold extends StatefulWidget {
     this.trailing,
     this.railIcon,
     this.railMark,
+    this.menu = const <KitMenuItem>[],
   });
 
   /// The header's words and glyph, without the chevron. On a
@@ -791,6 +794,10 @@ class _Fold extends StatefulWidget {
 
   /// The header's semantic name.
   final String label;
+
+  /// Long-press (right-click, Shift+F10) actions on the line. A line with
+  /// neither a body nor a menu takes no gesture at all.
+  final List<KitMenuItem> menu;
 
   /// Null: a plain line that does not open.
   final Widget? body;
@@ -865,7 +872,7 @@ class _FoldState extends State<_Fold> with SingleTickerProviderStateMixin {
     // the rail can be placed from the tokens alone, no chevron (a tap opens
     // it), and the 48 dp target centred on the line. Off a timeline it is
     // the 48 dp line with the kit's chevron.
-    final wide = MediaQuery.textScalerOf(context).scale(1) >= _kWrapTextScale;
+    final wide = KitText.layoutScale(context) >= _kWrapTextScale;
     final stepHeight = onRail ? KitStepTimeline.stepLineHeight(context) : 0.0;
     final pad = onRail
         ? (stepHeight - MediaQuery.textScalerOf(context).scale(20)) / 2
@@ -897,31 +904,39 @@ class _FoldState extends State<_Fold> with SingleTickerProviderStateMixin {
         : tappable;
 
     final Widget header;
-    if (_opens) {
+    if (_opens || widget.menu.isNotEmpty) {
+      // The header owns both gestures: a tap opens (when there is a body) and
+      // a long press opens the menu. An outer detector would compete with
+      // KitTappable's own long-press recognizer.
       header = target(
         Semantics(
-          expanded: open,
+          expanded: _opens ? open : null,
           child: KitTappable(
             tappableKey: widget.foldKey,
-            onTap: _toggle,
+            onTap: _opens
+                ? _toggle
+                : () => showKitMenu(context, items: widget.menu),
+            menu: widget.menu,
             label: widget.label,
             shape: KitShape.tile,
             surface: KitSurfaceLevel.ground,
             child: lineBox(
-              Row(
-                children: [
-                  Expanded(child: widget.line),
-                  SizedBox(width: tokens.space1),
-                  _FirstLine(
-                    child: ExcludeSemantics(
-                      child: SizedBox.square(
-                        dimension: tokens.smallIconSize,
-                        child: KitSpin.chevron(expanded: open),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              _opens
+                  ? Row(
+                      children: [
+                        Expanded(child: widget.line),
+                        SizedBox(width: tokens.space1),
+                        _FirstLine(
+                          child: ExcludeSemantics(
+                            child: SizedBox.square(
+                              dimension: tokens.smallIconSize,
+                              child: KitSpin.chevron(expanded: open),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : widget.line,
             ),
           ),
         ),
@@ -962,16 +977,33 @@ class _FoldState extends State<_Fold> with SingleTickerProviderStateMixin {
 
     // One shape open or shut, so the header (and its focus) never remounts.
     final body = widget.body;
+    Widget? detail = body == null ? null : _Body(child: body);
+    if (detail != null && widget.menu.isNotEmpty) {
+      // The same actions are reachable on the expanded summary text, not
+      // just its header. Nested controls still own their own gestures.
+      detail = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onLongPressStart: (event) => showKitMenu(
+          context,
+          items: widget.menu,
+          position: event.globalPosition,
+        ),
+        onSecondaryTapUp: (event) => showKitMenu(
+          context,
+          items: widget.menu,
+          position: event.globalPosition,
+        ),
+        child: detail,
+      );
+    }
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         top,
-        if (open && body != null)
-          FadeTransition(
-            opacity: _fadeCurve,
-            child: _Body(child: body),
-          ),
+        if (open && detail != null)
+          FadeTransition(opacity: _fadeCurve, child: detail),
       ],
     );
     // The node goes around the whole step, outside the tap region (which
@@ -1140,7 +1172,7 @@ class _Notice extends StatelessWidget {
     final technical = message.technical?.trim();
     final hasTechnical = technical != null && technical.isNotEmpty;
     final tone = failed ? KitTextTone.primary : KitTextTone.secondary;
-    final wide = MediaQuery.textScalerOf(context).scale(1) >= _kWrapTextScale;
+    final wide = KitText.layoutScale(context) >= _kWrapTextScale;
 
     final label = [
       if (failed) l10n.kitMessageNoticeFailed,
@@ -1186,6 +1218,7 @@ class _Notice extends StatelessWidget {
       expanded: message.expanded,
       onExpansionChanged: message.onExpansionChanged,
       body: message.detail,
+      menu: message.menu,
       railIcon: onRail ? glyph : null,
       trailing: action == null
           ? null

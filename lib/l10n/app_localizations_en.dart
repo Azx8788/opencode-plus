@@ -17,7 +17,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appFontDescription =>
-      'Choose one font for the whole app, including chats and code. Default restores the original fonts.';
+      'Choose a typeface for the whole app. To change text size, go to Appearance → Text size.';
 
   @override
   String get appFontDefault => 'Default';
@@ -2353,6 +2353,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get queueStorageCountUnknown =>
       'Saved queued data could not be read. The number of queued prompts is unknown.';
+
+  @override
+  String get draftStorageUnreadable =>
+      'Saved drafts could not be read in full. Their total count is unknown.';
+
+  @override
+  String get draftStorageDiscardUnreadable =>
+      'This permanently deletes all saved drafts and their attachments from this device, including entries that cannot be read. Nothing on the server is affected.';
 
   @override
   String get codexConnectionVerified =>
@@ -23070,7 +23078,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatUiCompactConfirmBody =>
-      'Compact replaces earlier messages with a short summary to save space. It can\'t be undone.';
+      'This server only supports standard compaction, without summary instructions, exact turn retention, or undo. The original messages stay in history.';
 
   @override
   String get chatUiCompactConfirmAction => 'Compact conversation';
@@ -37701,4 +37709,109 @@ class AppLocalizationsEn extends AppLocalizations {
   String requestTimelineCount(int count) {
     return '$count requests in this window';
   }
+
+  @override
+  String get chatUiCompactionRevertAction => 'Undo this compaction';
+
+  @override
+  String get chatUiCompactionRevertTitle => 'Undo this compaction?';
+
+  @override
+  String get chatUiCompactionRevertBody =>
+      'Only this summary is removed. The model can read the earlier conversation again, and messages added later stay as they are.';
+
+  @override
+  String get chatUiCompactionRevertConfirm => 'Undo compaction';
+
+  @override
+  String get chatUiCompactionReverting => 'Undoing the compaction…';
+
+  @override
+  String get chatUiCompactionReverted => 'Compaction undone';
+
+  @override
+  String get chatUiCompactionRevertUnsupported =>
+      'This server cannot undo a compaction, so nothing was changed.';
+
+  @override
+  String get chatUiCompactionRevertStale =>
+      'Only the newest compaction can be undone. Reload the conversation and try again.';
+
+  @override
+  String get chatUiCompactionRevertBusy =>
+      'Wait until the conversation is idle and its queue is empty before undoing the compaction.';
+
+  @override
+  String get chatUiCompactionRevertLegacy =>
+      'Only summaries from exact compaction can be undone.';
+
+  @override
+  String get chatUiCompactionRevertOlder =>
+      'Only the most recent completed compaction can be undone.';
+
+  @override
+  String get chatUiCompactionRevertReadOnly =>
+      'This conversation is read-only.';
+
+  @override
+  String get chatUiCompactionRevertStaged =>
+      'Resolve the staged turn revert first.';
+
+  @override
+  String get chatUiCompactionRevertFailed =>
+      'Could not confirm that the compaction was undone. Reload the conversation and try again.';
+
+  @override
+  String get compactionExactBody =>
+      'Only older turns are summarized. The recent turns you keep stay intact. You can undo this compaction from its summary.';
+
+  @override
+  String get compactionKeepLabel => 'Recent turns to keep';
+
+  @override
+  String compactionKeepPreset(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Keep $count turns',
+      one: 'Keep 1 turn',
+      zero: 'Keep none',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String compactionKeepRange(int max) {
+    return 'Enter a number from 0 to $max.';
+  }
+
+  @override
+  String get compactionNoEarlierTurns =>
+      'There are no earlier turns to summarize. Try keeping fewer turns.';
+
+  @override
+  String get compactionInstructions => 'Summary instructions';
+
+  @override
+  String get compactionInstructionsHint =>
+      'For example: keep the decisions and omit the exploration.';
+
+  @override
+  String get compactionStagedRevert =>
+      'Resolve the staged turn revert before compacting.';
+
+  @override
+  String get compactionWaitForQueue =>
+      'Wait until the conversation is idle and its queue is empty.';
+
+  @override
+  String get compactionCheckBeforeRetry =>
+      'Check the conversation for this compaction before starting another.';
+
+  @override
+  String get compactionOptionsUnsupported =>
+      'This server no longer supports these compaction options. No standard compaction was sent.';
+
+  @override
+  String get compactionCopySummary => 'Copy summary';
 }

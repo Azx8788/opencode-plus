@@ -109,7 +109,7 @@ class MigrationRunner {
         return const DraftMigrationResult(alreadyComplete: true);
       }
       final original = draftStore.load();
-      if (!draftStore.readable) {
+      if (!draftStore.fullyReadable) {
         return const DraftMigrationResult(
           blocker: DraftMigrationBlocker.corruptDrafts,
         );
@@ -186,7 +186,7 @@ class MigrationRunner {
       }
       _checkOwner(profileId);
       final current = draftStore.load();
-      if (!draftStore.readable ||
+      if (!draftStore.fullyReadable ||
           jsonEncode(
                 current.map((key, draft) => MapEntry(key, draft.toJson())),
               ) !=

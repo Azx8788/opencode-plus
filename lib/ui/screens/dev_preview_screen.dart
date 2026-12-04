@@ -358,7 +358,7 @@ class _DevPreviewScreenState extends State<DevPreviewScreen> {
     // overflow.
     final roomy =
         KitLayout.windowOf(context) != KitWindow.compact ||
-        MediaQuery.textScalerOf(context).scale(1) < 1.3;
+        KitText.layoutScale(context) < 1.3;
     final conversation = widget.conversation;
     final restarts =
         conversation != null &&

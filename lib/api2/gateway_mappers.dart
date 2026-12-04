@@ -301,13 +301,16 @@ MessageWithParts mapApi2Message(String sessionID, Api2Message message) {
         type: 'v2:compaction',
         kind: message.status,
         text: switch (message.status) {
-          'completed' =>
-            message.summary?.isNotEmpty == true
-                ? message.summary!
-                : 'Conversation compacted.',
+          'completed' => message.summary ?? '',
           'failed' =>
             message.error?.message ?? 'Conversation compaction failed',
           _ => 'Compacting conversation…',
+        },
+        noticeMetadata: {
+          if (message.metadata?['ocPlusCompaction'] == 1 &&
+              message.status == 'completed')
+            'reversible': '1',
+          if (message.error?.type case final String type) 'errorCode': type,
         },
       );
     case Api2SyntheticMessage():

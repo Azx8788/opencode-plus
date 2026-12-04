@@ -16,9 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Fail closed: parallel Flutter test shards -> native checks -> parallel build
-  # targets -> official release. A failed or cancelled fan-out skips everything
-  # downstream.
+  # Fail closed: test the app and its optional server before either build,
+  # then release only after both builds pass.
   native:
     needs: [verify]
     # The Storage Access Framework root is the app's own directory, and the
@@ -169,8 +168,70 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  verify-compaction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: Apply the extension to the pinned OpenCode 2.1.1 source
+        run: bash tool/qa/prepare_opencode_compaction.sh "$RUNNER_TEMP/opencode-v2.1.1"
+      - name: Check the protocol, core and HTTP server
+        working-directory: ${{ runner.temp }}/opencode-v2.1.1
+        env:
+          HUSKY: "0"
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --backend=copyfile
+          git init -q
+          git add -- packages/client/src
+          bun run --cwd packages/client generate
+          git diff --exit-code -- packages/client/src
+          bun run --cwd packages/core typecheck
+          bun run --cwd packages/server typecheck
+          bun run --cwd packages/core test ./test/session-compact.test.ts ./test/session-compaction.test.ts ./test/session-native-compaction.test.ts ./test/session-execution.test.ts
+          cd packages/server
+          bun run ../core/script/test.ts ./test/plus-compaction.test.ts ./test/message.test.ts
+
+  package-compaction:
+    needs: [verify, native, verify-compaction]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: Apply the extension to the pinned OpenCode 2.1.1 source
+        run: bash tool/qa/prepare_opencode_compaction.sh "$RUNNER_TEMP/opencode-v2.1.1"
+      - name: Build a standalone server preview, not an in-app upgrade
+        working-directory: ${{ runner.temp }}/opencode-v2.1.1
+        env:
+          HUSKY: "0"
+          OPENCODE_VERSION: "2.1.1"
+          OPENCODE_CHANNEL: plus-compaction
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --backend=copyfile
+          bun run --cwd packages/cli build --target=opencode-linux-arm64 --skip-install --skip-web-ui
+          mkdir preview
+          install packages/cli/dist/cli-linux-arm64/bin/opencode preview/opencode-plus-compaction
+          install -m 644 LICENSE preview/LICENSE
+          preview/opencode-plus-compaction --version | grep -Fx 'opencode v2.1.1'
+          python3 "$GITHUB_WORKSPACE/tool/qa/smoke_opencode_compaction.py" preview/opencode-plus-compaction
+          (cd preview && sha256sum opencode-plus-compaction > SHA256SUMS)
+          tar -czf opencode-v2.1.1-plus-compaction-linux-arm64.tar.gz -C preview .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencode-v2.1.1-plus-compaction-linux-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/opencode-v2.1.1/opencode-v2.1.1-plus-compaction-linux-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
   package:
-    needs: [verify, native]
+    needs: [verify, native, verify-compaction]
     strategy:
       fail-fast: false
       # One target exists today; new ABIs/targets can be added independently.
@@ -340,7 +401,7 @@ jobs:
   # prerelease. Explicit version tags use the same gate and exact artifact.
   release:
     if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
-    needs: [native, verify, package]
+    needs: [package, package-compaction]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

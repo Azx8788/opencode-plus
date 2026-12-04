@@ -498,7 +498,7 @@ class _TurnFrameState extends State<_TurnFrame> {
 
     if (turn.blocks.isNotEmpty) {
       final blockGap = turn.compactTranscript ? tokens.space2 : tokens.space3;
-      Widget blocks = Column(
+      final blocks = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -508,19 +508,6 @@ class _TurnFrameState extends State<_TurnFrame> {
           ],
         ],
       );
-      if (hasMenu) {
-        // Inner parts with their own long-press (a tool row, selectable
-        // prose) win the gesture arena; the turn's menu takes the rest.
-        blocks = GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          excludeFromSemantics: true,
-          onLongPressStart: (details) =>
-              _openMenu(items: menuItems, position: details.globalPosition),
-          onSecondaryTapUp: (details) =>
-              _openMenu(items: menuItems, position: details.globalPosition),
-          child: blocks,
-        );
-      }
       add(blocks, tokens.space4);
     }
 
@@ -547,7 +534,7 @@ class _TurnFrameState extends State<_TurnFrame> {
         turn.live == null &&
         turn.phase == KitTurnPhase.stopped &&
         turn.stoppedAction == null &&
-        MediaQuery.textScalerOf(context).scale(1) < _kWrapTextScale;
+        KitText.layoutScale(context) < _kWrapTextScale;
     final phaseLine = turn.live != null
         ? _KitTurnLiveLine(live: turn.live!)
         : ends && !noteInFooter
@@ -607,20 +594,34 @@ class _TurnFrameState extends State<_TurnFrame> {
       KitTurnSegment.middle =>
         turn.compactTranscript ? tokens.space2 : tokens.space3,
     };
-    return Padding(
+    body = Padding(
       padding: EdgeInsetsDirectional.only(bottom: gapAfter),
-      child: Semantics(
-        key: turn.turnKey,
-        container: true,
-        explicitChildNodes: true,
-        customSemanticsActions: hasMenu
-            ? <CustomSemanticsAction, VoidCallback>{
-                for (final item in menuItems.where((item) => item.enabled))
-                  CustomSemanticsAction(label: item.label): () => _invoke(item),
-              }
-            : null,
+      child: body,
+    );
+    // The entire row, including its blank margins and footer, owns the
+    // fallback menu. Child controls with their own gestures still win.
+    if (hasMenu) {
+      body = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onLongPressStart: (details) =>
+            _openMenu(items: menuItems, position: details.globalPosition),
+        onSecondaryTapUp: (details) =>
+            _openMenu(items: menuItems, position: details.globalPosition),
         child: body,
-      ),
+      );
+    }
+    return Semantics(
+      key: turn.turnKey,
+      container: true,
+      explicitChildNodes: true,
+      customSemanticsActions: hasMenu
+          ? <CustomSemanticsAction, VoidCallback>{
+              for (final item in menuItems.where((item) => item.enabled))
+                CustomSemanticsAction(label: item.label): () => _invoke(item),
+            }
+          : null,
+      child: body,
     );
   }
 
@@ -735,8 +736,7 @@ class _TurnFrameState extends State<_TurnFrame> {
     final metaText = meta == null || meta.isEmpty
         ? null
         : KitText(meta, role: KitTextRole.caption, tone: KitTextTone.tertiary);
-    final stacked =
-        MediaQuery.textScalerOf(context).scale(1) >= _kWrapTextScale;
+    final stacked = KitText.layoutScale(context) >= _kWrapTextScale;
 
     final Widget row;
     if (note != null) {

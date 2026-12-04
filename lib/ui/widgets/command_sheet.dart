@@ -456,7 +456,7 @@ class _CommandSheetState extends State<CommandSheet> {
         ],
       );
     }
-    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    final largeText = KitText.layoutScale(context) >= 1.5;
     final height = (MediaQuery.sizeOf(context).height * (largeText ? .96 : .86))
         .floorToDouble();
     return SizedBox(

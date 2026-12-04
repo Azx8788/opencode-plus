@@ -2,6 +2,54 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.39+48 — 2026-12-04
+
+  * **Compaction menus explain when Undo is unavailable.** Long-press a
+    finished summary to copy it or see why it cannot be undone. For the newest
+    exact summary, wait until the conversation is idle and its queue is empty.
+
+## 0.3.38+47 — 2026-12-03
+
+  * **Exact, reversible manual compaction on the opt-in OpenCode 2.1.1 server.**
+    Add instructions for one summary and keep the last 0–100 complete turns
+    (default: 1). Long-press the latest supported summary to undo it without
+    losing conversation recorded before or after it. Stock servers still offer
+    their existing compaction, with separate confirmation. The app does not
+    replace its installed server for this feature.
+  * **One app text-size setting.** Settings → This app → Appearance controls
+    app text size. The font library still selects, imports, previews and
+    removes fonts. Android's system text scaling continues to apply.
+  * **Long-press the summary text or a turn's empty space.** Copy a summary
+    from its expanded text as well as its heading, and open a turn's actions
+    without having to hit its text.
+
+## 0.3.37+46 — 2026-11-30
+
+  * **Copy a compaction's summary from the line itself.** Long-press the
+    finished compaction line for Copy. Undoing a compaction stays hidden until
+    a server offers it: OpenCode 2.1 has no route for it, and a question that
+    can only end in "this server cannot do that" is worse than no item.
+  * **Long-press works again on rows that had nothing to say.** Every tappable
+    used to win the long-press gesture even with no menu, so a turn's Copy,
+    Fork and Revert menu could not be opened by long press on a phone. Rows
+    with nothing to do no longer take the gesture.
+  * **A text size for the font you chose.** Some faces draw their glyphs
+    smaller than the app's own and read as tiny text. Settings → This app →
+    App font now carries a size for each saved face (90 %–140 %), remembered
+    per face. Missing or still-loading faces leave the fallback at its normal
+    size. System large-text scaling keeps the same multiplier as before.
+  * **One unreadable server record no longer deletes the rest.** `oc.profiles`
+    was read as a whole; one bad row turned it into "no servers saved" and the
+    next save wrote that back. Rows are read one at a time now, and rows this
+    build cannot read are written back untouched.
+  * **Unreadable drafts survive ordinary edits.** Readable drafts stay usable;
+    unreadable records are written back and their attachment files are kept.
+    Privacy settings can explicitly clear even a broken draft index, while
+    removing one server preserves drafts owned by the others.
+  * **A conversation id cannot name a path outside a backup.** The backup's
+    file name now filters server-supplied ids into a single path segment, so
+    path separators cannot turn a conversation label into a filesystem path.
+
 ## 0.3.36+45 — 2026-11-30
 
   * **A phone chat header that leaves room for the conversation.** The project,

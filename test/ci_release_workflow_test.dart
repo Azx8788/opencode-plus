@@ -12,13 +12,14 @@ void main() {
       .cast<YamlMap>()
       .singleWhere((step) => step['name'] == name);
 
-  test('every test stage gates APK packaging without a skip-tests path', () {
-    expect(
-      jobs.keys,
-      unorderedEquals(['verify', 'native', 'package', 'release']),
-    );
+  test('every test stage gates both builds before release', () {
+    const testJobs = ['verify', 'native', 'verify-compaction'];
+    const buildJobs = ['package', 'package-compaction'];
+    expect(jobs.keys, unorderedEquals([...testJobs, ...buildJobs, 'release']));
     expect(jobs['native']['needs'], ['verify']);
-    expect(jobs['package']['needs'], unorderedEquals(['verify', 'native']));
+    for (final job in buildJobs) {
+      expect(jobs[job]['needs'], unorderedEquals(testJobs), reason: job);
+    }
     expect(jobs['verify']['strategy']['fail-fast'], isFalse);
     expect(
       (jobs['verify']['strategy']['matrix']['shard'] as YamlList).length,
@@ -29,11 +30,8 @@ void main() {
       (jobs['package']['strategy']['matrix']['target'] as YamlList).length,
       greaterThanOrEqualTo(1),
     );
-    expect(
-      jobs['release']['needs'],
-      unorderedEquals(['verify', 'native', 'package']),
-    );
-    for (final job in ['verify', 'native', 'package']) {
+    expect(jobs['release']['needs'], unorderedEquals(buildJobs));
+    for (final job in [...testJobs, ...buildJobs]) {
       expect(jobs[job]['if'], isNull);
       expect(jobs[job]['continue-on-error'], isNull);
       for (final entry in jobs[job]['steps'] as YamlList) {
@@ -53,6 +51,16 @@ void main() {
       )['run'],
       contains('UnitTest'),
     );
+    final serverChecks = step(
+      'verify-compaction',
+      'Check the protocol, core and HTTP server',
+    );
+    expect(serverChecks['if'], isNull);
+    expect(
+      serverChecks['run'],
+      contains('bun run --cwd packages/core typecheck'),
+    );
+    expect(serverChecks['run'], contains('./test/plus-compaction.test.ts'));
   });
 
   test(

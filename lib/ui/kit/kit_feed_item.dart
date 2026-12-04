@@ -170,7 +170,7 @@ class KitFeedItem extends StatelessWidget {
   /// word in ink and the project under it. The lamp is the only colour.
   Widget _buildSignal(BuildContext context) {
     final tokens = KitTokens.of(context);
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final large = KitText.layoutScale(context) > 1.3;
     final titleStyle = KitText.styleOf(context, KitTextRole.rowTitle);
     final firstLine = MediaQuery.textScalerOf(
       context,
@@ -372,7 +372,7 @@ class KitFeedItem extends StatelessWidget {
     final state = this.state;
     final time = this.time;
     // From 1.3x text the lines take a second line, so nothing is cut.
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final large = KitText.layoutScale(context) > 1.3;
     final base = KitText.styleOf(
       context,
       KitTextRole.secondary,

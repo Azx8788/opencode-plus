@@ -297,6 +297,11 @@ sealed class Api2Event {
         return _compaction(Api2Phase.ended, d);
       case 'session.compaction.failed':
         return _compaction(Api2Phase.failed, d);
+      case 'session.compaction.reverted':
+        return Api2CompactionRevertedEvent(
+          sessionID: _asString(d['sessionID']) ?? '',
+          compactionID: _asString(d['compactionID']) ?? '',
+        );
       case 'session.revert.staged':
         return Api2SessionRevertEvent(
           phase: Api2Phase.staged,
@@ -877,6 +882,15 @@ class Api2SessionCompactionEvent extends Api2Event {
     this.text,
     this.error,
   });
+}
+
+class Api2CompactionRevertedEvent extends Api2Event {
+  const Api2CompactionRevertedEvent({
+    required this.sessionID,
+    required this.compactionID,
+  });
+  final String sessionID;
+  final String compactionID;
 }
 
 /// `session.revert.{staged|cleared|committed}`.

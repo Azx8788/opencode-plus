@@ -130,12 +130,174 @@ mixin _Api2SessionOps on _Api2Core {
     String id, {
     required String providerID,
     required String modelID,
-  }) => _guard(
-    'Could not compact the session',
-    // Lossy: v2 compaction has no provider/model pair; the session's own
-    // compaction agent handles it.
-    () => _transport.postJson('/session/$id/compact', body: const {}),
+    CompactionOptions? options,
+  }) => _guard('Could not compact the session', () async {
+    final sessionPath = '/session/${Uri.encodeComponent(id)}';
+    final location = _loc();
+    if (options == null) {
+      await _transport.postJson(
+        '$sessionPath/compact',
+        body: const {},
+        query: location,
+      );
+      return;
+    }
+    final instructions = options.instructions.trim();
+    if (options.retainTurns < 0 ||
+        options.retainTurns > CompactionOptions.maxRetainTurns ||
+        instructions.length > CompactionOptions.maxInstructionsLength ||
+        !options.requestID.startsWith('msg_')) {
+      throw const ProductException('Invalid compaction options');
+    }
+    final support = await _readCompactionState(id, location);
+    if (support == null || options.retainTurns > support.maxRetainTurns) {
+      throw const ProductException(
+        'This server does not support these compaction options',
+      );
+    }
+    if (location['location[directory]'] != client.directory ||
+        location['location[workspace]'] != client.workspace) {
+      throw const ProductException('The session location changed');
+    }
+    final Map<String, dynamic> data;
+    try {
+      data = _dataMap(
+        await _transport.postJson(
+          '$sessionPath/compaction',
+          query: location,
+          body: {
+            'id': options.requestID,
+            if (instructions.isNotEmpty) 'instructions': instructions,
+            'retain': {'mode': 'turn', 'turns': options.retainTurns},
+          },
+        ),
+      );
+    } on Api2Error catch (error) {
+      final failure = switch ((error.tag, error.body?['kind'])) {
+        ('InvalidRequestError', 'nothing_to_compact') =>
+          CompactionStartFailure.noEarlierTurns,
+        ('InvalidRequestError', 'staged_revert') =>
+          CompactionStartFailure.stagedRevert,
+        ('SessionBusyError', _) => CompactionStartFailure.busy,
+        ('ConflictError', _) => CompactionStartFailure.conflict,
+        _ when _noCompactionRoute(error) => CompactionStartFailure.unsupported,
+        _ => null,
+      };
+      if (failure == null) rethrow;
+      throw CompactionStartException(failure, cause: error);
+    }
+    final payload = data['payload'];
+    final retain = payload is Map ? payload['retain'] : null;
+    if (data['id'] != options.requestID ||
+        data['type'] != 'compaction' ||
+        data['sessionID'] != id ||
+        retain is! Map ||
+        retain['mode'] != 'turn' ||
+        retain['turns'] != options.retainTurns ||
+        (payload['instructions'] ?? '') != instructions) {
+      throw const ProductException(
+        'Could not verify that the server accepted the compaction options',
+      );
+    }
+  });
+
+  @override
+  Future<CompactionState?> loadCompactionState(String sessionID) => _guard(
+    'Could not check compaction support',
+    () => _readCompactionState(sessionID, _loc()),
   );
+
+  static bool _noCompactionRoute(Api2Error error) =>
+      error.statusCode == 405 ||
+      error.statusCode == 501 ||
+      (error.statusCode == 404 && (error.tag ?? '').isEmpty);
+
+  Future<CompactionState?> _readCompactionState(
+    String sessionID,
+    Map<String, dynamic> location,
+  ) async {
+    try {
+      final body = _dataMap(
+        await _transport.getJson(
+          '/session/${Uri.encodeComponent(sessionID)}/compaction',
+          query: location,
+        ),
+      );
+      final max = body['maxRetainTurns'];
+      final id = body['compactionID'];
+      if (body['version'] != CompactionState.protocolVersion ||
+          max is! int ||
+          max < 1 ||
+          (id != null && (id is! String || id.isEmpty))) {
+        throw const ProductException(
+          'Could not verify the server compaction protocol',
+        );
+      }
+      return CompactionState(maxRetainTurns: max, compactionID: id as String?);
+    } on Api2Error catch (error) {
+      if (_noCompactionRoute(error)) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> revertCompaction(String sessionID, String compactionID) async {
+    if (sessionID.isEmpty || compactionID.isEmpty) {
+      throw const CompactionRevertException(CompactionRevertFailure.stale);
+    }
+    try {
+      final location = _loc();
+      final state = await _readCompactionState(sessionID, location);
+      if (state == null) {
+        throw const CompactionRevertException(
+          CompactionRevertFailure.unsupported,
+        );
+      }
+      if (state.compactionID != compactionID ||
+          location['location[directory]'] != client.directory ||
+          location['location[workspace]'] != client.workspace) {
+        throw const CompactionRevertException(CompactionRevertFailure.stale);
+      }
+      await _transport.postJson(
+        '/session/${Uri.encodeComponent(sessionID)}/compaction/'
+        '${Uri.encodeComponent(compactionID)}/revert',
+        body: const {},
+        query: location,
+      );
+      final after = await _readCompactionState(sessionID, location);
+      if (after == null || after.compactionID == compactionID) {
+        throw const CompactionRevertException(CompactionRevertFailure.failed);
+      }
+    } on Api2Error catch (error) {
+      if (_noCompactionRoute(error)) {
+        throw CompactionRevertException(
+          CompactionRevertFailure.unsupported,
+          cause: error,
+        );
+      }
+      if (error.statusCode == 409) {
+        throw CompactionRevertException(
+          CompactionRevertFailure.busy,
+          cause: error,
+        );
+      }
+      if (error.statusCode == 404) {
+        throw CompactionRevertException(
+          CompactionRevertFailure.stale,
+          cause: error,
+        );
+      }
+      throw CompactionRevertException(
+        CompactionRevertFailure.failed,
+        cause: error,
+      );
+    } on ProductException catch (error) {
+      throw CompactionRevertException(
+        CompactionRevertFailure.failed,
+        cause: error,
+      );
+    }
+  }
 
   @override
   Future<void> addSessionLocationReminder(String sessionID, String directory) =>

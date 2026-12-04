@@ -55,10 +55,12 @@ class DraftPhotoRecovery {
     if (!drafts.readable) return DraftPhotoRecoveryResult.retryRequired;
     if (!await drafts.save(
       SessionDraftStore.withoutProfile(drafts.load(), photo.profileID),
+      removeProfileID: photo.profileID,
     )) {
       return DraftPhotoRecoveryResult.retryRequired;
     }
-    if (!await vault.collect({}, owner: photo.profileID)) {
+    if (!drafts.canCollectAttachments(owner: photo.profileID) ||
+        !await vault.collect({}, owner: photo.profileID)) {
       return DraftPhotoRecoveryResult.retryRequired;
     }
     await photos.discard(photo.id);

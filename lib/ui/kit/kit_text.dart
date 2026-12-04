@@ -259,6 +259,18 @@ class KitText extends StatelessWidget {
     return TextScaler.linear(scale > max ? max : scale);
   }
 
+  /// How much larger than designed the text under [context] is: what every
+  /// "stack this at large text" threshold compares against, read the way
+  /// [appScaler] reads it.
+  ///
+  /// `scale(1)` is the phone's own font scale even on Android 14's
+  /// non-linear curve, which runs straight from zero to its first point
+  /// (8 sp): 2.0 at 200 %. A body-size probe answers less there (1.7 at
+  /// 200 %), which left the app root and these thresholds short of the size
+  /// the person chose.
+  static double layoutScale(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1);
+
   /// The app root's text scale: [appScaler] with the person's own text size
   /// ([size], Settings > Appearance > Text size) easing in on a change.
   static Widget appScale({

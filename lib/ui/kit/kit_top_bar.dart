@@ -639,7 +639,7 @@ class _KitTopBarTitle extends StatelessWidget {
   Widget _titleText(BuildContext context) {
     final reduced = KitMotion.reduced(context);
     final phone = KitLayout.windowOf(context) == KitWindow.compact;
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final large = KitText.layoutScale(context) >= 1.3;
     final oneLine = phone && !large;
     final text = AnimatedSwitcher(
       duration: reduced ? Duration.zero : KitMotion.quick,

@@ -161,7 +161,7 @@ class _AppFontScreenState extends State<AppFontScreen> {
                 selectable: false,
                 interactive: false,
               ),
-              SizedBox(height: tokens.space4),
+              SizedBox(height: tokens.space5),
               KitText(copy.appFontFileHelp, role: KitTextRole.secondary),
               SizedBox(height: tokens.space2),
               KitButton.secondary(

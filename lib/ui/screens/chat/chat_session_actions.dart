@@ -343,33 +343,112 @@ extension _ChatSessionActions on _ChatScreenState {
     return true;
   }
 
-  Future<void> _compact() async {
-    if (!_supportsSessionCompact) return;
-    final model = _conn.modelForSession(widget.sessionID);
-    if (model == null && !_conn.serverOwnsSessionSelection) {
-      _showActionError(
-        _chatL10n(context).chatUiSelectAModelBeforeCompactingThisSession,
-      );
-      return;
+  /// Keep Undo visible even when it is unavailable, so Copy alone is not
+  /// mistaken for a broken long-press menu. The server still decides which
+  /// checkpoint can be undone and whether the session is idle.
+  String? _compactionRevertDisabledReason(int index, Part summary) {
+    final copy = _chatL10n(context);
+    if (summary.noticeMetadata['reversible'] != '1') {
+      return copy.chatUiCompactionRevertLegacy;
     }
+    if (_watching || _conn.isIsolated) {
+      return copy.chatUiCompactionRevertReadOnly;
+    }
+    if (_conn.repository == null) {
+      return copy.chatUiNotConnectedToTheServerRightNow;
+    }
+    if (!_supportsSessionCompact || _conn.repository is! CompactionGateway) {
+      return copy.chatUiCompactionRevertUnsupported;
+    }
+    for (var later = index + 1; later < _messages.length; later += 1) {
+      final next = v2VariantPart(_messages[later]);
+      if (next?.type == 'v2:compaction' && next?.toolName == 'completed') {
+        return copy.chatUiCompactionRevertOlder;
+      }
+    }
+    return _compactionRevertSessionBlocker(copy);
+  }
+
+  String? _compactionRevertSessionBlocker(AppLocalizations copy) {
+    if (_conn.busySessions.contains(widget.sessionID) ||
+        _conn.inboxItemsFor(widget.sessionID).isNotEmpty) {
+      return copy.chatUiCompactionRevertBusy;
+    }
+    if (_conn.sessionsById[widget.sessionID]?.stagedRevert != null) {
+      return copy.chatUiCompactionRevertStaged;
+    }
+    return null;
+  }
+
+  Future<void> _revertCompaction(String compactionID) async {
+    if (_watching || _conn.isIsolated || !_supportsSessionCompact) return;
     final strings = _chatL10n(context);
+    final location = _conn.locationRevision;
+    final profile = _conn.profile?.id;
+    final id = widget.sessionID;
     try {
-      // Asked first; the sheet shows progress while the request runs and
-      // keeps the question open with Try again if it fails.
+      final repository = await _requireActionRepository();
+      bool sameScope() =>
+          mounted &&
+          !_watching &&
+          widget.sessionID == id &&
+          _conn.profile?.id == profile &&
+          _conn.locationRevision == location &&
+          identical(_conn.repository, repository);
+      if (!sameScope()) return;
+      final gateway = repository is CompactionGateway
+          ? repository as CompactionGateway
+          : null;
+      final state = await gateway?.loadCompactionState(id);
+      if (!mounted || !sameScope()) return;
+      if (gateway == null || state == null) {
+        _showComposerNote(strings.chatUiCompactionRevertUnsupported);
+        return;
+      }
+      if (_compactionRevertSessionBlocker(strings) case final reason?) {
+        _showComposerNote(reason);
+        return;
+      }
+      if (state.compactionID != compactionID) {
+        _showComposerNote(strings.chatUiCompactionRevertStale);
+        await _load(resetHistory: true);
+        return;
+      }
       final confirmed = await showKitConfirm(
         context,
-        icon: AppIconography.collapse,
-        title: strings.chatUiCompactConfirmTitle,
-        body: strings.chatUiCompactConfirmBody,
-        confirmLabel: strings.chatUiCompactConfirmAction,
+        icon: AppIconography.history,
+        title: strings.chatUiCompactionRevertTitle,
+        body: strings.chatUiCompactionRevertBody,
+        confirmLabel: strings.chatUiCompactionRevertConfirm,
+        kind: KitConfirmKind.destructive,
         action: () async {
-          final repository = await _requireActionRepository();
-          await repository.compactSession(
-            widget.sessionID,
-            providerID: model?.providerID ?? '',
-            modelID: model?.modelID ?? '',
-          );
+          if (!sameScope()) {
+            throw ProductException(strings.activeContextChanged);
+          }
+          if (_compactionRevertSessionBlocker(strings) case final reason?) {
+            throw ProductException(reason);
+          }
+          await gateway.revertCompaction(id, compactionID);
         },
+      );
+      if (!confirmed || !sameScope()) return;
+      _showComposerNote(strings.chatUiCompactionReverted);
+      _conn.compactionHistoryChanged(id);
+    } catch (error) {
+      if (mounted) _showActionError(error);
+    }
+  }
+
+  Future<void> _compact() async {
+    if (!_supportsSessionCompact) return;
+    try {
+      final confirmed = await showSessionCompaction(
+        context,
+        controller: _conn,
+        sessionID: widget.sessionID,
+        knownTurns: _visibleHistory.where(_isPrompt).length,
+        historyComplete:
+            !_loading && _olderCursor == null && !_olderNeedsReload,
       );
       if (!confirmed || !mounted) return;
       _showComposerNote(_chatL10n(context).chatUiCompactionStarted);
