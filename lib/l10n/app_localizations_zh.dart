@@ -35696,4 +35696,59 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get compactionCopySummary => '复制摘要';
+
+  @override
+  String get compactionBackupIntro =>
+      '压缩前会先完整保存这段对话的副本。不满意时可从副本继续；原对话和之后新增的消息都会保留。';
+
+  @override
+  String get chatCompactionBackupUnsupported => '此服务器不支持压缩前保存副本，因此没有压缩。';
+
+  @override
+  String get chatCompactionBackupForkFailed => '无法保存这段对话的副本，因此没有压缩。';
+
+  @override
+  String get chatCompactionBackupUnverified => '无法确认副本完整，因此没有压缩。';
+
+  @override
+  String get chatCompactionBackupNotSaved => '副本已创建，但没能保存它的入口，因此没有压缩。';
+
+  @override
+  String get chatCompactionBackupChanged => '保存副本时对话有了变化，因此没有压缩。请再试一次。';
+
+  @override
+  String get chatCompactionBackupSaved => '已保存压缩前的副本';
+
+  @override
+  String get chatCompactionBackupResume => '从副本继续';
+
+  @override
+  String get chatCompactionBackupBusy => '当前回合结束后才能打开副本。';
+
+  @override
+  String get chatCompactionBackupFailedNote => '上次压缩没有完成；副本仍可继续。';
+
+  @override
+  String get chatCompactionBackupResumeTitle => '从压缩前的副本继续？';
+
+  @override
+  String get chatCompactionBackupResumeBody =>
+      '将打开压缩前保存的副本。原对话和压缩后新增的消息都留在这里，不会合并到副本。';
+
+  @override
+  String get chatCompactionBackupMissing => '找不到压缩前的副本，可能已被删除。';
+
+  @override
+  String get chatCompactionBackupMismatch => '这个会话不是本次压缩保存的副本，未打开。';
+
+  @override
+  String chatCompactionBackupFrom(String title) {
+    return '压缩前的副本 · 来自「$title」';
+  }
+
+  @override
+  String get chatCompactionBackupFromUnknown => '压缩前的副本';
+
+  @override
+  String get chatCompactionBackupOpenCompacted => '查看压缩版';
 }

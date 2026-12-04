@@ -128,6 +128,7 @@ Session mapApi2Session(Api2Session session) => Session(
   parentID: session.parentID,
   forkedFromID: session.fork?.sessionID,
   forkBoundaryMessageID: session.fork?.boundary?.messageID,
+  forkBoundaryType: session.fork?.boundary?.type,
   directory: session.location?.directory,
   path: session.subpath?.isNotEmpty == true ? session.subpath : null,
   reverted: session.reverted,

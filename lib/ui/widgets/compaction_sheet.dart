@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/compaction_backup.dart';
 import '../../domain/product_repository.dart';
 import '../../domain/server_gateway.dart';
 import '../../l10n/app_localizations.dart';
@@ -19,11 +20,18 @@ Future<bool> showSessionCompaction(
   required String sessionID,
   required int knownTurns,
   required bool historyComplete,
+  String? Function()? lastMessageID,
   Key? confirmKey,
 }) async {
   final copy = AppLocalizations.of(context);
   if (controller.isIsolated || !controller.capabilities.sessionCompact) {
     return false;
+  }
+  if (!controller.capabilities.sessionFork) {
+    throw ProductException(copy.chatCompactionBackupUnsupported);
+  }
+  if ((controller.profile?.id ?? '').isEmpty) {
+    throw ProductException(copy.e7SharedOpenCodeIsReconnectingTryAgain);
   }
   final location = controller.locationRevision;
   final profile = controller.profile?.id;
@@ -57,6 +65,9 @@ Future<bool> showSessionCompaction(
   if (!context.mounted) return false;
   guard();
 
+  CompactionBackup? prepared;
+  String? preparedFor;
+
   Future<void> send(CompactionOptions? options) async {
     guard();
     final model = controller.modelForSession(sessionID);
@@ -65,19 +76,85 @@ Future<bool> showSessionCompaction(
         copy.chatUiSelectAModelBeforeCompactingThisSession,
       );
     }
-    await repository!.compactSession(
-      sessionID,
-      providerID: model?.providerID ?? '',
-      modelID: model?.modelID ?? '',
-      options: options,
-    );
+    if (!controller.capabilities.sessionFork) {
+      throw ProductException(copy.chatCompactionBackupUnsupported);
+    }
+    final profileID = controller.profile?.id ?? '';
+    if (profileID.isEmpty) {
+      throw ProductException(copy.e7SharedOpenCodeIsReconnectingTryAgain);
+    }
+    // A queued prompt may not have been read into this page yet. Read it
+    // before the copy exists: a copy that leaves a waiting prompt out would
+    // make "restore" silently lose that prompt.
+    if (controller.capabilities.inbox) {
+      try {
+        await controller.refreshInbox(sessionID);
+      } catch (error) {
+        throw ProductException(
+          '${copy.chatCompactionBackupUnverified} '
+          '${productErrorText(error, l10n: copy)}',
+        );
+      }
+      guard();
+    }
+
+    final attempt = options?.requestID ?? 'legacy';
+    var backup = prepared;
+    if (backup == null || preparedFor != attempt) {
+      try {
+        backup = await createCompactionBackup(
+          repository: repository!,
+          store: controller.compactionBackups,
+          profileID: profileID,
+          sessionID: sessionID,
+          expectedBoundaryMessageID: lastMessageID?.call(),
+          requestID: options?.requestID,
+          retainTurns: options?.retainTurns,
+          instructions: options?.instructions ?? '',
+        );
+      } on CompactionBackupException catch (error) {
+        throw ProductException(_compactionBackupFailureText(copy, error));
+      }
+      prepared = backup;
+      preparedFor = attempt;
+    }
+    // The copy is what the person agreed to. If the conversation moved
+    // while it was being made, stop here instead of compacting under it.
+    guard();
+    try {
+      await repository!.compactSession(
+        sessionID,
+        providerID: model?.providerID ?? '',
+        modelID: model?.modelID ?? '',
+        options: options,
+      );
+      try {
+        await controller.compactionBackups.markSubmitted(
+          profileID,
+          backup.backupID,
+        );
+      } on Object {
+        // The record already exists; the status is only a label.
+      }
+    } catch (error) {
+      try {
+        await controller.compactionBackups.markFailed(
+          profileID,
+          backup.backupID,
+        );
+      } on Object {
+        // Keep the original failure: the copy remains usable.
+      }
+      rethrow;
+    }
   }
 
   if (support == null) {
     return showKitConfirm(
       context,
       title: copy.chatUiCompactConfirmTitle,
-      body: copy.chatUiCompactConfirmBody,
+      body:
+          '${copy.chatUiCompactConfirmBody}\n\n${copy.compactionBackupIntro}',
       icon: AppIconography.collapse,
       confirmLabel: copy.chatUiCompactConfirmAction,
       confirmKey: confirmKey,
@@ -231,6 +308,8 @@ class _CompactionSheetState extends State<_CompactionSheet> {
             children: [
               KitText(copy.compactionExactBody),
               SizedBox(height: space),
+              KitText(copy.compactionBackupIntro),
+              SizedBox(height: space),
               Wrap(
                 spacing: space,
                 runSpacing: space,
@@ -289,3 +368,14 @@ class _CompactionSheetState extends State<_CompactionSheet> {
     );
   }
 }
+
+String _compactionBackupFailureText(
+  AppLocalizations copy,
+  CompactionBackupException error,
+) => switch (error.reason) {
+  CompactionBackupFailure.forkFailed => copy.chatCompactionBackupForkFailed,
+  CompactionBackupFailure.linkMissing ||
+  CompactionBackupFailure.notLinked => copy.chatCompactionBackupUnverified,
+  CompactionBackupFailure.changed => copy.chatCompactionBackupChanged,
+  CompactionBackupFailure.notSaved => copy.chatCompactionBackupNotSaved,
+};

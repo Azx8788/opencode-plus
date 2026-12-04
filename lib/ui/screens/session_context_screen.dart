@@ -392,6 +392,12 @@ class _SessionContextScreenState extends State<SessionContextScreen> {
             )
             .length,
         historyComplete: !_hasOlder && !_loading && _error == null,
+        lastMessageID: () {
+          for (final message in _messages.reversed) {
+            if (!message.info.id.startsWith('local-')) return message.info.id;
+          }
+          return null;
+        },
         confirmKey: const Key('session-context-compact-confirm'),
       );
       if (started && mounted && _sameLocation) {

@@ -10387,5 +10387,22 @@
   "compactionWaitForQueue": "请等到对话空闲且队列清空。",
   "compactionCheckBeforeRetry": "请先检查对话里是否已有这次压缩，再发起新的压缩。",
   "compactionOptionsUnsupported": "此服务器已不支持这些压缩选项，未发送普通压缩请求。",
-  "compactionCopySummary": "复制摘要"
+  "compactionCopySummary": "复制摘要",
+  "compactionBackupIntro": "压缩前会先完整保存这段对话的副本。不满意时可从副本继续；原对话和之后新增的消息都会保留。",
+  "chatCompactionBackupUnsupported": "此服务器不支持压缩前保存副本，因此没有压缩。",
+  "chatCompactionBackupForkFailed": "无法保存这段对话的副本，因此没有压缩。",
+  "chatCompactionBackupUnverified": "无法确认副本完整，因此没有压缩。",
+  "chatCompactionBackupNotSaved": "副本已创建，但没能保存它的入口，因此没有压缩。",
+  "chatCompactionBackupChanged": "保存副本时对话有了变化，因此没有压缩。请再试一次。",
+  "chatCompactionBackupSaved": "已保存压缩前的副本",
+  "chatCompactionBackupResume": "从副本继续",
+  "chatCompactionBackupBusy": "当前回合结束后才能打开副本。",
+  "chatCompactionBackupFailedNote": "上次压缩没有完成；副本仍可继续。",
+  "chatCompactionBackupResumeTitle": "从压缩前的副本继续？",
+  "chatCompactionBackupResumeBody": "将打开压缩前保存的副本。原对话和压缩后新增的消息都留在这里，不会合并到副本。",
+  "chatCompactionBackupMissing": "找不到压缩前的副本，可能已被删除。",
+  "chatCompactionBackupMismatch": "这个会话不是本次压缩保存的副本，未打开。",
+  "chatCompactionBackupFrom": "压缩前的副本 · 来自「{title}」",
+  "chatCompactionBackupFromUnknown": "压缩前的副本",
+  "chatCompactionBackupOpenCompacted": "查看压缩版"
 }

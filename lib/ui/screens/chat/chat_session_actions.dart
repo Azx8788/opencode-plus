@@ -293,6 +293,82 @@ extension _ChatSessionActions on _ChatScreenState {
     throw ProductException(_conn.connectionError ?? reconnecting);
   }
 
+  /// "Continue from the copy": opens the fork made just before this
+  /// conversation was compacted. The original conversation and anything
+  /// added to it after the compaction are left alone; nothing is merged
+  /// and no message is deleted.
+  Future<void> _resumeCompactionBackup() async {
+    if (_conn.isIsolated || _watching) return;
+    final strings = _chatL10n(context);
+    final profileID = _conn.profile?.id ?? '';
+    final record = _conn.compactionBackups.latestFor(
+      profileID,
+      widget.sessionID,
+    );
+    if (record == null) {
+      _showActionError(ProductException(strings.chatCompactionBackupMissing));
+      return;
+    }
+    if (_conn.busySessions.contains(widget.sessionID)) {
+      _showComposerNote(strings.chatCompactionBackupBusy);
+      return;
+    }
+    final location = _conn.locationRevision;
+    final identity = (_conn.profile?.id, _conn.profile?.baseUrl);
+    final confirmed = await showKitConfirm(
+      context,
+      title: strings.chatCompactionBackupResumeTitle,
+      body: strings.chatCompactionBackupResumeBody,
+      confirmLabel: strings.chatCompactionBackupResume,
+      icon: AppIconography.restore,
+      confirmKey: const ValueKey('compaction-backup-resume-confirm'),
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final repository = await _requireActionRepository();
+      final target = await repository.getSessionDetails(record.backupID);
+      if (!mounted) return;
+      final latest = _conn.compactionBackups.latestFor(
+        profileID,
+        widget.sessionID,
+      );
+      if (location != _conn.locationRevision ||
+          identity != (_conn.profile?.id, _conn.profile?.baseUrl) ||
+          latest?.backupID != record.backupID) {
+        _showActionError(ProductException(strings.activeContextChanged));
+        return;
+      }
+      if (target.forkedFromID != widget.sessionID ||
+          target.forkBoundaryMessageID != record.boundaryMessageID ||
+          target.forkBoundaryType != 'through') {
+        _showActionError(
+          ProductException(strings.chatCompactionBackupMismatch),
+        );
+        return;
+      }
+      if (_conn.busySessions.contains(widget.sessionID)) {
+        _showComposerNote(strings.chatCompactionBackupBusy);
+        return;
+      }
+      if (!await _persistDraft() || !mounted) return;
+      await _landInFork(record.backupID);
+    } catch (error) {
+      if (!mounted) return;
+      _showActionError(
+        _backupIsMissing(error)
+            ? ProductException(strings.chatCompactionBackupMissing)
+            : error,
+      );
+    }
+  }
+
+  /// The server answered 404 for the copy (deleted elsewhere), rather than
+  /// this device simply being unable to reach it.
+  static bool _backupIsMissing(Object error) {
+    final cause = error is ProductException ? error.cause : error;
+    return cause is Api2Error && cause.isNotFound;
+  }
+
   Future<void> _openTimeline() async {
     if (_messages.isEmpty) return;
     // A prompt's own Fork in the timeline lands like every fork (P10.2).
@@ -439,6 +515,16 @@ extension _ChatSessionActions on _ChatScreenState {
     }
   }
 
+  /// The newest server-recorded message the person can see, for proving the
+  /// copy was cut through it. Local optimistic prompts are not on the server
+  /// yet and are not a boundary.
+  String? _lastRecordedMessageID() {
+    for (final message in _visibleHistory.toList().reversed) {
+      if (!message.info.id.startsWith('local-')) return message.info.id;
+    }
+    return null;
+  }
+
   Future<void> _compact() async {
     if (!_supportsSessionCompact) return;
     try {
@@ -449,6 +535,7 @@ extension _ChatSessionActions on _ChatScreenState {
         knownTurns: _visibleHistory.where(_isPrompt).length,
         historyComplete:
             !_loading && _olderCursor == null && !_olderNeedsReload,
+        lastMessageID: _lastRecordedMessageID,
       );
       if (!confirmed || !mounted) return;
       _showComposerNote(_chatL10n(context).chatUiCompactionStarted);

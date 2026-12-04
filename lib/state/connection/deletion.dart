@@ -210,6 +210,9 @@ extension _ConnectionControllerDeletionImpl on ConnectionController {
       await _sessionPins.drain(profileId);
     } catch (_) {}
     try {
+      await compactionBackups.drain(profileId);
+    } catch (_) {}
+    try {
       await sessionAutoApproval.drain(profileId);
     } catch (_) {}
     try {
@@ -220,6 +223,7 @@ extension _ConnectionControllerDeletionImpl on ConnectionController {
     _sessionTailCache.forget(profileId);
     await _sessionInventoryCache.drain(profileId);
     _sessionInventoryCache.forget(profileId);
+    compactionBackups.forget(profileId);
     final scopedKeys = store.profileScopedPreferenceKeys(profileId);
     // Retain these owners through a failed row/Keystore commit as well as
     // through queue preflight. ProfileStore sweeps them after the row commits.

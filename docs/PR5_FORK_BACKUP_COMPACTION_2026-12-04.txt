@@ -1,0 +1,59 @@
+PR5 压缩前副本（fork-before-compact）交接
+日期：2026-12-04
+分支：feature/fork-backup-compaction-20261204
+基线：caddc39（PR #5 的 audit/full-review-20261130）
+
+一、目标
+压缩前先把整段对话分叉成副本；不满意时打开副本继续，原对话与压缩后新增消息都保留。
+不把历史写回原会话，不依赖服务端撤回路由。
+
+二、流程
+1. 聊天菜单、/compact、上下文页仍走同一个 showSessionCompaction 确认。
+2. 用户确认后：
+   - 刷新当前会话的 inbox；忙碌、队列非空、暂存回合撤销、连接/位置变化时停止。
+   - 调用 v2.1.1 的 POST /session/{id}/fork，边界为 through。
+   - 回读副本：forkedFromID 必须等于原会话，forkBoundaryType 必须为 through，
+     边界消息必须等于确认时看到的最后一条服务端消息。
+   - 先把记录写入设备本地（oc.compactionBackups.v1.<profileID>）。
+3. 记录写入成功后才提交压缩。精确压缩失败不会自动降级；普通压缩仍要确认。
+4. 压缩失败：保留副本记录并标记 failed，界面说明“上次压缩没有完成；副本仍可继续”。
+5. 重启后记录仍在；主对话状态行与菜单提供“从副本继续”。
+6. 点继续：先确认；取消不写入、不切换。确认后重新回读副本、核对原会话/边界/
+   through，并检查连接、位置和最新记录，全部一致才 pushReplacement 到副本。
+7. 在副本上：状态行/菜单显示“查看压缩版”，可回到原对话。原对话链接仍指向原 ID。
+
+三、边界与限制
+- 副本是新会话 ID，不是原位撤回；这是本方案的定义。
+- 多端同时写入无法原子阻断：fork 与 compact 是两次请求；提交前会复查，
+  但极端竞态下另一客户端仍可能插入消息。第一版不承诺多端原子性。
+- 旧 R5 摘要由原版传统压缩生成，且没有压缩前副本；本方案不能恢复它。
+- 自动压缩不接管；只保护 Plus 发起的手动压缩。
+- 服务端不支持 fork 时明确拒绝压缩，不发送普通压缩。
+
+四、改动
+- lib/domain/compaction_backup.dart：记录、存储、fork 校验与边界检查。
+- lib/ui/widgets/compaction_sheet.dart：确认后先备份再压缩；三个入口共用。
+- lib/ui/screens/chat/chat_status_line.dart：主对话的副本提示与继续入口；
+  副本页显示“压缩前的副本 / 查看压缩版”。
+- lib/ui/screens/chat/chat_session_menu.dart：菜单入口与忙碌禁用原因。
+- lib/ui/screens/chat/chat_session_actions.dart：继续流程、二次核对、404 原因。
+- lib/domain/models.dart、lib/api2/gateway_mappers.dart：保留 fork 边界类型。
+- lib/state/connection.dart、lib/state/connection/deletion.dart：本地存储与删配置清理。
+- 测试：test/compaction_backup_test.dart、test/compaction_backup_widget_test.dart、
+  test/compaction_backup_chat_test.dart。
+
+五、独立预览验收（不升级、不替换、不打开现有库）
+1. 用 v2.1.1 独立预览服务 + 新测试数据库 + 新预览 APK；不要指向现有 opencode2。
+2. 12 轮测试对话，含图片附件、长工具输出、助手回复、已记录未回复消息。
+3. 点压缩：确认“先保存副本”；确认 fork 出现在会话列表；确认压缩完成后主对话可继续。
+4. 取消“从副本继续”：不得切换、不得新增记录。
+5. 确认“从副本继续”：副本内容/顺序与原对话一致；从副本发一条新消息，检查实际模型请求
+   拿到的是压缩前上下文（不只看界面）。
+6. 在副本上点“查看压缩版”回到原对话；原对话压缩后新增的消息仍在。
+7. 重启 App：记录与两个会话都还在；再次打开副本仍能核对通过。
+8. 失败路径：fork 失败/副本不一致/边界变化/忙碌/断线，都必须显示原因且没有提交压缩。
+9. 旧 R5：长按摘要只显示不可撤回原因；不要用本方案伪造删除。
+
+六、未做
+- 未合并、未发布、未切换现有服务或会话。
+- 未修改服务端、未新增撤回接口、未使用普通回合撤销/删行。

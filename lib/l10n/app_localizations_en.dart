@@ -37814,4 +37814,72 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get compactionCopySummary => 'Copy summary';
+
+  @override
+  String get compactionBackupIntro =>
+      'A copy of this conversation is saved first. If the result is not what you wanted, continue from that copy; this conversation and anything added later stay as they are.';
+
+  @override
+  String get chatCompactionBackupUnsupported =>
+      'This server cannot save a copy before compacting, so the conversation was not compacted.';
+
+  @override
+  String get chatCompactionBackupForkFailed =>
+      'Could not save a copy of this conversation, so nothing was compacted.';
+
+  @override
+  String get chatCompactionBackupUnverified =>
+      'The copy could not be verified, so nothing was compacted.';
+
+  @override
+  String get chatCompactionBackupNotSaved =>
+      'The copy was created but its entry could not be saved, so nothing was compacted.';
+
+  @override
+  String get chatCompactionBackupChanged =>
+      'The conversation changed while its copy was being saved, so nothing was compacted. Try again.';
+
+  @override
+  String get chatCompactionBackupSaved =>
+      'A copy from before this compaction is saved';
+
+  @override
+  String get chatCompactionBackupResume => 'Continue from the copy';
+
+  @override
+  String get chatCompactionBackupBusy =>
+      'The copy opens when the current turn ends.';
+
+  @override
+  String get chatCompactionBackupFailedNote =>
+      'The last compaction did not finish; the copy is still available.';
+
+  @override
+  String get chatCompactionBackupResumeTitle =>
+      'Continue from the copy made before compaction?';
+
+  @override
+  String get chatCompactionBackupResumeBody =>
+      'This opens the copy saved before compaction. This conversation and any messages added after it stay here; they are not merged into the copy.';
+
+  @override
+  String get chatCompactionBackupMissing =>
+      'That copy can no longer be opened. It may have been deleted.';
+
+  @override
+  String get chatCompactionBackupMismatch =>
+      'That session is not the copy saved for this conversation. Nothing was opened.';
+
+  @override
+  String chatCompactionBackupFrom(String title) {
+    return 'Copy from before compaction · from “$title”';
+  }
+
+  @override
+  String get chatCompactionBackupFromUnknown =>
+      'Copy from before compaction';
+
+  @override
+  String get chatCompactionBackupOpenCompacted =>
+      'View compacted conversation';
 }

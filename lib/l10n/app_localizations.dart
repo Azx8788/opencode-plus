@@ -59575,6 +59575,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy summary'**
   String get compactionCopySummary;
+
+  /// No description provided for @compactionBackupIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'A copy of this conversation is saved first. If the result is not what you wanted, continue from that copy; this conversation and anything added later stay as they are.'**
+  String get compactionBackupIntro;
+
+  /// No description provided for @chatCompactionBackupUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot save a copy before compacting, so the conversation was not compacted.'**
+  String get chatCompactionBackupUnsupported;
+
+  /// No description provided for @chatCompactionBackupForkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save a copy of this conversation, so nothing was compacted.'**
+  String get chatCompactionBackupForkFailed;
+
+  /// No description provided for @chatCompactionBackupUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy could not be verified, so nothing was compacted.'**
+  String get chatCompactionBackupUnverified;
+
+  /// No description provided for @chatCompactionBackupNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy was created but its entry could not be saved, so nothing was compacted.'**
+  String get chatCompactionBackupNotSaved;
+
+  /// No description provided for @chatCompactionBackupChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation changed while its copy was being saved, so nothing was compacted. Try again.'**
+  String get chatCompactionBackupChanged;
+
+  /// No description provided for @chatCompactionBackupSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'A copy from before this compaction is saved'**
+  String get chatCompactionBackupSaved;
+
+  /// No description provided for @chatCompactionBackupResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue from the copy'**
+  String get chatCompactionBackupResume;
+
+  /// No description provided for @chatCompactionBackupBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy opens when the current turn ends.'**
+  String get chatCompactionBackupBusy;
+
+  /// No description provided for @chatCompactionBackupFailedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The last compaction did not finish; the copy is still available.'**
+  String get chatCompactionBackupFailedNote;
+
+  /// No description provided for @chatCompactionBackupResumeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue from the copy made before compaction?'**
+  String get chatCompactionBackupResumeTitle;
+
+  /// No description provided for @chatCompactionBackupResumeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This opens the copy saved before compaction. This conversation and any messages added after it stay here; they are not merged into the copy.'**
+  String get chatCompactionBackupResumeBody;
+
+  /// No description provided for @chatCompactionBackupMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'That copy can no longer be opened. It may have been deleted.'**
+  String get chatCompactionBackupMissing;
+
+  /// No description provided for @chatCompactionBackupMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'That session is not the copy saved for this conversation. Nothing was opened.'**
+  String get chatCompactionBackupMismatch;
+
+  /// No description provided for @chatCompactionBackupFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy from before compaction · from “{title}”'**
+  String chatCompactionBackupFrom(String title);
+
+  /// No description provided for @chatCompactionBackupFromUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy from before compaction'**
+  String get chatCompactionBackupFromUnknown;
+
+  /// No description provided for @chatCompactionBackupOpenCompacted.
+  ///
+  /// In en, this message translates to:
+  /// **'View compacted conversation'**
+  String get chatCompactionBackupOpenCompacted;
 }
 
 class _AppLocalizationsDelegate
