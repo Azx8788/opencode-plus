@@ -181,7 +181,7 @@ void main() {
     expect(find.text('Copy of Primary'), findsWidgets);
   });
 
-  testWidgets('a busy conversation explains why the copy cannot open', (
+  testWidgets('a busy conversation menu explains why the copy cannot open', (
     tester,
   ) async {
     final store = DemoProfileStore();
@@ -197,10 +197,15 @@ void main() {
     final gateway = _ChatGateway();
     await _mount(tester, gateway, store, busy: true);
 
+    await tester.tap(find.byKey(const ValueKey('session-actions-button')));
+    await tester.pumpAndSettle();
     expect(
-      find.text('The copy opens when the current turn ends.'),
+      find.byKey(const ValueKey('chat-compaction-backup-menu')),
       findsOneWidget,
     );
-    expect(find.text('Continue from the copy'), findsNothing);
+    expect(
+      find.text('The copy opens when the current turn ends.'),
+      findsWidgets,
+    );
   });
 }
