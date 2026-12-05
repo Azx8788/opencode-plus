@@ -222,8 +222,7 @@ class CompactionBackupStore {
         final rows = decoded['records'];
         if (rows is! List) return const [];
         final records = [
-          for (final row in rows)
-            if (CompactionBackup.fromJson(row) case final record?) record,
+          for (final row in rows) ?CompactionBackup.fromJson(row),
         ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
         return List<CompactionBackup>.unmodifiable(records);
       } catch (_) {

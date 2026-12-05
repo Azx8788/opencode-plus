@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:opencode_mobile/demo/demo_gateway.dart';
 import 'package:opencode_mobile/demo/demo_store.dart';
-import 'package:opencode_mobile/domain/compaction.dart';
 import 'package:opencode_mobile/domain/compaction_backup.dart';
 import 'package:opencode_mobile/domain/product_repository.dart';
 import 'package:opencode_mobile/domain/server_gateway.dart';
@@ -20,7 +19,7 @@ const _boundary = 'msg_12';
 
 class _BackupGateway extends DemoGateway implements CompactionGateway {
   Object? forkError;
-  Object? compactError;
+  String? compactError;
   String boundary = _boundary;
   bool linked = true;
   final order = <String>[];

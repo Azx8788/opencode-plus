@@ -5,17 +5,10 @@ import 'package:opencode_mobile/domain/compaction_backup.dart';
 import 'package:opencode_mobile/domain/server_gateway.dart';
 
 class _BackupRepository implements ServerOperationsGateway {
-  _BackupRepository({
-    this.forkID = 'ses_copy',
-    this.backup,
-    this.forkError,
-    this.readError,
-  });
+  _BackupRepository({this.backup, this.forkError});
 
-  final String forkID;
   final Session? backup;
   final Object? forkError;
-  final Object? readError;
   final forks = <String>[];
   final reads = <String>[];
 
@@ -23,13 +16,12 @@ class _BackupRepository implements ServerOperationsGateway {
   Future<String> forkSession(String id, {String? messageID}) async {
     forks.add('$id|${messageID ?? ''}');
     if (forkError != null) throw forkError!;
-    return forkID;
+    return 'ses_copy';
   }
 
   @override
   Future<Session> getSessionDetails(String id) async {
     reads.add(id);
-    if (readError != null) throw readError!;
     return backup!;
   }
 

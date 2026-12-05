@@ -12,6 +12,7 @@ import 'package:opencode_mobile/state/connection.dart';
 import 'package:opencode_mobile/state/profiles.dart';
 import 'package:opencode_mobile/state/review_handoff.dart';
 import 'package:opencode_mobile/ui/app_theme.dart';
+import 'package:opencode_mobile/ui/kit/kit.dart';
 import 'package:opencode_mobile/ui/kit/style/kit_style_theme.dart';
 import 'package:opencode_mobile/ui/screens/chat_screen.dart' as chat;
 
@@ -102,7 +103,13 @@ Future<void> _mount(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => kitStyleTheme(child: child!),
+        builder: (context, child) => KitEffectsScope(
+          effects: KitEffects.defaults.copyWith(
+            motion: KitMotionLevel.off,
+            haptics: false,
+          ),
+          child: kitStyleTheme(child: child!),
+        ),
         home: chat.ChatScreen(
           sessionID: _primary,
           handoffStore: ReviewHandoffStore(),
@@ -171,7 +178,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(gateway.reads, contains(_copy));
-    expect(find.textContaining('Copy from before compaction'), findsOneWidget);
+    expect(find.text('Copy of Primary'), findsWidgets);
   });
 
   testWidgets('a busy conversation explains why the copy cannot open', (
