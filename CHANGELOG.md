@@ -2,6 +2,15 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.40+49 — 2026-12-05
+
+  * **Compaction keeps the conversation from before it.** A manual
+    compaction first saves a full copy, then compacts. If the result is not
+    what you wanted, continue from that copy from the chat's status line or
+    conversation menu. The original conversation and anything added later
+    stay untouched. Stock servers still use their existing compaction, now
+    with the same copy-first guard.
+
 ## 0.3.39+48 — 2026-12-04
 
   * **Compaction menus explain when Undo is unavailable.** Long-press a

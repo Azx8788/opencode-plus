@@ -354,11 +354,22 @@ extension _ChatSessionActions on _ChatScreenState {
       await _landInFork(record.backupID);
     } catch (error) {
       if (!mounted) return;
-      _showActionError(
-        _backupIsMissing(error)
-            ? ProductException(strings.chatCompactionBackupMissing)
-            : error,
-      );
+      if (_backupIsMissing(error)) {
+        // The copy is gone: stop offering a door to nowhere. Say why once,
+        // then let the status line fall back to an older copy if one exists.
+        try {
+          await _conn.compactionBackups.remove(profileID, record.backupID);
+        } on Object {
+          // The store failure is not the reason the person cannot continue.
+        }
+        if (!mounted) return;
+        _setChatState(() {});
+        _showActionError(
+          ProductException(strings.chatCompactionBackupMissing),
+        );
+        return;
+      }
+      _showActionError(error);
     }
   }
 
