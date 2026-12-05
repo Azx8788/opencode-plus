@@ -62,7 +62,6 @@ void main() {
       expectedBoundaryMessageID: 'msg_12',
       requestID: 'msg_request',
       retainTurns: 2,
-      instructions: 'Keep the decision.',
       now: DateTime.fromMillisecondsSinceEpoch(1700000000000),
     );
 
@@ -73,7 +72,6 @@ void main() {
     expect(copied.boundaryMessageID, 'msg_12');
     expect(copied.requestID, 'msg_request');
     expect(copied.retainTurns, 2);
-    expect(copied.instructions, 'Keep the decision.');
     expect(copied.status, CompactionBackupStatus.prepared);
 
     final saved = store.latestFor('profile-a', 'ses_main');

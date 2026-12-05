@@ -29,7 +29,6 @@ class CompactionBackup {
     required this.createdAt,
     this.requestID,
     this.retainTurns,
-    this.instructions = '',
     this.status = CompactionBackupStatus.prepared,
   });
 
@@ -48,7 +47,6 @@ class CompactionBackup {
 
   /// What the person asked the compaction to keep, for the record only.
   final int? retainTurns;
-  final String instructions;
 
   final CompactionBackupStatus status;
 
@@ -60,7 +58,6 @@ class CompactionBackup {
         createdAt: createdAt,
         requestID: requestID,
         retainTurns: retainTurns,
-        instructions: instructions,
         status: status ?? this.status,
       );
 
@@ -71,7 +68,6 @@ class CompactionBackup {
     'createdAt': createdAt,
     if (requestID != null) 'requestID': requestID,
     if (retainTurns != null) 'retainTurns': retainTurns,
-    if (instructions.isNotEmpty) 'instructions': instructions,
     'status': status.name,
   };
 
@@ -101,7 +97,6 @@ class CompactionBackup {
       createdAt: createdAt.toInt(),
       requestID: _text(value['requestID']),
       retainTurns: retain is num && retain >= 0 ? retain.toInt() : null,
-      instructions: value['instructions']?.toString() ?? '',
       status: status,
     );
   }
@@ -291,7 +286,6 @@ Future<CompactionBackup> createCompactionBackup({
   String? expectedBoundaryMessageID,
   String? requestID,
   int? retainTurns,
-  String instructions = '',
   DateTime? now,
 }) async {
   if (profileID.isEmpty) {
@@ -332,7 +326,6 @@ Future<CompactionBackup> createCompactionBackup({
     createdAt: (now ?? DateTime.now()).millisecondsSinceEpoch,
     requestID: requestID,
     retainTurns: retainTurns,
-    instructions: instructions,
   );
   try {
     await store.save(profileID, record);

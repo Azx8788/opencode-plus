@@ -110,7 +110,6 @@ Future<bool> showSessionCompaction(
           expectedBoundaryMessageID: lastMessageID?.call(),
           requestID: options?.requestID,
           retainTurns: options?.retainTurns,
-          instructions: options?.instructions ?? '',
         );
       } on CompactionBackupException catch (error) {
         throw ProductException(_compactionBackupFailureText(copy, error));
