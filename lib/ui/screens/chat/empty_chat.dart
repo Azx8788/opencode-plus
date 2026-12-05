@@ -272,11 +272,14 @@ class _ChatStartHeader extends StatelessWidget {
   }
 }
 
-/// The tallest the starter row gets at [textScaler]: one line of chip label,
-/// the chip's own padding and border, never under the 48dp touch target.
+/// The starter area's height at [textScaler]: the section label when shown,
+/// then one line of chips with their padding and border, never under a 48dp
+/// touch target.
 @visibleForTesting
-double chatStartersHeight(TextScaler textScaler) =>
-    math.max(48.0, textScaler.scale(20) + 18) + 2;
+double chatStartersHeight(TextScaler textScaler, {bool showLabel = false}) {
+  final chips = math.max(48.0, textScaler.scale(20) + 18) + 2;
+  return chips + (showLabel ? textScaler.scale(18) + 4 : 0);
+}
 
 /// The empty transcript: the header fills the space and the starters sit at
 /// its foot, which is the top edge of the composer.
@@ -286,14 +289,22 @@ double chatStartersHeight(TextScaler textScaler) =>
 /// before the composer loses a pixel: the composer is what the person
 /// needs, the starters are a shortcut.
 class _ChatStartArea extends StatelessWidget {
-  const _ChatStartArea({required this.header, required this.starters});
+  const _ChatStartArea({
+    required this.header,
+    required this.starters,
+    required this.compact,
+  });
 
   final Widget header;
   final Widget? starters;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final rowHeight = chatStartersHeight(MediaQuery.textScalerOf(context));
+    final rowHeight = chatStartersHeight(
+      MediaQuery.textScalerOf(context),
+      showLabel: !compact,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final row = starters;
@@ -310,45 +321,82 @@ class _ChatStartArea extends StatelessWidget {
   }
 }
 
-/// The ways to start, as one row right above the composer, so they stay
-/// next to where you type with the keyboard up. A tap fills the composer;
-/// nothing is sent until the person sends it.
+/// The ways to start, right above the composer, so they stay next to where
+/// you type with the keyboard up. A tap fills the composer; nothing is sent
+/// until the person sends it.
 class _ChatStarters extends StatelessWidget {
-  const _ChatStarters({required this.starters, required this.onPick});
+  const _ChatStarters({
+    required this.starters,
+    required this.onPick,
+    required this.compact,
+  });
 
   final List<ChatStarter> starters;
   final ValueChanged<ChatStarter> onPick;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final tokens = KitTokens.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final strings = _chatL10n(context);
     final set = starters.map((starter) => starter.label).join('|');
     return Semantics(
       container: true,
-      label: _chatL10n(context).chatStartSuggestionsLabel,
+      label: strings.chatStartSuggestionsLabel,
       explicitChildNodes: true,
       child: SizedBox(
-        height: chatStartersHeight(MediaQuery.textScalerOf(context)),
+        height: chatStartersHeight(textScaler, showLabel: !compact),
         // A new set (the folder's facts arrived) arrives again instead of
         // silently swapping words.
         child: KitEntrance(
           trigger: set,
-          child: ListView(
-            key: const ValueKey('chat-starters'),
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsetsDirectional.symmetric(horizontal: tokens.gutter),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final starter in starters)
+              if (!compact)
                 Padding(
-                  padding: EdgeInsetsDirectional.only(end: tokens.space2),
-                  child: Center(
-                    child: KitChip.action(
-                      key: ValueKey('chat-starter-${starter.label}'),
-                      label: starter.label,
-                      onPressed: () => onPick(starter),
+                  padding: EdgeInsetsDirectional.only(
+                    start: tokens.gutter,
+                    bottom: tokens.space1,
+                  ),
+                  child: ExcludeSemantics(
+                    child: KitText(
+                      strings.chatStartSuggestionsLabel,
+                      role: KitTextRole.caption,
+                      tone: KitTextTone.tertiary,
                     ),
                   ),
                 ),
+              SizedBox(
+                height: chatStartersHeight(textScaler),
+                child: ListView(
+                  key: const ValueKey('chat-starters'),
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsetsDirectional.symmetric(
+                    horizontal: tokens.gutter,
+                  ),
+                  children: [
+                    for (var index = 0; index < starters.length; index += 1)
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(end: tokens.space2),
+                        child: Center(
+                          child: KitChip.action(
+                            key: ValueKey(
+                              'chat-starter-${starters[index].label}',
+                            ),
+                            label: starters[index].label,
+                            tone: index == 0
+                                ? KitChipTone.active
+                                : KitChipTone.neutral,
+                            icon: index == 0 ? AppIconography.sparkle : null,
+                            onPressed: () => onPick(starters[index]),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -356,3 +404,10 @@ class _ChatStarters extends StatelessWidget {
     );
   }
 }
+
+@visibleForTesting
+Widget debugChatStarters({
+  required List<ChatStarter> starters,
+  required ValueChanged<ChatStarter> onPick,
+  bool compact = false,
+}) => _ChatStarters(starters: starters, onPick: onPick, compact: compact);

@@ -32,7 +32,7 @@ extension _ChatStart on _ChatScreenState {
 
   /// The ways to start for the folder as known now; nothing once the
   /// person has typed, so the row never competes with their own words.
-  Widget _startersRow() => ListenableBuilder(
+  Widget _startersRow({required bool compact}) => ListenableBuilder(
     listenable: Listenable.merge([_startFacts, _composer]),
     builder: (context, _) {
       final starters = _composer.text.trim().isNotEmpty
@@ -50,6 +50,7 @@ extension _ChatStart on _ChatScreenState {
             child: _ChatStarters(
               starters: starters,
               onPick: (starter) => _insertSuggestion(starter.text),
+              compact: compact,
             ),
           ),
         ),

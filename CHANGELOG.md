@@ -2,6 +2,15 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.37+46 — 2026-12-05
+
+  * **A clearer way to start a conversation.** The empty conversation's
+    starter suggestions now sit under a quiet "Ways to start" label, and the
+    most relevant one is featured with the accent tint and a small mark while
+    the rest stay neutral. With the keyboard up, or in a short window, the
+    label steps aside so the composer keeps its room; the row still scrolls
+    and a tap only fills the composer.
+
 ## 0.3.36+45 — 2026-11-30
 
   * **A phone chat header that leaves room for the conversation.** The project,
