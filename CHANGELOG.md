@@ -2,6 +2,16 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.42+51 — 2026-12-06
+
+  * **Retry a Claude Code install after cancellation.** The install and check
+    lock no longer depends on shell cleanup, so a stopped installer does not
+    block the next attempt.
+  * **Recover when a download server refuses to resume.** The installer tries
+    one fresh download without replacing the partial file until the new copy
+    passes its checksum. Setup distinguishes a busy lock, a failure to start
+    the installer and a download that could not finish.
+
 ## 0.3.39+48 — 2026-12-06
 
   * **Use an OpenAI-compatible provider with Claude Code.** Provider setup now

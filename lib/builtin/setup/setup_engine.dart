@@ -17,7 +17,7 @@ import 'setup_contract.dart';
 import 'setup_scripts.dart';
 import 'termux_setup_host.dart';
 
-export 'setup_contract.dart' show SetupHostKind;
+export 'setup_contract.dart' show SetupFailureKind, SetupHostKind;
 
 part 'setup_engine/start.dart';
 part 'setup_engine/poll.dart';

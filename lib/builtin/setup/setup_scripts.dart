@@ -14,12 +14,13 @@ import 'component_updates.dart';
 /// both dash and bash on the PC.
 ///
 /// - `oc_stage LABEL…` and `oc_version TEXT` print their `::oc` line.
-/// - `oc_download URL FILE SHA256 [BYTES]`: curl into FILE, resuming a partial FILE
-///   with `-C -`, printing `::oc bytes <done> <total>` about twice a second
+/// - `oc_download URL FILE SHA256 [BYTES [restart-on-range]]`: curl into FILE,
+///   resuming with `-C -` and printing `::oc bytes <done> <total>` about twice a second
 ///   from the file's size against the server's Content-Length. A finished
 ///   file is checked against SHA256 and deleted when it does not match, so a
 ///   bad file is never resumed. An intact FILE from an earlier run is kept
-///   and not downloaded again.
+///   and not downloaded again. The opt-in policy can try one separate fresh
+///   transfer if resume is refused, keeping the old partial until verification.
 /// - `oc_apt_install PKG…`: `apt-get install` whose own status stream
 ///   (`APT::Status-Fd`) becomes `::oc stage` + `::oc percent`. The package
 ///   lists are refreshed only when our stamp is older than a day, and once
@@ -37,10 +38,16 @@ oc_sha_ok() { [ "$(sha256sum "$1" 2>/dev/null | cut -d ' ' -f 1)" = "$2" ]; }
 oc_fetch() {
   oc_rc_file="$oc_file.oc-rc"
   oc_http_file="$oc_file.oc-http"
-  rm -f "$oc_rc_file" "$oc_http_file"
+  rm -f "$oc_rc_file" "$oc_http_file" || return 1
+  [ "$oc_range_policy" != restart-on-range ] || oc_offset=$(oc_size_of "$oc_file")
   (
     oc_r=0
-    curl -fsSL --connect-timeout 20 \
+    set -- -fsSL --connect-timeout 20
+    if [ "$oc_range_policy" = restart-on-range ]; then
+      set -- "$@" --speed-limit 1 --speed-time 45
+      [ "$oc_total" -eq 0 ] || set -- "$@" --max-filesize "$oc_total"
+    fi
+    curl "$@" \
       -C - -o "$oc_file" --write-out '%{http_code}' "$oc_url" > "$oc_http_file" || oc_r=$?
     echo "$oc_r" > "$oc_rc_file"
   ) &
@@ -49,13 +56,37 @@ oc_fetch() {
     sleep "${OC_POLL_SECONDS:-0.5}"
   done
   wait "$!" 2>/dev/null || true
-  oc_rc=$(cat "$oc_rc_file")
-  oc_http=$(cat "$oc_http_file")
+  oc_rc=$(cat "$oc_rc_file") || return 1
+  oc_http=$(cat "$oc_http_file") || return 1
   rm -f "$oc_rc_file" "$oc_http_file"
 }
+oc_restart_download() (
+  oc_previous=$oc_file
+  oc_file="$oc_file.oc-fresh"
+  oc_stage 'Restarting agent download'
+  if ! oc_fetch || [ "$oc_rc" != 0 ] || ! oc_sha_ok "$oc_file" "$oc_sha"; then
+    rm -f -- "$oc_file"
+    echo '[oc] The server refused to resume and a fresh download did not finish' >&2
+    exit 76
+  fi
+  mv -Tf -- "$oc_file" "$oc_previous" || exit 76
+  oc_have=$(oc_size_of "$oc_previous")
+  printf '::oc bytes %s %s\n' "$oc_have" "$oc_have"
+)
 oc_download() {
-  oc_url=$1 oc_file=$2 oc_sha=$3 oc_total=${4:-0}
+  oc_url=$1 oc_file=$2 oc_sha=$3 oc_total=${4:-0} oc_range_policy=${5:-}
   mkdir -p "$(dirname "$oc_file")"
+  if [ "$oc_range_policy" = restart-on-range ]; then
+    # Reuse a verified fresh transfer interrupted before publication. Remove
+    # only a disposable candidate, never the separate resumable file.
+    oc_fresh="$oc_file.oc-fresh"
+    [ ! -L "$oc_fresh" ] && { [ ! -e "$oc_fresh" ] || [ -f "$oc_fresh" ]; } || return 74
+    if [ -s "$oc_fresh" ] && oc_sha_ok "$oc_fresh" "$oc_sha"; then
+      mv -Tf -- "$oc_fresh" "$oc_file" || return 74
+    else
+      rm -f -- "$oc_fresh" || return 74
+    fi
+  fi
   if [ -s "$oc_file" ] && oc_sha_ok "$oc_file" "$oc_sha"; then
     oc_have=$(oc_size_of "$oc_file")
     printf '::oc bytes %s %s\n' "$oc_have" "$oc_have"
@@ -90,13 +121,24 @@ oc_download() {
     oc_fetch
     oc_try=$((oc_try + 1))
   done
-  # Never silently erase resumable progress if a server refuses Range.
+  if [ "$oc_range_policy" = restart-on-range ]; then
+    case "$oc_rc:$oc_http" in
+      33:*|36:*|*:200|*:416)
+        if [ "$oc_offset" -gt 0 ]; then
+          oc_restart_download
+          return $?
+        fi ;;
+    esac
+  fi
+  # Callers without a fresh-transfer policy still keep resumable progress.
   if [ "$oc_rc" = 33 ] || [ "$oc_rc" = 36 ]; then
     echo "[oc] The download server could not resume this download. Retry later." >&2
+    [ "$oc_range_policy" != restart-on-range ] || return 74
     return "$oc_rc"
   fi
   if [ "$oc_rc" != 0 ]; then
     echo "[oc] Download failed (curl exit $oc_rc): $oc_url" >&2
+    [ "$oc_range_policy" != restart-on-range ] || return 74
     return "$oc_rc"
   fi
   oc_have=$(oc_size_of "$oc_file")
@@ -105,6 +147,7 @@ oc_download() {
   if ! oc_sha_ok "$oc_file" "$oc_sha"; then
     rm -f "$oc_file"
     echo "[oc] The download did not match its checksum and was deleted: $oc_url" >&2
+    [ "$oc_range_policy" != restart-on-range ] || return 74
     return 1
   fi
 }

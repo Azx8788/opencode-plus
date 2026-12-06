@@ -1,8 +1,5 @@
 part of '../setup_engine.dart';
 
-/// Native failures whose category is safe to use independently of log text.
-enum SetupFailureKind { persistence }
-
 /// setup.json, read.
 @immutable
 class SetupJobRecord {
@@ -84,9 +81,14 @@ class SetupJobRecord {
     return SetupJobRecord(
       jobId: jobId,
       host: _string(decoded['host']),
-      failureKind: decoded['errorCode'] == 'setup_persistence'
-          ? SetupFailureKind.persistence
-          : null,
+      failureKind: switch (decoded['errorCode']) {
+        'setup_persistence' => SetupFailureKind.persistence,
+        'agent_install_start' => SetupFailureKind.agentInstallStart,
+        'agent_install_locked' => SetupFailureKind.agentInstallLocked,
+        'agent_install_download' => SetupFailureKind.agentInstallDownload,
+        'agent_install_restart' => SetupFailureKind.agentInstallRestart,
+        _ => null,
+      },
       state: _string(decoded['state']) ?? 'interrupted',
       current: _string(decoded['current']),
       components: [

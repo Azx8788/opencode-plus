@@ -2609,7 +2609,8 @@ class BuiltinLinux(private val context: Context) {
     }
     private fun componentRecoveryPending(): Boolean {
         val targets = listOf("opt/opencode", "opt/opencode2", "opt/oc-claude/claude",
-            "home/oc/.local/share/oc-paseo/0.9.2-82d16f9c432d", "home/oc/.local/share/oc-agents/claude/2.1.283")
+            "home/oc/.local/share/oc-paseo/0.9.2-82d16f9c432d", "home/oc/.local/share/oc-agents/claude/2.1.283",
+            "home/oc/.local/share/oc-agents/claude/2.1.319")
         val paths = targets.map { "$it.oc-pending" } + listOf(
             "usr/local/bin/opencode.oc-pending", "usr/local/bin/opencode2.oc-pending",
             "usr/local/bin/claude.oc-pending",

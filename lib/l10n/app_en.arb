@@ -30615,6 +30615,10 @@
   "@agentsFailInstall": {
     "description": "Phone check failure"
   },
+  "agentsFailInstallStart": "The phone couldn't start the installer. Wait a moment and try again.",
+  "agentsFailDownload": "The installer couldn't download or verify the file. Try again.",
+  "agentsFailDownloadRestart": "The server refused to resume the download, and starting over didn't finish. Your earlier download progress was kept. Try again.",
+  "agentsDownloadRestarting": "The server refused to resume the download. Downloading from the beginning…",
   "agentsFailInterrupted": "Setup stopped before it finished. Install it again.",
   "@agentsFailInterrupted": {
     "description": "Phone check failure"

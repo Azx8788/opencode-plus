@@ -82,6 +82,7 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
   bool _doneHandled = false;
   // Highest bar value shown for the running install.
   double _barFloor = 0;
+  bool _restartingDownload = false;
   bool _signInKicked = false;
 
   /// The sign-in step's own status read is running. Only then does the step
@@ -807,8 +808,10 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
     final done = progress.downloadedBytes ?? (all != null ? 0 : null);
     // The bar is measured bytes or indeterminate, never the phase-based
     // overall fraction (it read ~75% before any bytes, then fell to ~13%),
-    // and it never moves backwards while this install runs.
-    if (!installing) _barFloor = 0;
+    // and it only moves back if the server requires a new download.
+    final restarting = installing && progress.restartingDownload;
+    if (!installing || (restarting && !_restartingDownload)) _barFloor = 0;
+    _restartingDownload = restarting;
     final measured = agentInstallBarFraction(done: done, total: all);
     final fraction = measured == null
         ? null
@@ -869,6 +872,12 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
               l10n.agentsSetupSizeNote(size),
               role: KitTextRole.caption,
               tone: KitTextTone.tertiary,
+            ),
+          if (restarting)
+            KitText(
+              l10n.agentsDownloadRestarting,
+              role: KitTextRole.caption,
+              tone: KitTextTone.secondary,
             ),
           if (installing)
             KitProgressView(

@@ -396,11 +396,27 @@ class SetupRunner private constructor(private val context: Context) {
         if (!linux.installed) return "The Linux base is not installed"
         val script = spec.script ?: return "No script for ${spec.id}"
         val completion = SetupScriptCompletion()
-        val started = linux.startInstaller(
-            completion.wrap(script), NativeInstallerOwnership.targetsForComponent(spec.id),
-            InstallerOperation.INSTALL, agentUser = spec.agentUser)
-        return try { runInstallerScript(spec, component, started, completion) }
+        val started = try {
+            linux.startInstaller(
+                completion.wrap(script), NativeInstallerOwnership.targetsForComponent(spec.id),
+                InstallerOperation.INSTALL, agentUser = spec.agentUser)
+        } catch (e: Exception) {
+            if (!spec.agentUser) throw e
+            val message = reportAgentFailure(AgentInstallerFailure.START)
+            if (NativeRuntimeOwnership.isUnknownFailure(e)) throw e
+            Log.w(BuiltinLinux.TAG, "agent installer did not start: ${BuiltinLinux.failureShape(e)}")
+            return message
+        }
+        val failure = try { runInstallerScript(spec, component, started, completion) }
         finally { linux.finishInstaller(started) }
+        if (failure == null || cancelled || !spec.agentUser || spec.id != "agent-claude") return failure
+        return AgentInstallerFailure.fromClaudeExit(started.exitValue(), completion.exitCode)
+            ?.let(::reportAgentFailure) ?: failure
+    }
+
+    private fun reportAgentFailure(failure: AgentInstallerFailure): String {
+        synchronized(lock) { if (!cancelled) job?.errorCode = failure.code }
+        return failure.message
     }
 
     private fun runInstallerScript(spec: Spec, component: SetupComponentStatus, started: Process,
@@ -459,8 +475,11 @@ class SetupRunner private constructor(private val context: Context) {
     private fun installerEvent(spec: Spec, parsed: SetupProtocol.Event?): SetupProtocol.Event? =
         if (!spec.agentUser) parsed else when (parsed) {
             is SetupProtocol.Event.Stage -> SetupProtocol.Event.Stage(
-                if (spec.id == "agent-paseo" && parsed.label in PASEO_CHECK_STAGES)
-                    parsed.label else spec.stage ?: "Installing agent",
+                when {
+                    spec.id == "agent-paseo" && parsed.label in PASEO_CHECK_STAGES -> parsed.label
+                    spec.id == "agent-claude" && parsed.label == "Restarting agent download" -> parsed.label
+                    else -> spec.stage ?: "Installing agent"
+                },
             )
             is SetupProtocol.Event.Version -> if (parsed.text == spec.version) parsed else null
             else -> parsed

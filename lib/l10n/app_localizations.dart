@@ -41102,6 +41102,30 @@ abstract class AppLocalizations {
   /// **'The agent didn\'t install. Install it again.'**
   String get agentsFailInstall;
 
+  /// No description provided for @agentsFailInstallStart.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone couldn\'t start the installer. Wait a moment and try again.'**
+  String get agentsFailInstallStart;
+
+  /// No description provided for @agentsFailDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'The installer couldn\'t download or verify the file. Try again.'**
+  String get agentsFailDownload;
+
+  /// No description provided for @agentsFailDownloadRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'The server refused to resume the download, and starting over didn\'t finish. Your earlier download progress was kept. Try again.'**
+  String get agentsFailDownloadRestart;
+
+  /// No description provided for @agentsDownloadRestarting.
+  ///
+  /// In en, this message translates to:
+  /// **'The server refused to resume the download. Downloading from the beginning…'**
+  String get agentsDownloadRestarting;
+
   /// Phone check failure
   ///
   /// In en, this message translates to:

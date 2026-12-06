@@ -245,6 +245,15 @@ abstract class SetupAppComponent {
 
 enum SetupState { idle, running, done, failed, interrupted, cancelled }
 
+/// Native failures whose category is safe to use independently of log text.
+enum SetupFailureKind {
+  persistence,
+  agentInstallStart,
+  agentInstallLocked,
+  agentInstallDownload,
+  agentInstallRestart,
+}
+
 enum ComponentState { pending, checking, running, done, failed, skipped }
 
 @immutable
@@ -297,6 +306,7 @@ class SetupProgress {
     this.current,
     this.etaSeconds,
     this.error,
+    this.failureKind,
     this.logTail = '',
     this.jobId,
     this.firstSetup = false,
@@ -321,6 +331,7 @@ class SetupProgress {
   /// Null until there is enough real progress to estimate honestly.
   final int? etaSeconds;
   final String? error;
+  final SetupFailureKind? failureKind;
   final String logTail;
 
   /// Which job this is; a new `run` makes a new one, so a view can reset

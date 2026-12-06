@@ -24471,6 +24471,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentsFailInstall => '智能体未能安装。请重新安装。';
 
   @override
+  String get agentsFailInstallStart => '手机未能启动安装程序。请稍等片刻后重试。';
+
+  @override
+  String get agentsFailDownload => '无法下载或校验安装包。请重试。';
+
+  @override
+  String get agentsFailDownloadRestart => '服务器不支持续传，从头下载也未完成。之前的下载进度仍然保留，请重试。';
+
+  @override
+  String get agentsDownloadRestarting => '服务器不支持续传，正在从头下载…';
+
+  @override
   String get agentsFailInterrupted => '设置在完成前中断。请重新安装。';
 
   @override

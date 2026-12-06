@@ -26002,6 +26002,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'The agent didn\'t install. Install it again.';
 
   @override
+  String get agentsFailInstallStart =>
+      'The phone couldn\'t start the installer. Wait a moment and try again.';
+
+  @override
+  String get agentsFailDownload =>
+      'The installer couldn\'t download or verify the file. Try again.';
+
+  @override
+  String get agentsFailDownloadRestart =>
+      'The server refused to resume the download, and starting over didn\'t finish. Your earlier download progress was kept. Try again.';
+
+  @override
+  String get agentsDownloadRestarting =>
+      'The server refused to resume the download. Downloading from the beginning…';
+
+  @override
   String get agentsFailInterrupted =>
       'Setup stopped before it finished. Install it again.';
 

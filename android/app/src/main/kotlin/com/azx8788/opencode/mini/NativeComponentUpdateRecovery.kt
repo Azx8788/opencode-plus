@@ -39,6 +39,7 @@ internal class NativeComponentUpdateRecovery(
         Target("/opt/oc-claude/claude", Kind.REGULAR),
         Target("/home/oc/.local/share/oc-paseo/0.9.2-82d16f9c432d", Kind.DIRECTORY),
         Target("/home/oc/.local/share/oc-agents/claude/2.1.283", Kind.DIRECTORY),
+        Target("/home/oc/.local/share/oc-agents/claude/2.1.319", Kind.DIRECTORY),
     )
     private val links = listOf("/usr/local/bin/opencode", "/usr/local/bin/opencode2",
         "/usr/local/bin/claude", "/home/oc/.local/bin/paseo", "/home/oc/.local/bin/claude")

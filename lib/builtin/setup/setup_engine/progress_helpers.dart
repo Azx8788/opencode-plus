@@ -287,6 +287,7 @@ SetupProgress progressFromRecord(
     components: list,
     overall: state == SetupState.done ? 1 : overall,
     current: record.current,
+    failureKind: state == SetupState.failed ? record.failureKind : null,
     etaSeconds: state == SetupState.running
         ? estimateEta(
             components: components,

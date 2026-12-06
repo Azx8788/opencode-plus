@@ -900,6 +900,9 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         agentId: id,
         downloadedBytes: current?.bytesDone,
         totalBytes: current?.bytesTotal,
+        restartingDownload:
+            current?.id == 'agent-claude' &&
+            current?.stage == 'Restarting agent download',
         checkStep: _checkInFlight ? AgentPhoneCheckStep.install : null,
         phase: switch (value.state) {
           SetupState.idle => AgentSetupPhase.idle,
@@ -915,8 +918,21 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         componentId: _engine!.registry.any((c) => c.id == value.current)
             ? value.current
             : null,
-        failure: value.state == SetupState.failed && value.error == 'There is not enough free space on this phone. Free some storage and try again.'
-            ? AgentHostFailure.storage
+        failure: value.state == SetupState.failed
+            ? switch (value.failureKind) {
+                SetupFailureKind.agentInstallStart =>
+                  AgentHostFailure.installStart,
+                SetupFailureKind.agentInstallLocked => AgentHostFailure.busy,
+                SetupFailureKind.agentInstallDownload =>
+                  AgentHostFailure.download,
+                SetupFailureKind.agentInstallRestart =>
+                  AgentHostFailure.downloadRestart,
+                _
+                    when value.error ==
+                        'There is not enough free space on this phone. Free some storage and try again.' =>
+                  AgentHostFailure.storage,
+                _ => null,
+              }
             : null,
       );
       if (!_changes.isClosed) _changes.add(_progress);
