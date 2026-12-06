@@ -1040,9 +1040,15 @@ class BuiltinLinux(private val context: Context) {
         // CLAUDE_HOME: Paseo's usage reader looks for Claude's sign-in there
         // (or ~/.claude), not in CLAUDE_CONFIG_DIR; without it the Usage
         // widget never shows Claude.
+        val profileRoot = File(rootfs, "home/oc/.oc-profiles/$profileId")
+        val launched = if (PhoneAgentClaudeEnvironment.hasSettings(profileRoot)) {
+            listOf("/usr/bin/python3", "-c", PhoneAgentClaudeEnvironment.launcher) + argv
+        } else {
+            argv
+        }
         val command = listOf("/usr/bin/env", "HOME=$guestHome", "CLAUDE_CONFIG_DIR=$guestHome/claude",
             "CLAUDE_HOME=$guestHome/claude",
-            "CODEX_HOME=$guestHome/codex", "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1") + argv
+            "CODEX_HOME=$guestHome/codex", "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1") + launched
         val builder = ProcessBuilder(prootCommand(command, agentUser = true)).apply {
             environment().clear()
             environment().putAll(prootEnvironment())

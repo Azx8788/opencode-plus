@@ -59407,6 +59407,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} requests in this window'**
   String requestTimelineCount(int count);
+
+  /// No description provided for @claudeGatewaySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Claude Code gateway'**
+  String get claudeGatewaySection;
+
+  /// No description provided for @claudeGatewayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Derived locally from this provider. Nothing is contacted until you press Test connection. A manual edit is never overwritten.'**
+  String get claudeGatewayHint;
+
+  /// No description provided for @claudeGatewayBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Anthropic base URL'**
+  String get claudeGatewayBaseUrl;
+
+  /// No description provided for @claudeGatewayBaseUrlHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Must not end in /v1. Claude Code appends /v1/messages itself.'**
+  String get claudeGatewayBaseUrlHelper;
+
+  /// No description provided for @claudeGatewayTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get claudeGatewayTest;
+
+  /// No description provided for @claudeGatewayTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get claudeGatewayTesting;
+
+  /// No description provided for @claudeGatewayProbeModelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model to test'**
+  String get claudeGatewayProbeModelTitle;
+
+  /// No description provided for @claudeGatewayProbeModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Real model name'**
+  String get claudeGatewayProbeModel;
+
+  /// No description provided for @claudeGatewayUnknownProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'The current server profile is unknown'**
+  String get claudeGatewayUnknownProfile;
+
+  /// No description provided for @claudeGatewayProbePassed.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected: {url} · {discovery}'**
+  String claudeGatewayProbePassed(String url, String discovery);
+
+  /// No description provided for @claudeGatewayProbeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'No Anthropic entrance was found. Every attempt is listed below; the address remains editable.'**
+  String get claudeGatewayProbeFailed;
+
+  /// No description provided for @claudeGatewayDiscoveryOn.
+  ///
+  /// In en, this message translates to:
+  /// **'gateway discovery on'**
+  String get claudeGatewayDiscoveryOn;
+
+  /// No description provided for @claudeGatewayDiscoveryOff.
+  ///
+  /// In en, this message translates to:
+  /// **'app model picker'**
+  String get claudeGatewayDiscoveryOff;
+
+  /// No description provided for @claudeGatewayCompatibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Through a third-party gateway, thinking, prompt caching and tool calls may differ from the official service. A successful probe proves only that the protocol and model are usable.'**
+  String get claudeGatewayCompatibility;
+
+  /// No description provided for @claudeGatewayModelsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Claude Code model aliases'**
+  String get claudeGatewayModelsSection;
+
+  /// No description provided for @claudeGatewayModelsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Blank aliases use the model selected for the probe. These map Opus, Sonnet and Haiku to model IDs this site actually serves.'**
+  String get claudeGatewayModelsHint;
+
+  /// No description provided for @claudeGatewayOpusModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Opus model ID'**
+  String get claudeGatewayOpusModel;
+
+  /// No description provided for @claudeGatewaySonnetModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sonnet model ID'**
+  String get claudeGatewaySonnetModel;
+
+  /// No description provided for @claudeGatewayHaikuModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Haiku model ID'**
+  String get claudeGatewayHaikuModel;
+
+  /// No description provided for @claudeGatewayAttribution.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable attribution header'**
+  String get claudeGatewayAttribution;
+
+  /// No description provided for @claudeGatewayAttributionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sets CLAUDE_CODE_ATTRIBUTION_HEADER=0 for sites that cache the full request. Off by default.'**
+  String get claudeGatewayAttributionHint;
 }
 
 class _AppLocalizationsDelegate

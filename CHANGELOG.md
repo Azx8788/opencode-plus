@@ -2,6 +2,23 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.39+48 — 2026-12-06
+
+  * **Use an OpenAI-compatible provider with Claude Code.** Provider setup now
+    derives an Anthropic base address locally, keeps manual edits, and tests
+    candidates only when asked. The probe walks 404 → 401 → 200, remembers the
+    working address and auth header, redacts credentials, and reports every
+    failed attempt instead of silently falling back.
+  * **Map the site's real models.** Opus, Sonnet and Haiku aliases default to
+    the selected model. Anthropic-shaped `/v1/models` enables Claude Code's
+    gateway discovery; OpenAI-shaped lists keep it off and use the app picker.
+  * **Phone-friendly gateway settings.** Claude Code gets one auth variable,
+    nonessential traffic disabled and a ten-minute API timeout. An advanced
+    switch can disable the attribution header for whole-request caches. proot
+    injects the saved environment at launch without putting keys on the command
+    line. Third-party thinking, caching and tool behavior is called out as not
+    guaranteed by a successful probe.
+
 ## 0.3.38+47 — 2026-12-06
 
   * **The new conversation screen now offers ways to start.** Under the

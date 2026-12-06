@@ -580,6 +580,10 @@ PRAGMA secure_delete=ON;
 
 `provider_parameter.dart` 识别供应商拒绝的参数（temperature、max_tokens、reasoning budget、tool_choice），把"被拒绝"与"其他失败"分开，避免把 400 当成网络错误重试。
 
+### 14.6 Claude Code 网关派生与探测
+
+`domain/claude_gateway.dart` 以纯函数从供应商地址生成 Anthropic 候选，内置很小的官方平台前缀表；`builtin/claude_gateway_store.dart` 只保存非密钥测试元数据。供应商页可手改派生地址、显式测试 404→401→200 顺序、映射三档模型别名，并选择 attribution 开关。探测成功的地址和鉴权头类型写入现有 Claude 设置；proot 启动时在 Ubuntu 内读取设置注入环境，密钥不进命令行。完整规则见 [CLAUDE_GATEWAY.md](CLAUDE_GATEWAY.md)。
+
 ## 15. 定时任务、小组件与后台
 
 ### 15.1 定时提示

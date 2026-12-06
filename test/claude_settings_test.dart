@@ -139,6 +139,79 @@ void main() {
       },
     );
 
+    test(
+      'three aliases map independently and default to the selected model',
+      () {
+        final mapped = _env(
+          ClaudeSettings.merge(
+            const <String, Object?>{},
+            AgentEndpoint(
+              baseUrl: 'https://gateway.example.com',
+              apiKey: 'sk-live-123',
+              model: 'main-model',
+              opusModel: 'site-opus',
+              sonnetModel: 'site-sonnet',
+              haikuModel: 'site-haiku',
+            ),
+            useApiKeyHeader: false,
+          ),
+        );
+        expect(mapped['ANTHROPIC_MODEL'], 'main-model');
+        expect(mapped['ANTHROPIC_DEFAULT_OPUS_MODEL'], 'site-opus');
+        expect(mapped['ANTHROPIC_DEFAULT_SONNET_MODEL'], 'site-sonnet');
+        expect(mapped['ANTHROPIC_DEFAULT_HAIKU_MODEL'], 'site-haiku');
+
+        final defaults = _env(
+          ClaudeSettings.merge(
+            const <String, Object?>{},
+            _endpoint(model: 'one-model'),
+            useApiKeyHeader: false,
+          ),
+        );
+        for (final name in [
+          'ANTHROPIC_DEFAULT_OPUS_MODEL',
+          'ANTHROPIC_DEFAULT_SONNET_MODEL',
+          'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+        ]) {
+          expect(defaults[name], 'one-model');
+        }
+      },
+    );
+
+    test('discovery and attribution follow the explicit choices', () {
+      final discovered = ClaudeSettings.merge(
+        <String, Object?>{
+          'modelPicker': <String, Object?>{'replaceBuiltInOptions': true},
+        },
+        AgentEndpoint(
+          baseUrl: 'https://gateway.example.com',
+          apiKey: 'sk-live-123',
+          model: 'claude-site',
+          modelDiscovery: true,
+          disableAttributionHeader: true,
+        ),
+        useApiKeyHeader: false,
+      );
+      final env = _env(discovered);
+      expect(env['CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY'], '1');
+      expect(env['CLAUDE_CODE_ATTRIBUTION_HEADER'], '0');
+      expect(env['CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'], '1');
+      expect(discovered.containsKey('modelPicker'), isFalse);
+
+      final appPicker = _env(
+        ClaudeSettings.merge(
+          const <String, Object?>{},
+          _endpoint(model: 'gpt-site'),
+          useApiKeyHeader: false,
+        ),
+      );
+      expect(
+        appPicker.containsKey('CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY'),
+        isFalse,
+      );
+      expect(appPicker.containsKey('CLAUDE_CODE_ATTRIBUTION_HEADER'), isFalse);
+    });
+
     test('no model removes the model keys and the picker', () {
       final next = ClaudeSettings.merge(
         <String, Object?>{

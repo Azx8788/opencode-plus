@@ -8,6 +8,7 @@
 library;
 
 import 'agent_auth_probe.dart';
+import 'claude_gateway.dart';
 import 'server_gateway/value_types_catalog.dart';
 
 /// Whether [agentId]'s own settings file takes a gateway endpoint.
@@ -17,10 +18,26 @@ import 'server_gateway/value_types_catalog.dart';
 bool agentSupportsEndpoint(String agentId) => agentId == 'claude';
 
 final class AgentEndpoint {
-  AgentEndpoint({required String baseUrl, String? apiKey, String? model})
-    : baseUrl = _baseUrl(baseUrl),
-      apiKey = _apiKey(apiKey),
-      model = _model(model);
+  AgentEndpoint({
+    required String baseUrl,
+    String? apiKey,
+    String? model,
+    this.auth = ClaudeGatewayAuth.bearer,
+    String? opusModel,
+    String? sonnetModel,
+    String? haikuModel,
+    this.modelDiscovery = false,
+    this.disableAttributionHeader = false,
+    List<String> pickerModels = const [],
+  }) : baseUrl = _baseUrl(baseUrl),
+       apiKey = _apiKey(apiKey),
+       model = _model(model),
+       opusModel = _model(opusModel),
+       sonnetModel = _model(sonnetModel),
+       haikuModel = _model(haikuModel),
+       pickerModels = List.unmodifiable(
+         pickerModels.map(_model).whereType<String>(),
+       );
 
   /// Normalized: `http(s)://host[:port][/path]`, no trailing slash, no query
   /// and no fragment. Claude Code appends `/v1/messages` itself.
@@ -35,6 +52,19 @@ final class AgentEndpoint {
 
   /// The model Claude Code asks for by default; null leaves its own choice.
   final String? model;
+
+  /// The credential header selected by an explicit probe. Defaults to the
+  /// documented Bearer form for manually entered endpoints.
+  final ClaudeGatewayAuth auth;
+  final String? opusModel;
+  final String? sonnetModel;
+  final String? haikuModel;
+
+  /// Enable Claude Code's own gateway discovery only for Anthropic-shaped
+  /// `/v1/models`; otherwise the app writes a picker from [pickerModels].
+  final bool modelDiscovery;
+  final bool disableAttributionHeader;
+  final List<String> pickerModels;
 
   Uri get uri => Uri.parse(baseUrl);
   String get host => uri.host;

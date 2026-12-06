@@ -11,11 +11,13 @@ import '../../builtin/builtin_provider_store.dart';
 import '../../builtin/builtin_provider_templates.dart';
 import '../../builtin/builtin_server.dart' show looksLikeInAppServer;
 import '../../builtin/provider_key_ring_store.dart';
+import '../../builtin/claude_gateway_store.dart';
 import '../../builtin/provider_visibility_store.dart';
 import '../../builtin/provider_server_models.dart';
 import '../../builtin/provider_server_scripts.dart';
 import '../../domain/custom_provider.dart';
 import '../../domain/custom_provider_record.dart';
+import '../../domain/claude_gateway.dart';
 import '../../domain/provider_balance.dart';
 import '../../domain/provider_model_source.dart';
 import '../../domain/provider_tls.dart';
@@ -82,6 +84,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   final _search = TextEditingController();
   final _balanceUrl = TextEditingController();
   final _balancePath = TextEditingController();
+  final _anthropicBaseUrl = TextEditingController();
+  final _opusModel = TextEditingController();
+  final _sonnetModel = TextEditingController();
+  final _haikuModel = TextEditingController();
   final List<_HeaderRow> _headers = [];
 
   late final BuiltinLinux _linux = widget.linux ?? BuiltinLinux();
@@ -106,13 +112,17 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   late final ProviderKeyRingStore _keyRingStore = ProviderKeyRingStore(
     widget.controller.store.prefs,
   );
+  late final ClaudeGatewayStore _gatewayStore = ClaudeGatewayStore(
+    widget.controller.store.prefs,
+  );
   List<ProviderKeyRecord> _keyRing = const [];
   String? _activeKeyID;
   bool _keyRingLoading = false;
   final Map<String, String> _pendingKeySecrets = {};
   late final String? _profileID;
 
-  bool get _sameServer => mounted && widget.controller.profile?.id == _profileID;
+  bool get _sameServer =>
+      mounted && widget.controller.profile?.id == _profileID;
   bool get _canManageKeys => _writable && (_editing || _existsOnServer);
 
   /// True once this entry is in the config, whichever action put it there.
@@ -165,6 +175,11 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   bool _autoID = true;
   String? _resolveError;
   _Tab _tab = _Tab.config;
+  bool _anthropicEdited = false;
+  bool _testingClaude = false;
+  bool _disableAttributionHeader = false;
+  ClaudeGatewayProbeResult? _claudeProbe;
+  String? _claudeProbeModel;
 
   /// Tabs that have been opened once. They stay mounted after that, so the
   /// key field is not rebuilt with a value it must not be prefilled with,
@@ -204,7 +219,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
 
   /// True when the key belongs to the server (a `{env:…}` reference or a
   /// server sign-in) and this app cannot read it.
-  bool get _keyOnServer => _activeKeyPath == null &&
+  bool get _keyOnServer =>
+      _activeKeyPath == null &&
       widget.editing?.keyMode == ProviderKeyMode.external;
 
   ProviderConfigFormat get _format =>
@@ -272,6 +288,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         _balancePath.text = balance.resultPath;
       }
     }
+    _deriveClaudeBaseUrl();
     _id.addListener(() {
       final fixed = CustomProviderDraft.normalizeProviderId(_id.text);
       if (_id.text == fixed) return;
@@ -287,6 +304,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     _keyRingLoading = _editing && _writable;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_loadKeyRing());
+      if (mounted) unawaited(_loadClaudeGateway());
     });
   }
 
@@ -300,7 +318,9 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       final records = await _store.readRecords(resolved: _resolved);
       if (!mounted || !_sameServer) return;
       final providerID = editing?.id ?? _draft().id;
-      editing = records.records.where((row) => row.id == providerID).firstOrNull;
+      editing = records.records
+          .where((row) => row.id == providerID)
+          .firstOrNull;
       if (editing == null) {
         throw const ProviderWriteRefused('The provider configuration changed');
       }
@@ -322,14 +342,12 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         final defaultName = _l10nOf(context).providerKeyDefaultName;
         var name = defaultName;
         var number = 2;
-        while (keys.any((key) => key.name.toLowerCase() == name.toLowerCase())) {
+        while (keys.any(
+          (key) => key.name.toLowerCase() == name.toLowerCase(),
+        )) {
           name = '$defaultName ${number++}';
         }
-        keys.add(ProviderKeyRecord(
-          id: id,
-          name: name,
-          filePath: path,
-        ));
+        keys.add(ProviderKeyRecord(id: id, name: name, filePath: path));
         _pendingKeySecrets[path] = secret;
         activeID = id;
       }
@@ -347,6 +365,144 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
           _saveError = _messageFor(error);
         });
       }
+    }
+  }
+
+  void _deriveClaudeBaseUrl() {
+    if (_anthropicEdited || _baseUrl.text.trim().isEmpty) return;
+    try {
+      _anthropicBaseUrl.text = ClaudeGatewayAddresses.derived(_baseUrl.text);
+    } on FormatException {
+      _anthropicBaseUrl.clear();
+    }
+  }
+
+  Future<void> _loadClaudeGateway() async {
+    final profileID = _profileID;
+    if (profileID == null || !_writable) return;
+    final providerID = _editing ? widget.editing!.id : _draft().id;
+    final saved = await _gatewayStore.read(
+      profileID: profileID,
+      providerID: providerID,
+    );
+    if (!mounted || saved == null) return;
+    var sameSource = false;
+    try {
+      sameSource =
+          saved.providerBaseUrl ==
+          CustomProviderDraft.normalizeBaseUrl(_baseUrl.text, _protocol);
+    } on FormatException {
+      sameSource = false;
+    }
+    if (!sameSource) return;
+    setState(() {
+      if (!_anthropicEdited) _anthropicBaseUrl.text = saved.baseUrl;
+      if (_opusModel.text.trim().isEmpty) _opusModel.text = saved.opusModel;
+      if (_sonnetModel.text.trim().isEmpty) {
+        _sonnetModel.text = saved.sonnetModel;
+      }
+      if (_haikuModel.text.trim().isEmpty) {
+        _haikuModel.text = saved.haikuModel;
+      }
+      _disableAttributionHeader = saved.disableAttributionHeader;
+    });
+  }
+
+  Future<String?> _pickClaudeProbeModel() async {
+    final selected = _selected.toList();
+    if (selected.length == 1) return selected.single;
+    final initial = selected.isEmpty
+        ? _manualModel.text.trim()
+        : selected.first;
+    return showKitInputDialog(
+      context,
+      title: _l10nOf(context).claudeGatewayProbeModelTitle,
+      label: _l10nOf(context).claudeGatewayProbeModel,
+      initial: initial,
+      confirmLabel: _l10nOf(context).claudeGatewayTest,
+      fieldKey: const ValueKey('claude-gateway-probe-model'),
+      confirmKey: const ValueKey('claude-gateway-probe-model-confirm'),
+    );
+  }
+
+  Future<void> _testClaudeGateway() async {
+    if (_testingClaude || _saving) return;
+    final l10n = _l10nOf(context);
+    final model = await _pickClaudeProbeModel();
+    if (!mounted || model == null || model.trim().isEmpty) return;
+    final profileID = _profileID;
+    if (profileID == null) {
+      setState(() => _saveError = l10n.claudeGatewayUnknownProfile);
+      return;
+    }
+    setState(() {
+      _testingClaude = true;
+      _claudeProbe = null;
+      _claudeProbeModel = model.trim();
+      _saveError = null;
+    });
+    try {
+      final key = await _resolveKey();
+      final result = await ClaudeGatewayProbe.run(
+        _baseUrl.text,
+        apiKey: key,
+        model: model.trim(),
+        candidates: _anthropicEdited
+            ? ClaudeGatewayAddresses.candidates(_anthropicBaseUrl.text)
+            : null,
+      );
+      if (!mounted) return;
+      setState(() => _claudeProbe = result);
+      if (result.success) {
+        final testedModel = model.trim();
+        final preference = ClaudeGatewayPreference(
+          providerBaseUrl: CustomProviderDraft.normalizeBaseUrl(
+            _baseUrl.text,
+            _protocol,
+          ),
+          baseUrl: result.baseUrl!,
+          auth: result.auth!,
+          model: testedModel,
+          opusModel: _opusModel.text.trim().isEmpty
+              ? testedModel
+              : _opusModel.text.trim(),
+          sonnetModel: _sonnetModel.text.trim().isEmpty
+              ? testedModel
+              : _sonnetModel.text.trim(),
+          haikuModel: _haikuModel.text.trim().isEmpty
+              ? testedModel
+              : _haikuModel.text.trim(),
+          modelDiscovery: result.modelDiscovery,
+          disableAttributionHeader: _disableAttributionHeader,
+        );
+        await _gatewayStore.save(
+          profileID: profileID,
+          providerID: _draft().id,
+          value: preference,
+        );
+        if (!mounted) return;
+        setState(() {
+          if (!_anthropicEdited) {
+            _anthropicBaseUrl.text = result.baseUrl!;
+          }
+        });
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _claudeProbe = ClaudeGatewayProbeResult(
+          success: false,
+          attempts: [
+            ClaudeGatewayAttempt(
+              baseUrl: _baseUrl.text,
+              auth: ClaudeGatewayAuth.bearer,
+              summary: _messageFor(error),
+            ),
+          ],
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _testingClaude = false);
     }
   }
 
@@ -376,6 +532,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     _search.dispose();
     _balanceUrl.dispose();
     _balancePath.dispose();
+    _anthropicBaseUrl.dispose();
+    _opusModel.dispose();
+    _sonnetModel.dispose();
+    _haikuModel.dispose();
     for (final row in _headers) {
       row.dispose();
     }
@@ -393,9 +553,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     // whose key still sits in the config: writing it once replaces that value
     // with a file reference.
     final bootstrap = _keyRing.isEmpty && typedKey.isNotEmpty && _writable;
-    final bootstrapPath = bootstrap
-        ? _managedKeyPath(id, _defaultKeyID)
-        : null;
+    final bootstrapPath = bootstrap ? _managedKeyPath(id, _defaultKeyID) : null;
     final editing = widget.editing;
     final keyMode = activePath != null || bootstrapPath != null
         ? ProviderKeyMode.secretFile
@@ -485,8 +643,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
 
   static String _randomKeyID() {
     final random = Random.secure();
-    return List.generate(16, (_) => random.nextInt(256)
-        .toRadixString(16).padLeft(2, '0')).join();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
   }
 
   static String _managedKeyPath(String providerID, String keyID) =>
@@ -575,7 +735,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         () => _models.fetch(
           configPath: _store.pathOf(written),
           providerID: _draft().id,
-          baseUrl: CustomProviderDraft.normalizeBaseUrl(_baseUrl.text, _protocol),
+          baseUrl: CustomProviderDraft.normalizeBaseUrl(
+            _baseUrl.text,
+            _protocol,
+          ),
           protocol: _protocol,
           onTrace: (trace) {
             if (!mounted) return;
@@ -733,16 +896,20 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     try {
       final draft = _draft();
       draft.validate(requireModels: requireModels);
-      final bootstrap = _keyRing.isEmpty && draft.hasKey &&
+      final bootstrap =
+          _keyRing.isEmpty &&
+          draft.hasKey &&
           draft.keyMode == ProviderKeyMode.secretFile;
       final keys = bootstrap
-          ? [ProviderKeyRecord(
-              id: _defaultKeyID,
-              name: _keyName.text.trim().isEmpty
-                  ? _l10nOf(context).providerKeyDefaultName
-                  : _keyName.text.trim(),
-              filePath: draft.secretPath!,
-            )]
+          ? [
+              ProviderKeyRecord(
+                id: _defaultKeyID,
+                name: _keyName.text.trim().isEmpty
+                    ? _l10nOf(context).providerKeyDefaultName
+                    : _keyName.text.trim(),
+                filePath: draft.secretPath!,
+              ),
+            ]
           : _keyRing;
       final activeID = bootstrap ? _defaultKeyID : _activeKeyID;
       final resolved = _resolved ?? await _store.resolve();
@@ -754,7 +921,9 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         replace: _editing || _existsOnServer,
         requireModels: requireModels,
         beforeConfigWrite: () async {
-          if (!_sameServer) throw const ProviderWriteRefused('The selected server changed');
+          if (!_sameServer) {
+            throw const ProviderWriteRefused('The selected server changed');
+          }
           if (keys.isNotEmpty) await _saveKeyMetadata(draft.id, keys, activeID);
         },
       );
@@ -825,6 +994,51 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         enabled: [for (final model in draft.models) model.id],
         disabled: draft.effectiveDisabledModelIDs,
       );
+      if (_protocol != ProviderProtocol.google && draft.models.isNotEmpty) {
+        final profileID = _profileID;
+        if (profileID != null) {
+          final probe = _claudeProbe;
+          final previous = await _gatewayStore.read(
+            profileID: profileID,
+            providerID: draft.id,
+          );
+          final base = _anthropicBaseUrl.text.trim().isEmpty
+              ? ClaudeGatewayAddresses.derived(draft.baseUrl)
+              : _anthropicBaseUrl.text.trim();
+          if (base.endsWith('/v1')) {
+            throw const FormatException('Claude base URL must not end in /v1');
+          }
+          final probedModel = _claudeProbeModel;
+          final model = probe?.success == true && probedModel != null
+              ? probedModel
+              : draft.models.first.id;
+          await _gatewayStore.save(
+            profileID: profileID,
+            providerID: draft.id,
+            value: ClaudeGatewayPreference(
+              providerBaseUrl: draft.baseUrl,
+              baseUrl: probe?.success == true ? probe!.baseUrl! : base,
+              auth: probe?.success == true
+                  ? probe!.auth!
+                  : previous?.auth ?? ClaudeGatewayAuth.bearer,
+              model: model,
+              opusModel: _opusModel.text.trim().isEmpty
+                  ? model
+                  : _opusModel.text.trim(),
+              sonnetModel: _sonnetModel.text.trim().isEmpty
+                  ? model
+                  : _sonnetModel.text.trim(),
+              haikuModel: _haikuModel.text.trim().isEmpty
+                  ? model
+                  : _haikuModel.text.trim(),
+              modelDiscovery: probe?.success == true
+                  ? probe!.modelDiscovery
+                  : previous?.modelDiscovery ?? false,
+              disableAttributionHeader: _disableAttributionHeader,
+            ),
+          );
+        }
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _saveError = _messageFor(error));
@@ -868,6 +1082,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         ?editing.secretPath,
       ]);
       if (profileID != null) {
+        await _gatewayStore.delete(
+          profileID: profileID,
+          providerID: editing.id,
+        );
         try {
           await _keyRingStore.save(
             profileID: profileID,
@@ -883,8 +1101,9 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       await widget.controller.setProviderHidden(editing.id, false);
       await widget.controller.setBalance(editing.id, const ProviderBalance());
       if (profileID != null && providerTemplateFor(editing.id) != null) {
-        await ProviderVisibilityStore(widget.controller.store.prefs)
-            .hide(profileID, editing.id);
+        await ProviderVisibilityStore(
+          widget.controller.store.prefs,
+        ).hide(profileID, editing.id);
       }
       final reloaded = await _tryReload();
       if (_sameServer && reloaded) await widget.controller.refreshCatalog();
@@ -965,13 +1184,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
 
   /// The windows worth one tap. Anything larger, or odd, goes through the
   /// dialog on the row.
-  static const _contextPresets = <int>[
-    128000,
-    200000,
-    256000,
-    400000,
-    1000000,
-  ];
+  static const _contextPresets = <int>[128000, 200000, 256000, 400000, 1000000];
 
   /// `200000` as people say it: `200K`, `1M`. Zero is the server's own
   /// assumption, spelled out rather than left blank.
@@ -1061,6 +1274,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     setState(() {
       _protocol = next;
       _baseUrl.text = switched.baseUrl;
+      _deriveClaudeBaseUrl();
       _fetchError = null;
     });
   }
@@ -1170,7 +1384,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         activeKeyID: _activeKeyID,
         keys: _keyRing.where((item) => item.id != key.id).toList(),
         resolved: _resolved,
-        beforeConfigWrite: () => _saveKeyMetadata(providerID, _keyRing, _activeKeyID),
+        beforeConfigWrite: () =>
+            _saveKeyMetadata(providerID, _keyRing, _activeKeyID),
       );
       _pendingKeySecrets.remove(key.filePath);
     }
@@ -1179,8 +1394,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   String? _keyNameError(String value, {String? replacingID}) {
     final name = value.trim();
     if (name.isEmpty) return _l10nOf(context).providerKeyNameRequired;
-    if (_keyRing.any((key) => key.id != replacingID &&
-        key.name.toLowerCase() == name.toLowerCase())) {
+    if (_keyRing.any(
+      (key) =>
+          key.id != replacingID && key.name.toLowerCase() == name.toLowerCase(),
+    )) {
       return _l10nOf(context).providerKeyNameExists;
     }
     return null;
@@ -1219,14 +1436,18 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       confirmLabel: l10n.providerAddSave,
       kind: KitFieldKind.secret,
       helper: l10n.providerKeySecretHint,
-      validate: (value) => value.trim().isEmpty ? l10n.providerKeySecretRequired : null,
+      validate: (value) =>
+          value.trim().isEmpty ? l10n.providerKeySecretRequired : null,
       fieldKey: const ValueKey('provider-key-secret-field'),
       confirmKey: const ValueKey('provider-key-secret-confirm'),
     );
     if (!_sameServer || secret == null || secret.trim().isEmpty) return;
     final providerID = _draft().id;
     final keyID = _randomKeyID();
-    setState(() { _saving = true; _saveError = null; });
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
     try {
       await _persistLegacyKeys();
       final path = _managedKeyPath(providerID, keyID);
@@ -1262,24 +1483,36 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         _reloaded = reloaded;
         _saving = false;
       });
-      _say(reloaded ? l10n.providerKeyAdded(name.trim()) : l10n.providerKeyReloadNeeded);
+      _say(
+        reloaded
+            ? l10n.providerKeyAdded(name.trim())
+            : l10n.providerKeyReloadNeeded,
+      );
     } catch (error) {
       _keyFailure(error);
     }
   }
 
   Future<void> _useNamedKey(ProviderKeyRecord key) async {
-    if (!_canManageKeys || _saving || _keyRingLoading || !_sameServer ||
+    if (!_canManageKeys ||
+        _saving ||
+        _keyRingLoading ||
+        !_sameServer ||
         key.id == _activeKeyID) {
       return;
     }
     final providerID = _draft().id;
-    setState(() { _saving = true; _saveError = null; });
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
     try {
       await _persistLegacyKeys();
       final value = await _store.readSecret(key.filePath);
       if (value == null || value.isEmpty) {
-        throw const ProviderWriteRefused('The saved key file is missing or empty');
+        throw const ProviderWriteRefused(
+          'The saved key file is missing or empty',
+        );
       }
       final receipt = await _store.updateNamedKeys(
         providerID: providerID,
@@ -1289,7 +1522,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         beforeConfigWrite: () => _saveKeyMetadata(providerID, _keyRing, key.id),
       );
       if (!_sameServer) return;
-      setState(() { _activeKeyID = key.id; _keyMode = ProviderKeyMode.secretFile; });
+      setState(() {
+        _activeKeyID = key.id;
+        _keyMode = ProviderKeyMode.secretFile;
+      });
       final reloaded = await _tryReload();
       if (!mounted) return;
       setState(() {
@@ -1320,12 +1556,21 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       fieldKey: const ValueKey('provider-key-rename-field'),
       confirmKey: const ValueKey('provider-key-rename-confirm'),
     );
-    if (!_sameServer || name == null || name.trim().isEmpty || name.trim() == key.name) return;
+    if (!_sameServer ||
+        name == null ||
+        name.trim().isEmpty ||
+        name.trim() == key.name) {
+      return;
+    }
     final providerID = _draft().id;
     final next = [
       for (final item in _keyRing)
         item.id == key.id
-            ? ProviderKeyRecord(id: item.id, name: name.trim(), filePath: item.filePath)
+            ? ProviderKeyRecord(
+                id: item.id,
+                name: name.trim(),
+                filePath: item.filePath,
+              )
             : item,
     ];
     setState(() => _saving = true);
@@ -1335,7 +1580,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       // or rewrite any of the provider's model settings when renaming.
       await _saveKeyMetadata(providerID, next, _activeKeyID);
       if (!mounted) return;
-      setState(() { _keyRing = List.unmodifiable(next); _saving = false; });
+      setState(() {
+        _keyRing = List.unmodifiable(next);
+        _saving = false;
+      });
       _say(l10n.providerKeyRenamed(name.trim()));
     } catch (error) {
       _keyFailure(error);
@@ -1377,10 +1625,16 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         beforeDelete: () => _saveKeyMetadata(providerID, next, _activeKeyID),
       );
       if (!mounted) return;
-      setState(() { _keyRing = List.unmodifiable(next); _lastReceipt = receipt; _saving = false; });
-      _say(receipt.keyFileRetained
-          ? l10n.providerKeyFileRetained
-          : l10n.providerKeyDeleted(key.name));
+      setState(() {
+        _keyRing = List.unmodifiable(next);
+        _lastReceipt = receipt;
+        _saving = false;
+      });
+      _say(
+        receipt.keyFileRetained
+            ? l10n.providerKeyFileRetained
+            : l10n.providerKeyDeleted(key.name),
+      );
     } catch (error) {
       _keyFailure(error);
     }
@@ -1408,9 +1662,9 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   }
 
   void _say(String message) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _copySnippet() async {
@@ -1427,8 +1681,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   Widget build(BuildContext context) {
     final l10n = _l10nOf(context);
     if (_receipt != null) return _savedScreen(context, l10n);
-    final canSave = _writable && _formReady && !_saving &&
-        !_keyRingLoading && _sameServer;
+    final canSave =
+        _writable && _formReady && !_saving && !_keyRingLoading && _sameServer;
     return KitScreen(
       width: KitScreenWidth.list,
       topBar: KitTopBar(
@@ -1542,7 +1796,11 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
                     ? _tabList(context, _modelsTab(context, l10n), _Tab.models)
                     : const SizedBox.shrink(),
                 _visited.contains(_Tab.advanced)
-                    ? _tabList(context, _advancedTab(context, l10n), _Tab.advanced)
+                    ? _tabList(
+                        context,
+                        _advancedTab(context, l10n),
+                        _Tab.advanced,
+                      )
                     : const SizedBox.shrink(),
               ],
             ),
@@ -1703,7 +1961,9 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       KitField.secret(
         label: l10n.providerAddApiKey,
         controller: _apiKey,
-        helper: _writable ? l10n.providerKeySecretHint : l10n.providerAddApiKeyHelper,
+        helper: _writable
+            ? l10n.providerKeySecretHint
+            : l10n.providerAddApiKeyHelper,
         textInputAction: TextInputAction.next,
         saved: _hasStoredKey,
         onChanged: (_) => setState(() {}),
@@ -1725,7 +1985,13 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
               onPressed: () => setState(() => _baseUrl.text = _defaultBaseUrl),
             )
           : null,
-      onChanged: (_) => setState(() {}),
+      onChanged: (_) {
+        _deriveClaudeBaseUrl();
+        setState(() {
+          _claudeProbe = null;
+          _claudeProbeModel = null;
+        });
+      },
       fieldKey: const ValueKey('custom-provider-base-url'),
     ),
     Padding(
@@ -1773,6 +2039,10 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         message: l10n.providerResponsesWarning,
       ),
     ],
+    if (_protocol != ProviderProtocol.google) ...[
+      _gap(context),
+      ..._claudeGatewaySection(context, l10n),
+    ],
     _gap(context),
     KitRowGroup(
       margin: EdgeInsets.zero,
@@ -1811,6 +2081,81 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       fieldKey: const ValueKey('custom-provider-id'),
     ),
     ..._balanceSection(context, l10n),
+  ];
+
+  List<Widget> _claudeGatewaySection(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) => [
+    KitSectionLabel(l10n.claudeGatewaySection),
+    Text(
+      l10n.claudeGatewayHint,
+      style: KitText.styleOf(context, KitTextRole.caption),
+    ),
+    _gap(context),
+    KitField(
+      label: l10n.claudeGatewayBaseUrl,
+      controller: _anthropicBaseUrl,
+      kind: KitFieldKind.url,
+      hint: 'https://api.example.com',
+      helper: l10n.claudeGatewayBaseUrlHelper,
+      onChanged: (_) => setState(() {
+        _anthropicEdited = true;
+        _claudeProbe = null;
+        _claudeProbeModel = null;
+      }),
+      fieldKey: const ValueKey('claude-gateway-base-url'),
+    ),
+    _gap(context),
+    KitButton.secondary(
+      key: const ValueKey('claude-gateway-test'),
+      label: _testingClaude
+          ? l10n.claudeGatewayTesting
+          : l10n.claudeGatewayTest,
+      icon: AppIconography.play,
+      working: _testingClaude,
+      onPressed: _testingClaude || _saving ? null : _testClaudeGateway,
+    ),
+    if (_claudeProbe != null) ...[
+      _gap(context),
+      KitNotice(
+        key: const ValueKey('claude-gateway-result'),
+        tone: _claudeProbe!.success ? AppStatusTone.ok : AppStatusTone.failure,
+        icon: _claudeProbe!.success
+            ? AppIconography.check
+            : AppIconography.warning,
+        message: _claudeProbe!.success
+            ? l10n.claudeGatewayProbePassed(
+                _claudeProbe!.baseUrl!,
+                _claudeProbe!.modelDiscovery
+                    ? l10n.claudeGatewayDiscoveryOn
+                    : l10n.claudeGatewayDiscoveryOff,
+              )
+            : l10n.claudeGatewayProbeFailed,
+      ),
+      if (!_claudeProbe!.success)
+        for (final attempt in _claudeProbe!.attempts)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '${attempt.baseUrl} · ${attempt.authLabel} · '
+              '${attempt.statusCode ?? '—'} · ${attempt.summary}',
+              key: ValueKey(
+                'claude-gateway-attempt-${attempt.baseUrl}-${attempt.auth.name}',
+              ),
+              style: KitText.styleOf(context, KitTextRole.caption),
+            ),
+          ),
+    ],
+    if (_protocol != ProviderProtocol.anthropic) ...[
+      _gap(context),
+      KitNotice(
+        key: const ValueKey('claude-gateway-compatibility'),
+        tone: AppStatusTone.attention,
+        icon: AppIconography.warning,
+        message: l10n.claudeGatewayCompatibility,
+      ),
+    ],
   ];
 
   List<Widget> _balanceSection(BuildContext context, AppLocalizations l10n) => [
@@ -2151,6 +2496,48 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       CustomProviderDraft.normalizeBaseUrl(_baseUrl.text, _protocol),
     );
     return [
+      if (_protocol != ProviderProtocol.google) ...[
+        KitSectionLabel(l10n.claudeGatewayModelsSection),
+        Text(
+          l10n.claudeGatewayModelsHint,
+          style: KitText.styleOf(context, KitTextRole.caption),
+        ),
+        _gap(context),
+        KitField(
+          label: l10n.claudeGatewayOpusModel,
+          controller: _opusModel,
+          kind: KitFieldKind.mono,
+          hint: _selected.firstOrNull ?? _manualModel.text,
+          fieldKey: const ValueKey('claude-gateway-opus-model'),
+        ),
+        _gap(context),
+        KitField(
+          label: l10n.claudeGatewaySonnetModel,
+          controller: _sonnetModel,
+          kind: KitFieldKind.mono,
+          hint: _selected.firstOrNull ?? _manualModel.text,
+          fieldKey: const ValueKey('claude-gateway-sonnet-model'),
+        ),
+        _gap(context),
+        KitField(
+          label: l10n.claudeGatewayHaikuModel,
+          controller: _haikuModel,
+          kind: KitFieldKind.mono,
+          hint: _selected.firstOrNull ?? _manualModel.text,
+          fieldKey: const ValueKey('claude-gateway-haiku-model'),
+        ),
+        _gap(context),
+        KitSwitchRow(
+          key: const ValueKey('claude-gateway-attribution'),
+          title: l10n.claudeGatewayAttribution,
+          supporting: l10n.claudeGatewayAttributionHint,
+          value: _disableAttributionHeader,
+          switchKey: const ValueKey('claude-gateway-attribution-switch'),
+          onChanged: (value) =>
+              setState(() => _disableAttributionHeader = value),
+        ),
+        _gap(context),
+      ],
       KitSectionLabel(l10n.providerHeadersSection),
       Text(
         l10n.providerHeadersHint,

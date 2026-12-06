@@ -55,6 +55,9 @@ abstract final class ClaudeSettings {
     'ANTHROPIC_API_KEY',
     'API_TIMEOUT_MS',
     'CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS',
+    'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
+    'CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY',
+    'CLAUDE_CODE_ATTRIBUTION_HEADER',
     ...modelVariables,
   ];
 
@@ -112,6 +115,17 @@ abstract final class ClaudeSettings {
 
     env['API_TIMEOUT_MS'] = '$apiTimeoutMs';
     env['CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS'] = '$firstByteTimeoutMs';
+    env['CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'] = '1';
+    if (endpoint.modelDiscovery) {
+      env['CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY'] = '1';
+    } else {
+      env.remove('CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY');
+    }
+    if (endpoint.disableAttributionHeader) {
+      env['CLAUDE_CODE_ATTRIBUTION_HEADER'] = '0';
+    } else {
+      env.remove('CLAUDE_CODE_ATTRIBUTION_HEADER');
+    }
 
     final model = endpoint.model;
     if (model == null) {
@@ -120,30 +134,34 @@ abstract final class ClaudeSettings {
       }
       next.remove('modelPicker');
     } else {
-      // Every tier points at the one name the gateway lists. Claude Code
-      // chooses a tier per task — a title, a subagent, the main loop — and a
-      // tier left at its built-in name is a request for a model the gateway
-      // never had, which comes back as the 404 that reads like a broken
-      // endpoint. `claude-opus-4-7` starts with `claude-` and is still not a
-      // name this build knows, so the tier list cannot be decided by that
-      // prefix; one name everywhere is right for a gateway's own name and
-      // for a real Claude one alike.
-      for (final name in modelVariables) {
-        env[name] = model;
+      env[defaultModel] = model;
+      env['ANTHROPIC_DEFAULT_OPUS_MODEL'] = endpoint.opusModel ?? model;
+      env['ANTHROPIC_DEFAULT_SONNET_MODEL'] = endpoint.sonnetModel ?? model;
+      env['ANTHROPIC_DEFAULT_HAIKU_MODEL'] = endpoint.haikuModel ?? model;
+      env['ANTHROPIC_SMALL_FAST_MODEL'] = model;
+      if (endpoint.modelDiscovery) {
+        // Discovery supplies the picker. A replacement lineup would hide it.
+        next.remove('modelPicker');
+      } else {
+        final ids = <String>{
+          model,
+          if (endpoint.opusModel != null) endpoint.opusModel!,
+          if (endpoint.sonnetModel != null) endpoint.sonnetModel!,
+          if (endpoint.haikuModel != null) endpoint.haikuModel!,
+          ...endpoint.pickerModels,
+        };
+        next['modelPicker'] = <String, Object?>{
+          'replaceBuiltInOptions': true,
+          'options': <Object?>[
+            for (final id in ids)
+              <String, Object?>{
+                'model': id,
+                'label': id,
+                'behavesAs': behavesAs,
+              },
+          ],
+        };
       }
-      // Without this, Claude Code says the name "isn't described by this
-      // version's model catalog" and assumes a window anyway. The row makes
-      // the assumption explicit and names the entry it borrows.
-      next['modelPicker'] = <String, Object?>{
-        'replaceBuiltInOptions': true,
-        'options': <Object?>[
-          <String, Object?>{
-            'model': model,
-            'label': model,
-            'behavesAs': behavesAs,
-          },
-        ],
-      };
     }
     next['env'] = env;
     return next;

@@ -35599,4 +35599,74 @@ class AppLocalizationsZh extends AppLocalizations {
   String requestTimelineCount(int count) {
     return '该时间窗内 $count 条请求';
   }
+
+  @override
+  String get claudeGatewaySection => 'Claude Code 网关';
+
+  @override
+  String get claudeGatewayHint =>
+      '仅在本地从当前供应商派生。点击“测试连接”前不会发送网络请求；手改后的地址不会被自动覆盖。';
+
+  @override
+  String get claudeGatewayBaseUrl => 'Anthropic 基础地址';
+
+  @override
+  String get claudeGatewayBaseUrlHelper =>
+      '不能以 /v1 结尾；Claude Code 会自行追加 /v1/messages。';
+
+  @override
+  String get claudeGatewayTest => '测试连接';
+
+  @override
+  String get claudeGatewayTesting => '正在测试…';
+
+  @override
+  String get claudeGatewayProbeModelTitle => '用于测试的模型';
+
+  @override
+  String get claudeGatewayProbeModel => '站点真实模型名';
+
+  @override
+  String get claudeGatewayUnknownProfile => '当前服务器配置未知';
+
+  @override
+  String claudeGatewayProbePassed(String url, String discovery) {
+    return '连接成功：$url · $discovery';
+  }
+
+  @override
+  String get claudeGatewayProbeFailed => '未发现 Anthropic 入口。下方列出全部尝试；地址仍可手改。';
+
+  @override
+  String get claudeGatewayDiscoveryOn => '网关模型发现已开启';
+
+  @override
+  String get claudeGatewayDiscoveryOff => '使用 App 模型选择器';
+
+  @override
+  String get claudeGatewayCompatibility =>
+      '经第三方网关时，thinking、prompt 缓存和工具调用可能与官方不完全一致。探测只证明协议和模型可用。';
+
+  @override
+  String get claudeGatewayModelsSection => 'Claude Code 模型别名';
+
+  @override
+  String get claudeGatewayModelsHint =>
+      '留空时使用探测所用的模型。这里把 Opus、Sonnet、Haiku 映射到站点实际提供的模型 ID。';
+
+  @override
+  String get claudeGatewayOpusModel => 'Opus 模型 ID';
+
+  @override
+  String get claudeGatewaySonnetModel => 'Sonnet 模型 ID';
+
+  @override
+  String get claudeGatewayHaikuModel => 'Haiku 模型 ID';
+
+  @override
+  String get claudeGatewayAttribution => '关闭 attribution 头';
+
+  @override
+  String get claudeGatewayAttributionHint =>
+      '为整包缓存站点设置 CLAUDE_CODE_ATTRIBUTION_HEADER=0，默认关闭。';
 }

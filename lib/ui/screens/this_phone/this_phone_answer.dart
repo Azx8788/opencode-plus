@@ -6,7 +6,7 @@ part of '../this_phone_screen.dart';
 /// a page with no owner promises no restart. Captures and tests override it.
 final thisPhoneRecoveryProvider =
     Provider.autoDispose<ValueListenable<BuiltinRecoveryState>?>((ref) {
-      if (!ref.exists(phoneServerHealingProvider)) return null;
+      if (!ref.read(phoneServerHealingProvider.exists)) return null;
       return _RecoveryView(ref.read(phoneServerHealingProvider).recovery);
     });
 

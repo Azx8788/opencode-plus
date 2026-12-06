@@ -37701,4 +37701,76 @@ class AppLocalizationsEn extends AppLocalizations {
   String requestTimelineCount(int count) {
     return '$count requests in this window';
   }
+
+  @override
+  String get claudeGatewaySection => 'Claude Code gateway';
+
+  @override
+  String get claudeGatewayHint =>
+      'Derived locally from this provider. Nothing is contacted until you press Test connection. A manual edit is never overwritten.';
+
+  @override
+  String get claudeGatewayBaseUrl => 'Anthropic base URL';
+
+  @override
+  String get claudeGatewayBaseUrlHelper =>
+      'Must not end in /v1. Claude Code appends /v1/messages itself.';
+
+  @override
+  String get claudeGatewayTest => 'Test connection';
+
+  @override
+  String get claudeGatewayTesting => 'Testing…';
+
+  @override
+  String get claudeGatewayProbeModelTitle => 'Model to test';
+
+  @override
+  String get claudeGatewayProbeModel => 'Real model name';
+
+  @override
+  String get claudeGatewayUnknownProfile =>
+      'The current server profile is unknown';
+
+  @override
+  String claudeGatewayProbePassed(String url, String discovery) {
+    return 'Connected: $url · $discovery';
+  }
+
+  @override
+  String get claudeGatewayProbeFailed =>
+      'No Anthropic entrance was found. Every attempt is listed below; the address remains editable.';
+
+  @override
+  String get claudeGatewayDiscoveryOn => 'gateway discovery on';
+
+  @override
+  String get claudeGatewayDiscoveryOff => 'app model picker';
+
+  @override
+  String get claudeGatewayCompatibility =>
+      'Through a third-party gateway, thinking, prompt caching and tool calls may differ from the official service. A successful probe proves only that the protocol and model are usable.';
+
+  @override
+  String get claudeGatewayModelsSection => 'Claude Code model aliases';
+
+  @override
+  String get claudeGatewayModelsHint =>
+      'Blank aliases use the model selected for the probe. These map Opus, Sonnet and Haiku to model IDs this site actually serves.';
+
+  @override
+  String get claudeGatewayOpusModel => 'Opus model ID';
+
+  @override
+  String get claudeGatewaySonnetModel => 'Sonnet model ID';
+
+  @override
+  String get claudeGatewayHaikuModel => 'Haiku model ID';
+
+  @override
+  String get claudeGatewayAttribution => 'Disable attribution header';
+
+  @override
+  String get claudeGatewayAttributionHint =>
+      'Sets CLAUDE_CODE_ATTRIBUTION_HEADER=0 for sites that cache the full request. Off by default.';
 }

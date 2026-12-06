@@ -10,8 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/agent_helper_status.dart';
 import '../../domain/agent_catalog.dart';
 import '../../domain/agent_endpoint.dart';
+import '../../domain/claude_gateway.dart';
 import '../../domain/claude_settings.dart';
-import '../../domain/gateway_probe.dart';
 import '../../domain/phone_agent_host.dart';
 import '../../domain/phone_agents.dart';
 import '../../domain/server_gateway.dart';
@@ -248,17 +248,14 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
 
   @override
   Future<void> saveAgentEndpoint(String agentId, AgentEndpoint endpoint) async {
-    // One question, asked before the file is written: does this gateway want
-    // the key in `Authorization` or in `x-api-key`? Sending the wrong one is a
-    // 401 that reads like a bad key, and guessing it would mean writing the
-    // file twice — the second time after the sheet has already closed, which
-    // a session started in between would not see.
-    final useApiKeyHeader = await _gatewayHeader(endpoint);
+    // Saving is file I/O only. Network probing belongs to the explicit Test
+    // button; its chosen header is carried by the endpoint. Manual endpoints
+    // retain the documented Bearer default instead of a silent network guess.
     await _writeAgentEndpoint(
       agentId,
       'write',
       endpoint: endpoint,
-      useApiKeyHeader: useApiKeyHeader,
+      useApiKeyHeader: endpoint.auth == ClaudeGatewayAuth.apiKey,
     );
   }
 
@@ -393,22 +390,6 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     } on FileSystemException {
       // Nothing to remove is the same outcome as removing it.
     }
-  }
-
-  /// Asks the gateway which header its key belongs in, and records the answer.
-  ///
-  /// Never throws and never blocks for longer than the probe's own budget: a
-  /// gateway that is slow or absent still gets its settings written, and the
-  /// default header is the one the Anthropic protocol documents.
-  Future<bool> _gatewayHeader(AgentEndpoint endpoint) async {
-    final probe = await GatewayProbeClient.probe(endpoint);
-    AppLog.info('agents', 'gateway probed', {
-      'status': probe.status,
-      'messages': probe.answersMessages,
-      'apiKeyHeader': probe.usesApiKeyHeader,
-      'detail': probe.detail,
-    });
-    return probe.usesApiKeyHeader;
   }
 
   /// Android runs one status check per profile at a time and refuses a
@@ -733,9 +714,8 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         throw const AgentHostException(AgentHostFailure.unavailable);
       }
       _checkGeneration(generation);
-      final value = RegExp(
-        r'^([0-9]{1,19}) ([01])\n?$',
-      ).firstMatch(receiptText);
+      final value = RegExp(r'^([0-9]{1,19}) ([01])\n?$')
+          .firstMatch(receiptText);
       final bytes = value == null ? null : int.tryParse(value[1]!);
       if (bytes == null || bytes < 0 || (value![2] == '1' && bytes != 0)) {
         throw const AgentHostException(AgentHostFailure.unavailable);
@@ -935,10 +915,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         componentId: _engine!.registry.any((c) => c.id == value.current)
             ? value.current
             : null,
-        failure:
-            value.state == SetupState.failed &&
-                value.error ==
-                    'There is not enough free space on this phone. Free some storage and try again.'
+        failure: value.state == SetupState.failed && value.error == 'There is not enough free space on this phone. Free some storage and try again.'
             ? AgentHostFailure.storage
             : null,
       );
@@ -1442,9 +1419,8 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         observedHelperVersion =
             observed != null &&
                 observed.length <= 64 &&
-                RegExp(
-                  r'^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$',
-                ).hasMatch(observed)
+                RegExp(r'^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')
+                    .hasMatch(observed)
             ? observed
             : null;
         if (observedHelperVersion != PaseoPhoneScripts.version) {
