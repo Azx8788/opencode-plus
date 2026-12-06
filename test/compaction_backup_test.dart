@@ -188,6 +188,17 @@ void main() {
       reread.recordForBackup('profile-a', 'ses_b')!.status,
       CompactionBackupStatus.failed,
     );
+
+    await reread.markRolledBack('profile-a', 'ses_c');
+    expect(
+      reread.latestFor('profile-a', 'ses_a')!.status,
+      CompactionBackupStatus.rolledBack,
+    );
+    final afterRestart = CompactionBackupStore(preferences);
+    expect(
+      afterRestart.latestFor('profile-a', 'ses_a')!.status,
+      CompactionBackupStatus.rolledBack,
+    );
   });
 
   test('a corrupt list is ignored instead of breaking the chat', () async {

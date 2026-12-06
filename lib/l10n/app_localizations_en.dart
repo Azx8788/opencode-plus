@@ -37882,4 +37882,49 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatCompactionBackupOpenCompacted =>
       'View compacted conversation';
+
+  @override
+  String get chatCompactionBackupRestored => 'Restored from before compaction';
+
+  @override
+  String get chatUiCompactionRollbackAction =>
+      'Roll back to before compaction…';
+
+  @override
+  String get chatUiCompactionRollbackMenuHint =>
+      'Open the copy from before compaction and delete this compacted conversation.';
+
+  @override
+  String get chatUiCompactionRollbackTitle =>
+      'Roll back and delete the compacted conversation?';
+
+  @override
+  String get chatUiCompactionRollbackBody =>
+      'This opens the copy saved before compaction. After one more confirmation, this compacted conversation and its subagent sessions will be permanently deleted. Messages in it cannot be recovered.';
+
+  @override
+  String get chatUiCompactionRollbackContinue => 'Continue';
+
+  @override
+  String get chatUiCompactionRollbackFinalTitle =>
+      'This is irreversible. Delete the compacted conversation?';
+
+  @override
+  String get chatUiCompactionRollbackFinalBody =>
+      'The copy from before compaction stays and becomes the conversation you continue. This compacted conversation and its subagent sessions are permanently deleted. This cannot be undone.';
+
+  @override
+  String get chatUiCompactionRollbackFinalConfirm => 'Delete and roll back';
+
+  @override
+  String get chatUiCompactionRollbackMissing =>
+      'The copy from before this compaction is missing. Nothing was deleted.';
+
+  @override
+  String get chatUiCompactionRollbackMismatch =>
+      'That session is not the copy saved for this conversation. Nothing was deleted.';
+
+  @override
+  String get chatUiCompactionRollbackDeleteFailed =>
+      'Could not delete the compacted conversation, so nothing was rolled back. The copy is still available.';
 }

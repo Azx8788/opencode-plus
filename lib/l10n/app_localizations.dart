@@ -59677,6 +59677,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View compacted conversation'**
   String get chatCompactionBackupOpenCompacted;
+
+  /// No description provided for @chatCompactionBackupRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored from before compaction'**
+  String get chatCompactionBackupRestored;
+
+  /// No description provided for @chatUiCompactionRollbackAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Roll back to before compaction…'**
+  String get chatUiCompactionRollbackAction;
+
+  /// No description provided for @chatUiCompactionRollbackMenuHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the copy from before compaction and delete this compacted conversation.'**
+  String get chatUiCompactionRollbackMenuHint;
+
+  /// No description provided for @chatUiCompactionRollbackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Roll back and delete the compacted conversation?'**
+  String get chatUiCompactionRollbackTitle;
+
+  /// No description provided for @chatUiCompactionRollbackBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This opens the copy saved before compaction. After one more confirmation, this compacted conversation and its subagent sessions will be permanently deleted. Messages in it cannot be recovered.'**
+  String get chatUiCompactionRollbackBody;
+
+  /// No description provided for @chatUiCompactionRollbackContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get chatUiCompactionRollbackContinue;
+
+  /// No description provided for @chatUiCompactionRollbackFinalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This is irreversible. Delete the compacted conversation?'**
+  String get chatUiCompactionRollbackFinalTitle;
+
+  /// No description provided for @chatUiCompactionRollbackFinalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy from before compaction stays and becomes the conversation you continue. This compacted conversation and its subagent sessions are permanently deleted. This cannot be undone.'**
+  String get chatUiCompactionRollbackFinalBody;
+
+  /// No description provided for @chatUiCompactionRollbackFinalConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete and roll back'**
+  String get chatUiCompactionRollbackFinalConfirm;
+
+  /// No description provided for @chatUiCompactionRollbackMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy from before this compaction is missing. Nothing was deleted.'**
+  String get chatUiCompactionRollbackMissing;
+
+  /// No description provided for @chatUiCompactionRollbackMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'That session is not the copy saved for this conversation. Nothing was deleted.'**
+  String get chatUiCompactionRollbackMismatch;
+
+  /// No description provided for @chatUiCompactionRollbackDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete the compacted conversation, so nothing was rolled back. The copy is still available.'**
+  String get chatUiCompactionRollbackDeleteFailed;
 }
 
 class _AppLocalizationsDelegate

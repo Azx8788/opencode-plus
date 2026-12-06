@@ -45332,5 +45332,17 @@
   "chatCompactionBackupFrom": "Copy from before compaction · from “{title}”",
   "@chatCompactionBackupFrom": {"placeholders":{"title":{"type":"String"}}},
   "chatCompactionBackupFromUnknown": "Copy from before compaction",
-  "chatCompactionBackupOpenCompacted": "View compacted conversation"
+  "chatCompactionBackupOpenCompacted": "View compacted conversation",
+  "chatCompactionBackupRestored": "Restored from before compaction",
+  "chatUiCompactionRollbackAction": "Roll back to before compaction…",
+  "chatUiCompactionRollbackMenuHint": "Open the copy from before compaction and delete this compacted conversation.",
+  "chatUiCompactionRollbackTitle": "Roll back and delete the compacted conversation?",
+  "chatUiCompactionRollbackBody": "This opens the copy saved before compaction. After one more confirmation, this compacted conversation and its subagent sessions will be permanently deleted. Messages in it cannot be recovered.",
+  "chatUiCompactionRollbackContinue": "Continue",
+  "chatUiCompactionRollbackFinalTitle": "This is irreversible. Delete the compacted conversation?",
+  "chatUiCompactionRollbackFinalBody": "The copy from before compaction stays and becomes the conversation you continue. This compacted conversation and its subagent sessions are permanently deleted. This cannot be undone.",
+  "chatUiCompactionRollbackFinalConfirm": "Delete and roll back",
+  "chatUiCompactionRollbackMissing": "The copy from before this compaction is missing. Nothing was deleted.",
+  "chatUiCompactionRollbackMismatch": "That session is not the copy saved for this conversation. Nothing was deleted.",
+  "chatUiCompactionRollbackDeleteFailed": "Could not delete the compacted conversation, so nothing was rolled back. The copy is still available."
 }

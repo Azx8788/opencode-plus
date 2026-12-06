@@ -125,22 +125,24 @@ extension _ChatSessionMenu on _ChatScreenState {
           message.info.role == 'user' && !message.info.id.startsWith('local-'),
     );
     final forkOrigin = _conn.sessionsById[widget.sessionID]?.forkedFromID;
+    final forkCopy = forkOrigin == null
+        ? null
+        : _conn.compactionBackups.recordForBackup(
+            _conn.profile?.id ?? '',
+            widget.sessionID,
+          );
     final forkIsCompactionCopy =
-        forkOrigin != null &&
-        _conn.compactionBackups
-                .recordForBackup(
-                  _conn.profile?.id ?? '',
-                  widget.sessionID,
-                )
-                ?.primaryID ==
-            forkOrigin;
+        forkCopy != null && forkCopy.primaryID == forkOrigin;
+    final forkIsRolledBack =
+        forkCopy?.status == CompactionBackupStatus.rolledBack;
     final latestBackup = _conn.compactionBackups.latestFor(
       _conn.profile?.id ?? '',
       widget.sessionID,
     );
     return [
       if (forkOrigin case final origin?
-          when KitLayout.windowOf(context) == KitWindow.compact)
+          when KitLayout.windowOf(context) == KitWindow.compact &&
+              !forkIsRolledBack)
         KitMenuItem(
           key: const ValueKey('chat-fork-origin-menu'),
           label: forkIsCompactionCopy

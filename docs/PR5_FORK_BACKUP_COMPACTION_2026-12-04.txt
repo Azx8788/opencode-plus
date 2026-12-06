@@ -21,9 +21,20 @@ PR5 压缩前副本（fork-before-compact）交接
 6. 点继续：先确认；取消不写入、不切换。确认后重新回读副本、核对原会话/边界/
    through，并检查连接、位置和最新记录，全部一致才 pushReplacement 到副本。
 7. 在副本上：状态行/菜单显示“查看压缩版”，可回到原对话。原对话链接仍指向原 ID。
+8. 长按最新的已完成摘要：复用原来的“撤回”入口。若这次压缩有副本：
+   - 先回读并核对副本；
+   - 第一次确认说明将回滚到副本并删除压缩后的对话；
+   - 第二次确认明确“这次无法撤销”，确认后才删除原会话及其子会话；
+   - 删除成功后把副本标记为 rolledBack，尽量沿用原会话标题，并进入副本；
+   - 原会话的正文、压缩后新增消息一并删除；副本只包含压缩前的内容。
+   没有副本的旧摘要仍走原来的服务端撤回（可用时），不删除会话。
+9. 点“从副本继续”仍是安全的查看/切换：保留原对话，不删除任何内容；
+   只有摘要的“回滚到压缩前…”会执行删除。
 
 三、边界与限制
 - 副本是新会话 ID，不是原位撤回；这是本方案的定义。
+- 回滚删除压缩后的会话及其子会话；压缩后新增到该会话的消息无法恢复，
+  第二次确认会明确说明。安全切换（从副本继续）不删除任何内容。
 - 多端同时写入无法原子阻断：fork 与 compact 是两次请求；提交前会复查，
   但极端竞态下另一客户端仍可能插入消息。第一版不承诺多端原子性。
 - 旧 R5 摘要由原版传统压缩生成，且没有压缩前副本；本方案不能恢复它。
@@ -36,11 +47,14 @@ PR5 压缩前副本（fork-before-compact）交接
 - lib/ui/screens/chat/chat_status_line.dart：主对话的副本提示与继续入口；
   副本页显示“压缩前的副本 / 查看压缩版”。
 - lib/ui/screens/chat/chat_session_menu.dart：菜单入口与忙碌禁用原因。
-- lib/ui/screens/chat/chat_session_actions.dart：继续流程、二次核对、404 原因。
+- lib/ui/screens/chat/chat_session_actions.dart：继续流程、二次核对、404 原因；
+  摘要回滚的两次确认、删除、标记 rolledBack。
+- lib/ui/screens/chat/chat_transcript.dart、transcript_rows.dart：有副本的摘要
+  复用撤回入口，显示“回滚到压缩前…”和删除说明。
 - lib/domain/models.dart、lib/api2/gateway_mappers.dart：保留 fork 边界类型。
 - lib/state/connection.dart、lib/state/connection/deletion.dart：本地存储与删配置清理。
 - 测试：test/compaction_backup_test.dart、test/compaction_backup_widget_test.dart、
-  test/compaction_backup_chat_test.dart。
+  test/compaction_backup_chat_test.dart（含回滚删除用例）。
 
 五、独立预览验收（不升级、不替换、不打开现有库）
 1. 用 v2.1.1 独立预览服务 + 新测试数据库 + 新预览 APK；不要指向现有 opencode2。
@@ -51,8 +65,11 @@ PR5 压缩前副本（fork-before-compact）交接
    拿到的是压缩前上下文（不只看界面）。
 6. 在副本上点“查看压缩版”回到原对话；原对话压缩后新增的消息仍在。
 7. 重启 App：记录与两个会话都还在；再次打开副本仍能核对通过。
-8. 失败路径：fork 失败/副本不一致/边界变化/忙碌/断线，都必须显示原因且没有提交压缩。
-9. 旧 R5：长按摘要只显示不可撤回原因；不要用本方案伪造删除。
+8. 有副本的摘要长按：确认入口文案和删除说明；第一次确认、第二次“无法撤销”确认；
+   取消任一次都不得删除；两次都确认后原会话消失，副本继续且标题正确。
+9. 失败路径：fork 失败/副本不一致/边界变化/忙碌/断线/删除失败，都必须显示原因；
+   删除失败时原会话和副本都还在，不得标记 rolledBack。
+10. 旧 R5：长按摘要只显示不可撤回原因；不要用本方案伪造删除。
 
 六、未做
 - 未合并、未发布、未切换现有服务或会话。

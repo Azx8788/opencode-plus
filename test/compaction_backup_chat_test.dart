@@ -30,14 +30,33 @@ MessageWithParts _message(String id, int created, String role, String text) =>
       })!,
     );
 
+MessageWithParts _compactionMessage(String id, int created) => mapApi2Message(
+  _primary,
+  Api2Message.fromJson({
+    'id': id,
+    'time': {'created': created},
+    'type': 'compaction',
+    'status': 'completed',
+    'summary': 'Compacted summary',
+    'metadata': {'ocPlusCompaction': 1},
+  })!,
+);
+
 class _ChatGateway extends DemoGateway {
   final reads = <String>[];
+  final deleted = <String>[];
 
   @override
   Future<List<MessageWithParts>> messages(String id) async => [
     _message('msg_1', 1, 'user', 'Before compaction'),
     _message('msg_2', 2, 'assistant', 'Reply before compaction'),
+    _compactionMessage('msg_3', 3),
   ];
+
+  @override
+  Future<void> deleteSession(String id) async {
+    deleted.add(id);
+  }
 
   @override
   Future<Session> session(String id) async {
@@ -81,7 +100,7 @@ class _ChatConnection extends ConnectionController {
   }
 }
 
-Future<void> _mount(
+Future<_ChatConnection> _mount(
   WidgetTester tester,
   _ChatGateway gateway,
   DemoProfileStore store, {
@@ -118,6 +137,7 @@ Future<void> _mount(
     ),
   );
   await tester.pumpAndSettle();
+  return controller;
 }
 
 void main() {
@@ -206,6 +226,107 @@ void main() {
     expect(
       find.text('The copy opens when the current turn ends.'),
       findsWidgets,
+    );
+  });
+
+  testWidgets(
+    'the summary undo rolls back to the copy and deletes the compacted conversation',
+    (tester) async {
+      final store = DemoProfileStore();
+      await CompactionBackupStore(store.prefs).save(
+        'offline-demo',
+        const CompactionBackup(
+          primaryID: _primary,
+          backupID: _copy,
+          boundaryMessageID: 'msg_2',
+          createdAt: 1,
+        ),
+      );
+      final gateway = _ChatGateway();
+      final controller = await _mount(tester, gateway, store);
+
+      await tester.longPress(
+        find.byKey(const ValueKey('compaction-completed-msg_3')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Roll back to before compaction…'), findsOneWidget);
+      expect(
+        find.text(
+          'Open the copy from before compaction and delete this compacted conversation.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Roll back to before compaction…'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Roll back and delete the compacted conversation?'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('After one more confirmation'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('compaction-rollback-first')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This is irreversible. Delete the compacted conversation?'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('compaction-rollback-delete')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(gateway.deleted, [_primary]);
+      expect(find.text('Copy of Primary'), findsWidgets);
+      expect(
+        controller.compactionBackups
+            .recordForBackup('offline-demo', _copy)!
+            .status,
+        CompactionBackupStatus.rolledBack,
+      );
+    },
+  );
+
+  testWidgets('cancelling the irreversible confirmation deletes nothing', (
+    tester,
+  ) async {
+    final store = DemoProfileStore();
+    await CompactionBackupStore(store.prefs).save(
+      'offline-demo',
+      const CompactionBackup(
+        primaryID: _primary,
+        backupID: _copy,
+        boundaryMessageID: 'msg_2',
+        createdAt: 1,
+      ),
+    );
+    final gateway = _ChatGateway();
+    final controller = await _mount(tester, gateway, store);
+
+    await tester.longPress(
+      find.byKey(const ValueKey('compaction-completed-msg_3')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Roll back to before compaction…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('compaction-rollback-first')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(gateway.deleted, isEmpty);
+    expect(
+      find.byKey(const ValueKey('compaction-completed-msg_3')),
+      findsOneWidget,
+    );
+    expect(
+      controller.compactionBackups
+          .recordForBackup('offline-demo', _copy)!
+          .status,
+      CompactionBackupStatus.prepared,
     );
   });
 }

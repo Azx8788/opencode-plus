@@ -179,6 +179,7 @@ class V2TranscriptRow extends StatelessWidget {
     this.onCompactAgain,
     this.onRevertCompaction,
     this.compactionRevertDisabledReason,
+    this.compactionCopyRollback = false,
     this.modelName,
   });
 
@@ -196,6 +197,11 @@ class V2TranscriptRow extends StatelessWidget {
 
   /// When Undo is unavailable, the reason on the disabled menu item.
   final String? compactionRevertDisabledReason;
+
+  /// True when Undo will roll back to a saved copy and delete this compacted
+  /// conversation, rather than only removing the summary on the server.
+  final bool compactionCopyRollback;
+
   final Part part;
   final String messageId;
   final String? parentSessionID;
@@ -295,9 +301,14 @@ class V2TranscriptRow extends StatelessWidget {
               if (kind == 'completed')
                 KitMenuItem(
                   key: const ValueKey('compaction-revert'),
-                  label: strings.chatUiCompactionRevertAction,
+                  label: compactionCopyRollback
+                      ? strings.chatUiCompactionRollbackAction
+                      : strings.chatUiCompactionRevertAction,
                   icon: AppIconography.history,
                   destructive: true,
+                  supporting: compactionCopyRollback
+                      ? strings.chatUiCompactionRollbackMenuHint
+                      : null,
                   enabled:
                       onRevertCompaction != null &&
                       compactionRevertDisabledReason == null,

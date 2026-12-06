@@ -652,8 +652,9 @@ extension _ChatTranscript on _ChatScreenState {
   Widget _v2Row(MessageWithParts m, int index, Part tagged) {
     final summary =
         tagged.type == 'v2:compaction' && tagged.toolName == 'completed';
+    final copy = summary ? _compactionBackupForSummary(index, m) : null;
     final undoBlocked = summary
-        ? _compactionRevertDisabledReason(index, tagged)
+        ? _compactionRevertDisabledReason(index, tagged, copy)
         : null;
     return V2TranscriptRow(
       key: ValueKey('message-${m.info.id}'),
@@ -666,9 +667,14 @@ extension _ChatTranscript on _ChatScreenState {
           ? () => unawaited(_compact())
           : null,
       onRevertCompaction: summary && undoBlocked == null
-          ? () => unawaited(_revertCompaction(m.info.id))
+          ? () => unawaited(
+              copy != null
+                  ? _rollbackCompactionToCopy(copy)
+                  : _revertCompaction(m.info.id),
+            )
           : null,
       compactionRevertDisabledReason: undoBlocked,
+      compactionCopyRollback: copy != null,
       onOpenChild: _watching
           ? _openWatchedChild
           : _subagentNavigation

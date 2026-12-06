@@ -2,6 +2,14 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.41+50 — 2026-12-06
+
+  * **Rolling back a compaction can now remove the compacted conversation.**
+    The summary's long-press Undo verifies the copy from before compaction,
+    warns that the compacted conversation will be deleted, asks once more
+    because that deletion is irreversible, then continues in the copy. Older
+    summaries without a copy still use the existing server-side Undo.
+
 ## 0.3.40+49 — 2026-12-05
 
   * **Compaction keeps the conversation from before it.** A manual

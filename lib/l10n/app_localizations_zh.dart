@@ -35751,4 +35751,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatCompactionBackupOpenCompacted => '查看压缩版';
+
+  @override
+  String get chatCompactionBackupRestored => '已回滚到压缩前';
+
+  @override
+  String get chatUiCompactionRollbackAction => '回滚到压缩前…';
+
+  @override
+  String get chatUiCompactionRollbackMenuHint =>
+      '打开压缩前的副本，并删除这段压缩后的对话。';
+
+  @override
+  String get chatUiCompactionRollbackTitle => '回滚并删除压缩后的对话？';
+
+  @override
+  String get chatUiCompactionRollbackBody =>
+      '将打开压缩前保存的副本。再确认一次后，这段压缩后的对话及其子会话会被永久删除；其中的消息无法恢复。';
+
+  @override
+  String get chatUiCompactionRollbackContinue => '继续';
+
+  @override
+  String get chatUiCompactionRollbackFinalTitle => '这次无法撤销。永久删除压缩后的对话？';
+
+  @override
+  String get chatUiCompactionRollbackFinalBody =>
+      '压缩前的副本会保留，并成为你继续使用的对话；这段压缩后的对话及其子会话会被永久删除。这次操作无法撤销。';
+
+  @override
+  String get chatUiCompactionRollbackFinalConfirm => '永久删除并回滚';
+
+  @override
+  String get chatUiCompactionRollbackMissing => '找不到压缩前的副本，未删除任何内容。';
+
+  @override
+  String get chatUiCompactionRollbackMismatch =>
+      '这个会话不是本次压缩保存的副本，未删除任何内容。';
+
+  @override
+  String get chatUiCompactionRollbackDeleteFailed =>
+      '无法删除压缩后的对话，未回滚。压缩前的副本仍可使用。';
 }

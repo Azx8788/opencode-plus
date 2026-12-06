@@ -226,7 +226,9 @@ extension _ChatStatusLine on _ChatScreenState {
       profileID,
       widget.sessionID,
     );
-    if (record == null) return null;
+    if (record == null || record.status == CompactionBackupStatus.rolledBack) {
+      return null;
+    }
     final l10n = _chatL10n(context);
     final busy = _conn.busySessions.contains(widget.sessionID);
     return _ChatStatus(
@@ -266,6 +268,14 @@ extension _ChatStatusLine on _ChatScreenState {
       _conn.profile?.id ?? '',
       widget.sessionID,
     );
+    if (backup?.status == CompactionBackupStatus.rolledBack) {
+      return _ChatStatus(
+        id: 'fork-origin',
+        icon: AppIconography.restore,
+        quiet: true,
+        message: l10n.chatCompactionBackupRestored,
+      );
+    }
     final isCompactionBackup = backup != null && backup.primaryID == origin;
     final message = isCompactionBackup
         ? (title == null

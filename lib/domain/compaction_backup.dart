@@ -14,6 +14,9 @@ enum CompactionBackupStatus {
 
   /// The compaction request failed. The copy is still a valid restore point.
   failed,
+
+  /// The compacted conversation was deleted and this copy took its place.
+  rolledBack,
 }
 
 /// One "copy before compacting" record, kept on this device.
@@ -88,6 +91,7 @@ class CompactionBackup {
     final status = switch (_text(value['status'])) {
       'submitted' => CompactionBackupStatus.submitted,
       'failed' => CompactionBackupStatus.failed,
+      'rolledBack' => CompactionBackupStatus.rolledBack,
       _ => CompactionBackupStatus.prepared,
     };
     return CompactionBackup(
@@ -173,6 +177,9 @@ class CompactionBackupStore {
 
   Future<void> markFailed(String profileID, String backupID) =>
       _setStatus(profileID, backupID, CompactionBackupStatus.failed);
+
+  Future<void> markRolledBack(String profileID, String backupID) =>
+      _setStatus(profileID, backupID, CompactionBackupStatus.rolledBack);
 
   /// Waits for a profile's queued record writes before its data is swept.
   Future<void> drain(String profileID) =>
