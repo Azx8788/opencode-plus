@@ -2,6 +2,14 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.38+47 — 2026-12-06
+
+  * **The new conversation screen now offers ways to start.** Under the
+    question field, a "Ways to start" line offers prompt ideas for the chosen
+    folder: explanations and checks for an existing project, small projects to
+    build in an empty one. The first is featured in the accent; a tap fills the
+    field and never sends, and the row steps aside as soon as you type.
+
 ## 0.3.37+46 — 2026-12-05
 
   * **A clearer way to start a conversation.** The empty conversation's

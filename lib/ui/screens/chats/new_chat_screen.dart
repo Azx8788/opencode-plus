@@ -631,6 +631,20 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
               minLines: grid ? 2 : 4,
             ),
           ),
+          // Prompt ideas under the field, most useful first: a tap fills the
+          // field and never sends. Typing takes them away, so the field and
+          // Start keep the room.
+          ListenableBuilder(
+            listenable: _text,
+            builder: (context, _) => _text.text.trim().isNotEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: gutter.add(
+                      EdgeInsetsDirectional.only(top: tokens.space3),
+                    ),
+                    child: _starterIdeas(context, directory),
+                  ),
+          ),
           SizedBox(height: tokens.space4),
           // A single agent (a remote server's own) shows no cards and no
           // line: the button names it.
@@ -753,6 +767,74 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
         ),
       ),
     );
+  }
+
+  /// The ideas under the field, most useful first for the folder chosen:
+  /// work on an existing project, or make something in an empty place. The
+  /// first is featured; a tap fills the field, never sends.
+  Widget _starterIdeas(BuildContext context, String? directory) {
+    final l10n = AppLocalizations.of(context);
+    final tokens = KitTokens.of(context);
+    final normalized = (directory ?? '').replaceAll('\\', '/');
+    final inProject =
+        directory != null &&
+        !isTemporaryProjectDirectory(directory) &&
+        !normalized.endsWith('/root/projects');
+    final ideas = inProject
+        ? <String>[
+            l10n.chatStartExplainProject,
+            l10n.chatStartFindBug,
+            l10n.chatStartAddTests,
+          ]
+        : <String>[
+            l10n.chatStartBuildWebPage,
+            l10n.chatStartPythonScript,
+            l10n.chatStartNodeProject,
+            l10n.chatStartReadme,
+          ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.only(start: tokens.space1),
+          child: KitText(
+            l10n.chatStartSuggestionsLabel,
+            role: KitTextRole.caption,
+            tone: KitTextTone.tertiary,
+          ),
+        ),
+        SizedBox(height: tokens.space2),
+        Semantics(
+          container: true,
+          label: l10n.chatStartSuggestionsLabel,
+          explicitChildNodes: true,
+          child: KitChipWrap(
+            children: [
+              for (var index = 0; index < ideas.length; index += 1)
+                KitChip.action(
+                  key: ValueKey('chats-new-starter-$index'),
+                  label: ideas[index],
+                  tone: index == 0 ? KitChipTone.active : KitChipTone.neutral,
+                  icon: index == 0 ? AppIconography.sparkle : null,
+                  onPressed: () => _fillStarter(ideas[index]),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// A starter fills the field, leaving the sentence open; nothing is sent.
+  void _fillStarter(String label) {
+    final text = label.endsWith('…')
+        ? '${label.substring(0, label.length - 1).trimRight()} '
+        : label;
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _focus.requestFocus();
   }
 
   /// Repairs the project's Git in a sheet; once Git can read it, the
