@@ -23,6 +23,14 @@ extension _ChatStatusLine on _ChatScreenState {
     required int siblingIndex,
   }) {
     final forkOrigin = session?.forkedFromID;
+    final forkBackup = forkOrigin == null
+        ? null
+        : _conn.compactionBackups.recordForBackup(
+            _conn.profile?.id ?? '',
+            widget.sessionID,
+          );
+    final forkRestored =
+        forkBackup?.status == CompactionBackupStatus.rolledBack;
     return _chatStatus([
       if (widget.watch case final watch?) _watchingStatus(watch),
       if (!_watching) ...[
@@ -134,6 +142,11 @@ extension _ChatStatusLine on _ChatScreenState {
         // failed: the copy is valid in all three states.
         if (!_conn.isIsolated && !_watching)
           ?_compactionBackupStatus(context),
+        // A completed rollback says so even on a phone, where the ordinary
+        // fork-origin line lives in the menu.
+        if (forkOrigin case final origin?
+            when forkRestored && !_conn.isIsolated)
+          _forkedFromStatus(context, origin: origin),
         // Replies here come from OpenCode's free model because no provider
         // is signed in: one quiet caption in the status slot (the reply at
         // the bottom never moves), dismissed once per conversation. Above
@@ -167,6 +180,7 @@ extension _ChatStatusLine on _ChatScreenState {
         // something the conversation needs to say.
         if (!_conn.isIsolated &&
             forkOrigin != null &&
+            !forkRestored &&
             KitLayout.windowOf(context) != KitWindow.compact)
           _forkedFromStatus(context, origin: forkOrigin),
       ],

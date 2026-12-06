@@ -281,6 +281,7 @@ void main() {
 
       expect(gateway.deleted, [_primary]);
       expect(find.text('Copy of Primary'), findsWidgets);
+      expect(find.text('Restored from before compaction'), findsOneWidget);
       expect(
         controller.compactionBackups
             .recordForBackup('offline-demo', _copy)!

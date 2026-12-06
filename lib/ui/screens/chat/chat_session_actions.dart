@@ -592,7 +592,8 @@ extension _ChatSessionActions on _ChatScreenState {
           } on Object {
             // The missing copy is the reason; the local link can wait.
           }
-          if (mounted) _setChatState(() {});
+          if (!mounted) return;
+          _setChatState(() {});
           _showActionError(
             ProductException(strings.chatUiCompactionRollbackMissing),
           );
