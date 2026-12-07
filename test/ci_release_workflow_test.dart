@@ -181,4 +181,62 @@ void main() {
     expect((await run(true, key: 'fixture')).exitCode, isNot(0));
     expect((await run(false)).exitCode, 0);
   });
+
+  test('branch and PR APKs install beside the official app', () async {
+    final version = step('package', 'Read the app version')['run'] as String;
+    final build = step('package', 'Build arm64 release APK');
+    final verify = step('package', 'Verify and package the APK');
+    const mockFlutter = r'''flutter() { printf '%s\n' "$@"; }''';
+    expect(build['env']['OC_PREVIEW'], r'${{ steps.app.outputs.preview }}');
+    expect(
+      verify['env']['EXPECTED_APP_ID'],
+      r'${{ steps.app.outputs.application_id }}',
+    );
+
+    for (final (ref, preview) in [
+      ('refs/pull/6/merge', true),
+      ('refs/heads/feature/example', true),
+      ('refs/heads/main', false),
+      ('refs/tags/v1.2.3+4', false),
+    ]) {
+      final metadata = await Process.run(
+        'bash',
+        ['-c', version],
+        environment: {
+          'GITHUB_REF': ref,
+          'GITHUB_SHA': '0123456789abcdef',
+          'GITHUB_OUTPUT': '/dev/stdout',
+          'TARGET_NAME': 'android-arm64',
+        },
+      );
+      expect(metadata.exitCode, 0, reason: '$ref: ${metadata.stderr}');
+      final outputs = (metadata.stdout as String).split('\n');
+      expect(outputs, contains('preview=$preview'), reason: ref);
+      expect(
+        outputs,
+        contains(
+          'application_id=com.azx8788.opencode.mini${preview ? '.preview' : ''}',
+        ),
+        reason: ref,
+      );
+
+      final apk = await Process.run(
+        'bash',
+        ['-c', '$mockFlutter\n${build['run']}'],
+        environment: {
+          'OC_PREVIEW': '$preview',
+          'TARGET_PLATFORM': 'android-arm64',
+        },
+      );
+      expect(apk.exitCode, 0, reason: '$ref: ${apk.stderr}');
+      expect((apk.stdout as String).trim().split('\n'), [
+        'build',
+        'apk',
+        '--release',
+        '--target-platform',
+        'android-arm64',
+        if (preview) '--android-project-arg=ocPreview=true',
+      ], reason: ref);
+    }
+  });
 }

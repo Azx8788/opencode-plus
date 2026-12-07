@@ -1017,15 +1017,15 @@ class BuiltinLinux(private val context: Context) {
     /** Private agent process: fixed uid, private host home, no transcript/log. */
     @Synchronized
     fun startAgentProcess(profileId: String, argv: List<String>, foreground: Boolean = false,
-        privateOutput: Boolean = false): Process =
-        startPrivateAgentProcess(profileId, argv, foreground, privateOutput, null)
+        privateOutput: Boolean = false, inheritClaudeSettings: Boolean = true): Process =
+        startPrivateAgentProcess(profileId, argv, foreground, privateOutput, null, inheritClaudeSettings)
 
     @Synchronized
     internal fun startSignInProcess(profileId: String, argv: List<String>, foreground: Boolean): Process =
         startPrivateAgentProcess(profileId, argv, foreground, false, WorkLeases.Kind.SIGN_IN)
 
     private fun startPrivateAgentProcess(profileId: String, argv: List<String>, foreground: Boolean,
-        privateOutput: Boolean, workKind: WorkLeases.Kind?): Process {
+        privateOutput: Boolean, workKind: WorkLeases.Kind?, inheritClaudeSettings: Boolean = true): Process {
         check(Regex("^[A-Za-z0-9_-]{1,80}$").matches(profileId)) { "The agent host is unavailable." }
         check(installed && argv.isNotEmpty() && profileId !in blockedAgentProfiles) { "The agent host is unavailable." }
         val hostTicket = agentHostTicket.get()
@@ -1040,9 +1040,15 @@ class BuiltinLinux(private val context: Context) {
         // CLAUDE_HOME: Paseo's usage reader looks for Claude's sign-in there
         // (or ~/.claude), not in CLAUDE_CONFIG_DIR; without it the Usage
         // widget never shows Claude.
+        val profileRoot = File(rootfs, "home/oc/.oc-profiles/$profileId")
+        val launched = if (inheritClaudeSettings && PhoneAgentClaudeEnvironment.hasSettings(profileRoot)) {
+            listOf("/usr/bin/python3", "-c", PhoneAgentClaudeEnvironment.launcher) + argv
+        } else {
+            argv
+        }
         val command = listOf("/usr/bin/env", "HOME=$guestHome", "CLAUDE_CONFIG_DIR=$guestHome/claude",
             "CLAUDE_HOME=$guestHome/claude",
-            "CODEX_HOME=$guestHome/codex", "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1") + argv
+            "CODEX_HOME=$guestHome/codex", "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1") + launched
         val builder = ProcessBuilder(prootCommand(command, agentUser = true)).apply {
             environment().clear()
             environment().putAll(prootEnvironment())
@@ -1220,6 +1226,10 @@ class BuiltinLinux(private val context: Context) {
         check(data.optInt("version") == 1)
         val dir = PhoneAgentPaths.prepare(context.filesDir, "linux/ubuntu/home/oc/.oc-profiles/$profileId/paseo")
         Os.chmod(dir.absolutePath, 448)
+        // The adapter follows the daemon worker's lifetime. It is app code,
+        // not taken from the project's files or the provider's configuration.
+        val claudeBridge = context.assets.open("oc-claude-bridge.cjs").use { it.readBytes() }
+        check(GuestFileWriter.write(dir, "oc-claude-bridge.cjs", claudeBridge))
         val temp = File(dir, "config.json.tmp")
         check(temp.canonicalFile == temp.absoluteFile && !File(dir, "config.json").let { it.canonicalFile != it.absoluteFile })
         temp.writeText(config)
@@ -2603,7 +2613,8 @@ class BuiltinLinux(private val context: Context) {
     }
     private fun componentRecoveryPending(): Boolean {
         val targets = listOf("opt/opencode", "opt/opencode2", "opt/oc-claude/claude",
-            "home/oc/.local/share/oc-paseo/0.9.2-82d16f9c432d", "home/oc/.local/share/oc-agents/claude/2.1.283")
+            "home/oc/.local/share/oc-paseo/0.9.2-82d16f9c432d", "home/oc/.local/share/oc-agents/claude/2.1.283",
+            "home/oc/.local/share/oc-agents/claude/2.1.319")
         val paths = targets.map { "$it.oc-pending" } + listOf(
             "usr/local/bin/opencode.oc-pending", "usr/local/bin/opencode2.oc-pending",
             "usr/local/bin/claude.oc-pending",

@@ -393,6 +393,7 @@ extension _SetupEnginePoll on ChannelSetupEngine {
       'job': record.jobId,
       'state': record.state,
       'current': record.current,
+      if (record.failureKind != null) 'failureKind': record.failureKind!.name,
       'components': [
         for (final component in record.components)
           '${component.id}:${component.state}',
@@ -426,6 +427,7 @@ extension _SetupEnginePoll on ChannelSetupEngine {
       startedAt: record.startedAt,
       updatedAt: record.updatedAt,
       error: record.error,
+      failureKind: record.failureKind,
       logTail: record.logTail,
       params: record.params,
       components: [

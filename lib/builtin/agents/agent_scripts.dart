@@ -303,6 +303,18 @@ oc_claude_update_failed() {
 }
 ''';
 
+  // Lock the stable agent directory, not the version tree replaced on update.
+  // Linux releases this descriptor even if the installer is killed. Native
+  // recovery still owns any directory lock left by an older app build.
+  static const _claudeLock = r'''
+oc_legacy_lock=/home/oc/.local/share/oc-agents/.lock-claude
+[ ! -e "$oc_legacy_lock" ] && [ ! -L "$oc_legacy_lock" ] || exit 75
+oc_lock_dir=/home/oc/.local/share/oc-agents/claude
+[ -d "$oc_lock_dir" ] && [ ! -L "$oc_lock_dir" ] || exit 1
+exec 9<"$oc_lock_dir"
+flock -n -E 75 9 || exit $?
+''';
+
   static String check(
     AgentDescriptor agent, {
     AgentInstallRecipe? recipeOverride,
@@ -310,17 +322,7 @@ oc_claude_update_failed() {
     final recipe = recipeOverride ?? _recipe(agent);
     final recovery = agent.id == 'claude' && recipe.executable == 'claude'
         ? '''$componentUpdatePrelude
-# Checks and installers hold the same lock across recovery and probes.
-# BB owns stale-lock recovery; a successful mkdir proves only our admission.
-oc_check_lock=/home/oc/.local/share/oc-agents/.lock-claude
-mkdir "\$oc_check_lock" 2>/dev/null || {
-  echo '[oc] Another Claude install may still be running. Wait and try again.' >&2
-  exit 1
-}
-trap 'rmdir "\$oc_check_lock" >/dev/null 2>&1 || true' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+$_claudeLock
 oc_update_recover "\$oc_final"
 oc_update_recover "\$oc_bin"
 '''
@@ -378,10 +380,9 @@ printf '%s\\n' ${_quote(recipe.version)}
     final recipe = previousClaudeRecipe;
     return '''${_selection(agent, recipe)}
 $componentUpdatePrelude
-oc_check_lock=/home/oc/.local/share/oc-agents/.lock-claude
-mkdir "\$oc_check_lock" 2>/dev/null || exit 1
+$_claudeLock
 oc_link="\$oc_bin.rollback.\$\$"
-trap 'rm -f "\$oc_link"; rmdir "\$oc_check_lock" >/dev/null 2>&1 || true' EXIT
+trap 'rm -f "\$oc_link"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -452,6 +453,14 @@ fi
     final updatePrelude = claudeUpdate
         ? '$componentUpdatePrelude\n$_claudeUpdateProbe'
         : '';
+    final lock = claudeUpdate
+        ? _claudeLock
+        : '''
+oc_lock=/home/oc/.local/share/oc-agents/.lock-${recipe.executable}
+mkdir "\$oc_lock" 2>/dev/null || { echo '[oc] Another agent install is in progress' >&2; exit 1; }
+''';
+    final unlock = claudeUpdate ? '' : r'; rmdir "$oc_lock"';
+    final downloadPolicy = claudeUpdate ? ' restart-on-range' : '';
     final recoverAfterLock = claudeUpdate
         ? r'''
 oc_update_recover "$oc_final"
@@ -504,13 +513,12 @@ if [ "\$oc_format" = npmTarGz ]; then
   }
 fi
 mkdir -p /home/oc/.local/bin /home/oc/.local/share/oc-agents/${agent.id}
-oc_lock=/home/oc/.local/share/oc-agents/.lock-${recipe.executable}
-mkdir "\$oc_lock" 2>/dev/null || { echo '[oc] Another agent install is in progress' >&2; exit 1; }
+$lock
 oc_stage="\$oc_final.new"
 oc_old="\$oc_final.old.\$\$"
 oc_link="\$oc_bin.new.\$\$"
 oc_probe=
-trap '[ -z "\$oc_probe" ] || rm -rf "\$oc_probe"; rm -rf "\$oc_stage"; rm -f "\$oc_link"; rmdir "\$oc_lock"' EXIT
+trap '[ -z "\$oc_probe" ] || rm -rf "\$oc_probe"; rm -rf "\$oc_stage"; rm -f "\$oc_link"$unlock' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -535,7 +543,7 @@ fi
 rm -rf "\$oc_stage"
 mkdir -p "\$oc_stage/payload"
 oc_stage 'Downloading agent'
-oc_download "\$oc_url" "\$oc_artifact" "\$oc_sha" "\$oc_bytes"
+oc_download "\$oc_url" "\$oc_artifact" "\$oc_sha" "\$oc_bytes"$downloadPolicy
 # Independently enforce the pin even if the shared downloader changes.
 [ "\$(sha256sum "\$oc_artifact" | cut -d ' ' -f1)" = "\$oc_sha" ] || {
   echo '[oc] The agent download did not match its checksum' >&2; exit 1

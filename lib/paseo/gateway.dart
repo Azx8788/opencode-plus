@@ -11,6 +11,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 
+import '../domain/agent_endpoint.dart' show ClaudeEndpointModels;
 import '../domain/models.dart';
 import '../domain/agent_run_failure.dart';
 import '../domain/gen_ui_history_http.dart';
@@ -76,6 +77,10 @@ class PaseoGateway extends _PaseoWorkspace
   final PaseoTransport transport;
   final Future<void> Function()? _beforePayloadUse;
   final void Function()? _afterPayloadUse;
+  final Future<ClaudeEndpointModels?> Function()? _claudeModels;
+  bool _usingClaudeLineup = false;
+  _PaseoTextDelta? _claudeDelta;
+  Timer? _claudeDeltaTimer;
   BrowserClaudeLaunchRegistry? _browserLaunches;
   String? _browserProfileId, _browserSourceId;
   String Function(String directory)? _browserSourceForDirectory;
@@ -332,13 +337,16 @@ class PaseoGateway extends _PaseoWorkspace
     Map<String, String> defaultProviderModes = const {},
     Future<void> Function()? beforePayloadUse,
     void Function()? afterPayloadUse,
+    Future<ClaudeEndpointModels?> Function()? claudeModels,
   }) : _trackLocalWork = trackLocalWork,
        defaultProviderModes = Map.unmodifiable(defaultProviderModes),
        _beforePayloadUse = beforePayloadUse,
        _afterPayloadUse = afterPayloadUse,
+       _claudeModels = claudeModels,
        _directory = directory {
     _daemonEvents = transport.events.listen(_onEvent);
     _daemonDisconnects = transport.disconnects.listen((_) {
+      _flushClaudeDelta();
       _localWork.invalidate();
       unawaited(_revokeBrowserSource(clearRequests: false));
       _liveAgentSessions.clear();
@@ -437,6 +445,7 @@ class PaseoGateway extends _PaseoWorkspace
       throw PaseoFailure(PaseoFailureKind.unavailable);
     }
     if (_directory == directory) return;
+    _flushClaudeDelta();
     unawaited(_revokeBrowserSource(clearRequests: false));
     _browserRequested.clear();
     _browserRevisions.clear();
@@ -1218,12 +1227,36 @@ class PaseoGateway extends _PaseoWorkspace
 
   @override
   Future<ProvidersResponse> providers() async {
+    final scope = _scope, epoch = _locationEpoch;
+    final lineup = await _readClaudeLineup();
+    _checkLocation(scope, epoch);
     final providers = <ProviderInfo>[];
     String? defaultProvider;
     String? defaultModel;
     for (final entry in await _providers()) {
       final id = entry['provider'];
       if (id is! String || !paseoProviderCanStart(entry)) continue;
+      if (id == 'claude' && lineup != null) {
+        if (lineup.ids.isEmpty) continue;
+        providers.add(
+          ProviderInfo(
+            id: id,
+            name: lineup.providerName ?? paseoHostAgentName(id),
+            modelIDs: lineup.ids,
+            modelData: {
+              for (final model in lineup.ids)
+                model: {
+                  'id': model,
+                  'name': model,
+                  'isDefault': model == lineup.defaultModel,
+                },
+            },
+          ),
+        );
+        defaultProvider = id; // Claude is Paseo's preferred runtime.
+        defaultModel = lineup.defaultModel;
+        continue;
+      }
       final modelIDs = <String>[];
       final modelData = <String, Map<String, dynamic>>{};
       String? providerDefault;

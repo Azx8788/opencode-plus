@@ -30617,6 +30617,10 @@
   "@agentsFailInstall": {
     "description": "Phone check failure"
   },
+  "agentsFailInstallStart": "The phone couldn't start the installer. Wait a moment and try again.",
+  "agentsFailDownload": "The installer couldn't download or verify the file. Try again.",
+  "agentsFailDownloadRestart": "The server refused to resume the download, and starting over didn't finish. Your earlier download progress was kept. Try again.",
+  "agentsDownloadRestarting": "The server refused to resume the download. Downloading from the beginning…",
   "agentsFailInterrupted": "Setup stopped before it finished. Install it again.",
   "@agentsFailInterrupted": {
     "description": "Phone check failure"
@@ -30777,7 +30781,7 @@
   "@agentsEndpointProviderBadAddress": {
     "description": "Provider picker: the derived address failed validation"
   },
-  "agentsEndpointProviderNoModels": "This provider has no models configured. Pick one in Settings, or continue with the agent's default.",
+  "agentsEndpointProviderNoModels": "Enable at least one model for this provider in Settings.",
   "@agentsEndpointProviderNoModels": {
     "description": "Provider picker: the selected provider has no enabled models"
   },
@@ -45344,5 +45348,29 @@
   "chatUiCompactionRollbackFinalConfirm": "Delete and roll back",
   "chatUiCompactionRollbackMissing": "The copy from before this compaction is missing. Nothing was deleted.",
   "chatUiCompactionRollbackMismatch": "That session is not the copy saved for this conversation. Nothing was deleted.",
-  "chatUiCompactionRollbackDeleteFailed": "Could not delete the compacted conversation, so nothing was rolled back. The copy is still available."
+  "chatUiCompactionRollbackDeleteFailed": "Could not delete the compacted conversation, so nothing was rolled back. The copy is still available.",
+  "claudeGatewaySection": "Claude Code gateway",
+  "claudeGatewayHint": "Claude Code can use this provider's Anthropic endpoint directly or translate its OpenAI requests on this phone. No request is sent until you test or use the provider.",
+  "claudeGatewayBaseUrl": "Anthropic base URL",
+  "claudeGatewayBaseUrlHelper": "Optional for OpenAI. Leave blank to translate automatically, or enter a native Anthropic address.",
+  "claudeGatewayAutomatic": "Automatic protocol conversion",
+  "claudeGatewayUnsupportedProtocol": "This protocol cannot be used with Claude Code.",
+  "claudeGatewayTest": "Test connection",
+  "claudeGatewayTesting": "Testing…",
+  "claudeGatewayProbeModelTitle": "Model to test",
+  "claudeGatewayProbeModel": "Real model name",
+  "claudeGatewayUnknownProfile": "The current server profile is unknown",
+  "claudeGatewayProbePassed": "Connected: {url} · {discovery}",
+  "@claudeGatewayProbePassed": {"placeholders":{"url":{"type":"String"},"discovery":{"type":"String"}}},
+  "claudeGatewayProbeFailed": "The provider test failed. Check the address, model and protocol below.",
+  "claudeGatewayDiscoveryOn": "gateway discovery on",
+  "claudeGatewayDiscoveryOff": "app model picker",
+  "claudeGatewayCompatibility": "With OpenAI conversion, Claude-specific prompt caching and other Anthropic-only features do not carry over. Streaming depends on the provider.",
+  "claudeGatewayModelsSection": "Claude Code model aliases",
+  "claudeGatewayModelsHint": "Blank aliases use the model selected for the probe. These map Opus, Sonnet and Haiku to model IDs this site actually serves.",
+  "claudeGatewayOpusModel": "Opus model ID",
+  "claudeGatewaySonnetModel": "Sonnet model ID",
+  "claudeGatewayHaikuModel": "Haiku model ID",
+  "claudeGatewayAttribution": "Disable attribution header",
+  "claudeGatewayAttributionHint": "Sets CLAUDE_CODE_ATTRIBUTION_HEADER=0 for sites that cache the full request. Off by default."
 }

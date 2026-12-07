@@ -24479,6 +24479,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentsFailInstall => '智能体未能安装。请重新安装。';
 
   @override
+  String get agentsFailInstallStart => '手机未能启动安装程序。请稍等片刻后重试。';
+
+  @override
+  String get agentsFailDownload => '无法下载或校验安装包。请重试。';
+
+  @override
+  String get agentsFailDownloadRestart => '服务器不支持续传，从头下载也未完成。之前的下载进度仍然保留，请重试。';
+
+  @override
+  String get agentsDownloadRestarting => '服务器不支持续传，正在从头下载…';
+
+  @override
   String get agentsFailInterrupted => '设置在完成前中断。请重新安装。';
 
   @override
@@ -24593,8 +24605,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentsEndpointProviderBadAddress => '这个供应商的地址对 Claude Code 无效。';
 
   @override
-  String get agentsEndpointProviderNoModels =>
-      '这个供应商没有配置模型。请在设置里挑一个，或用智能体的默认模型。';
+  String get agentsEndpointProviderNoModels => '请先在设置中为这个供应商启用至少一个模型。';
 
   @override
   String get agentsEndpointProviderPickModel => '请为这个供应商挑一个模型。';
@@ -35759,8 +35770,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUiCompactionRollbackAction => '回滚到压缩前…';
 
   @override
-  String get chatUiCompactionRollbackMenuHint =>
-      '打开压缩前的副本，并删除这段压缩后的对话。';
+  String get chatUiCompactionRollbackMenuHint => '打开压缩前的副本，并删除这段压缩后的对话。';
 
   @override
   String get chatUiCompactionRollbackTitle => '回滚并删除压缩后的对话？';
@@ -35786,10 +35796,85 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUiCompactionRollbackMissing => '找不到压缩前的副本，未删除任何内容。';
 
   @override
-  String get chatUiCompactionRollbackMismatch =>
-      '这个会话不是本次压缩保存的副本，未删除任何内容。';
+  String get chatUiCompactionRollbackMismatch => '这个会话不是本次压缩保存的副本，未删除任何内容。';
 
   @override
   String get chatUiCompactionRollbackDeleteFailed =>
       '无法删除压缩后的对话，未回滚。压缩前的副本仍可使用。';
+
+  @override
+  String get claudeGatewaySection => 'Claude Code 网关';
+
+  @override
+  String get claudeGatewayHint =>
+      'Claude Code 可直连供应商的 Anthropic 接口，也可在本手机自动转换 OpenAI 协议。仅测试或实际使用时才发送请求。';
+
+  @override
+  String get claudeGatewayBaseUrl => 'Anthropic 基础地址';
+
+  @override
+  String get claudeGatewayBaseUrlHelper =>
+      'OpenAI 供应商留空即可自动转换；若有原生 Anthropic 接口，也可在此填写地址。';
+
+  @override
+  String get claudeGatewayAutomatic => '自动转换协议';
+
+  @override
+  String get claudeGatewayUnsupportedProtocol => 'Claude Code 不支持这个供应商协议。';
+
+  @override
+  String get claudeGatewayTest => '测试连接';
+
+  @override
+  String get claudeGatewayTesting => '正在测试…';
+
+  @override
+  String get claudeGatewayProbeModelTitle => '用于测试的模型';
+
+  @override
+  String get claudeGatewayProbeModel => '站点真实模型名';
+
+  @override
+  String get claudeGatewayUnknownProfile => '当前服务器配置未知';
+
+  @override
+  String claudeGatewayProbePassed(String url, String discovery) {
+    return '连接成功：$url · $discovery';
+  }
+
+  @override
+  String get claudeGatewayProbeFailed => '供应商测试失败。请检查下方的地址、模型和协议。';
+
+  @override
+  String get claudeGatewayDiscoveryOn => '网关模型发现已开启';
+
+  @override
+  String get claudeGatewayDiscoveryOff => '使用 App 模型选择器';
+
+  @override
+  String get claudeGatewayCompatibility =>
+      'OpenAI 转换不保留 Claude 专有的提示词缓存等能力。流式输出速度取决于供应商。';
+
+  @override
+  String get claudeGatewayModelsSection => 'Claude Code 模型别名';
+
+  @override
+  String get claudeGatewayModelsHint =>
+      '留空时使用探测所用的模型。这里把 Opus、Sonnet、Haiku 映射到站点实际提供的模型 ID。';
+
+  @override
+  String get claudeGatewayOpusModel => 'Opus 模型 ID';
+
+  @override
+  String get claudeGatewaySonnetModel => 'Sonnet 模型 ID';
+
+  @override
+  String get claudeGatewayHaikuModel => 'Haiku 模型 ID';
+
+  @override
+  String get claudeGatewayAttribution => '关闭 attribution 头';
+
+  @override
+  String get claudeGatewayAttributionHint =>
+      '为整包缓存站点设置 CLAUDE_CODE_ATTRIBUTION_HEADER=0，默认关闭。';
 }

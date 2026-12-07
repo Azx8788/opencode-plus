@@ -1,4 +1,4 @@
-/// A third-party, Anthropic-compatible endpoint for Claude Code.
+/// A third-party provider for Claude Code, direct or translated on this phone.
 ///
 /// Claude Code reads `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` from the
 /// `env` block of its own settings file (`$CLAUDE_CONFIG_DIR/settings.json`).
@@ -8,6 +8,8 @@
 library;
 
 import 'agent_auth_probe.dart';
+import 'claude_gateway.dart';
+import 'custom_provider.dart' show CustomProviderHeader, ProviderProtocol;
 import 'server_gateway/value_types_catalog.dart';
 
 /// Whether [agentId]'s own settings file takes a gateway endpoint.
@@ -17,13 +19,40 @@ import 'server_gateway/value_types_catalog.dart';
 bool agentSupportsEndpoint(String agentId) => agentId == 'claude';
 
 final class AgentEndpoint {
-  AgentEndpoint({required String baseUrl, String? apiKey, String? model})
-    : baseUrl = _baseUrl(baseUrl),
-      apiKey = _apiKey(apiKey),
-      model = _model(model);
+  AgentEndpoint({
+    required String baseUrl,
+    String? apiKey,
+    String? model,
+    this.providerID,
+    this.providerName,
+    this.openAiProtocol,
+    this.headers = const [],
+    this.auth = ClaudeGatewayAuth.bearer,
+    String? opusModel,
+    String? sonnetModel,
+    String? haikuModel,
+    this.modelDiscovery = false,
+    this.disableAttributionHeader = false,
+    List<String> pickerModels = const [],
+  }) : baseUrl = _baseUrl(baseUrl),
+       apiKey = _apiKey(apiKey),
+       model = _model(model),
+       opusModel = _model(opusModel),
+       sonnetModel = _model(sonnetModel),
+       haikuModel = _model(haikuModel),
+       pickerModels = List.unmodifiable(
+         pickerModels.map(_model).whereType<String>(),
+       ) {
+    if (openAiProtocol != null &&
+        openAiProtocol != ProviderProtocol.chatCompletions &&
+        openAiProtocol != ProviderProtocol.responses) {
+      throw const ProductException('This wire protocol cannot be translated');
+    }
+  }
 
   /// Normalized: `http(s)://host[:port][/path]`, no trailing slash, no query
-  /// and no fragment. Claude Code appends `/v1/messages` itself.
+  /// and no fragment. For OpenAI this is the saved API root, including any
+  /// version prefix; it is never used as the Claude Code base URL.
   final String baseUrl;
 
   /// Write-only. Never logged, never echoed by the host, never persisted in
@@ -32,9 +61,26 @@ final class AgentEndpoint {
   /// Null keeps the key already saved in that file, so changing the address
   /// or the model does not ask for a secret the app cannot read back.
   final String? apiKey;
+  final String? providerID;
+  final String? providerName;
+  final ProviderProtocol? openAiProtocol;
+  final List<CustomProviderHeader> headers;
 
   /// The model Claude Code asks for by default; null leaves its own choice.
   final String? model;
+
+  /// The credential header selected by an explicit probe. Defaults to the
+  /// documented Bearer form for manually entered endpoints.
+  final ClaudeGatewayAuth auth;
+  final String? opusModel;
+  final String? sonnetModel;
+  final String? haikuModel;
+
+  /// Enable Claude Code's own gateway discovery only for Anthropic-shaped
+  /// `/v1/models`; otherwise the app writes a picker from [pickerModels].
+  final bool modelDiscovery;
+  final bool disableAttributionHeader;
+  final List<String> pickerModels;
 
   Uri get uri => Uri.parse(baseUrl);
   String get host => uri.host;
@@ -133,16 +179,39 @@ final class AgentEndpoint {
   static String? _model(String? value) {
     final text = value?.trim() ?? '';
     if (text.isEmpty) return null;
-    if (text.length > 200 ||
-        !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$').hasMatch(text)) {
+    if (!isValidModelID(text)) {
       throw const ProductException('This model name is not valid');
     }
     return text;
   }
 
+  static final _modelID = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$');
+  static bool isValidModelID(String value) =>
+      value.length <= 200 && _modelID.hasMatch(value);
+
   /// Host and model only: the key never appears in a log line or an error.
   @override
   String toString() => 'AgentEndpoint($host${model == null ? '' : ', $model'})';
+}
+
+/// The provider's lineup, not the daemon's built-in Claude catalog. The
+/// first item is the fallback for an old saved pick that is no longer listed.
+final class ClaudeEndpointModels {
+  ClaudeEndpointModels({
+    required Iterable<String> ids,
+    String? defaultModel,
+    this.providerName,
+  }) : ids = List.unmodifiable(ids.toSet()),
+       defaultModel = ids.contains(defaultModel)
+           ? defaultModel
+           : ids.firstOrNull;
+
+  final List<String> ids;
+  final String? defaultModel;
+  final String? providerName;
+
+  String? initialModel(String? pick) =>
+      ids.contains(pick) ? pick : defaultModel;
 }
 
 /// What the phone's settings file says now. The key is reported as presence
@@ -152,6 +221,9 @@ final class AgentEndpointStatus {
     required this.baseUrl,
     required this.model,
     required this.hasKey,
+    this.providerID,
+    this.models,
+    this.openAiProtocol,
     this.authVariable,
     this.facts = const AgentEndpointFileFacts(),
   });
@@ -165,6 +237,9 @@ final class AgentEndpointStatus {
   final String? baseUrl;
   final String? model;
   final bool hasKey;
+  final String? providerID;
+  final ClaudeEndpointModels? models;
+  final ProviderProtocol? openAiProtocol;
 
   /// Which variable held the key, exactly as written: `ANTHROPIC_AUTH_TOKEN`
   /// for `Authorization: Bearer`, `ANTHROPIC_API_KEY` for `x-api-key`, null

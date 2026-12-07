@@ -23,6 +23,9 @@ enum AgentHostFailure {
   unavailable,
   storage,
   install,
+  installStart,
+  download,
+  downloadRestart,
   interrupted,
   version,
   daemon,
@@ -65,6 +68,7 @@ final class AgentSetupProgress {
     this.failure,
     this.downloadedBytes,
     this.totalBytes,
+    this.restartingDownload = false,
     this.checkStep,
   });
   final String agentId;
@@ -73,6 +77,7 @@ final class AgentSetupProgress {
   final String? componentId;
   final int? downloadedBytes;
   final int? totalBytes;
+  final bool restartingDownload;
   final AgentPhoneCheckStep? checkStep;
 
   /// Closed failure projection. Native/provider error text never reaches UI.

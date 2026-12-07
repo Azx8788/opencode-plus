@@ -82,7 +82,10 @@ extension _ChatBody on _ChatScreenState {
                                   compact: compactComposer,
                                 ),
                               ),
-                              starters: showStarters ? _startersRow() : null,
+                              starters: showStarters
+                                  ? _startersRow(compact: compactComposer)
+                                  : null,
+                              compact: compactComposer,
                             ),
                       ),
                     )

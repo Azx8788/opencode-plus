@@ -271,6 +271,9 @@ String agentHostFailureText(AppLocalizations l10n, AgentHostFailure? failure) =>
     switch (failure) {
       AgentHostFailure.storage => l10n.agentsFailStorage,
       AgentHostFailure.install => l10n.agentsFailInstall,
+      AgentHostFailure.installStart => l10n.agentsFailInstallStart,
+      AgentHostFailure.download => l10n.agentsFailDownload,
+      AgentHostFailure.downloadRestart => l10n.agentsFailDownloadRestart,
       AgentHostFailure.interrupted => l10n.agentsFailInterrupted,
       AgentHostFailure.version => l10n.agentsFailVersion,
       AgentHostFailure.daemon => l10n.agentsFailDaemon,

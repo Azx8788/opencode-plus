@@ -107,6 +107,9 @@ extension _PaseoSessions on PaseoGateway {
   /// does not know it (then the agent's own value stays).
   String? _canonicalModelId(Object? provider, Object? model) {
     if (provider is! String || model is! String) return null;
+    // A third-party provider's IDs are literal even when a name happens to
+    // match a first-party Claude alias.
+    if (provider == 'claude' && _usingClaudeLineup) return null;
     for (final entry in _providerEntries ?? const <Map<String, dynamic>>[]) {
       if (entry['provider'] != provider) continue;
       final models = entry['models'];

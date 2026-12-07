@@ -396,6 +396,7 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
     AgentEndpointStatus status = AgentEndpointStatus.absent;
     try {
       status = await host.readAgentEndpoint(agentId);
+      _paEndpointStatus[agentId] = status;
     } catch (_) {
       // The write succeeded; an unreadable read-back leaves the probe to say.
     }
@@ -404,7 +405,7 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
       _paAuthResults[agentId] = signedIn;
       if (!_self._disposed) _self._notifyListeners();
     }
-    await _paRescanAfterSettingsChange();
+    _paAfterEndpointChange();
   }
 
   @override
@@ -414,7 +415,18 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
     // The gateway answer left with the file; the next scan reads the account
     // (or its absence) again instead of reusing it.
     _paAuthResults.remove(agentId);
-    await _paRescanAfterSettingsChange();
+    _paEndpointStatus.remove(agentId);
+    _paAfterEndpointChange();
+  }
+
+  void _paAfterEndpointChange() {
+    // A settings write is already complete. Don't leave its sheet waiting
+    // for unrelated CLIs to finish an inventory or for a cold daemon catalog.
+    unawaited(_paRescanAfterSettingsChange().catchError((Object _) {}));
+    final backend = _paBackend;
+    if (backend != null && !backend._disposed && backend.isConnected) {
+      unawaited(backend.refreshCatalog().catchError((Object _) {}));
+    }
   }
 
   /// Waits out a scan that began before an agent's settings file changed and
@@ -570,6 +582,20 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
     if (!phoneAgentsAvailable) throw _notReady;
     final descriptor = _paCatalog.byId(agentId);
     if (descriptor == null) throw _notReady;
+    if (supportsAgentEndpoint(agentId)) {
+      final endpoint = await readAgentEndpoint(agentId);
+      final lineup = endpoint.models;
+      if (endpoint.configured && lineup != null) {
+        return [
+          for (final id in lineup.ids)
+            AgentModelChoice(
+              id: id,
+              name: id,
+              isDefault: id == lineup.defaultModel,
+            ),
+        ];
+      }
+    }
     // The host's runtimes and models are global; any project opens it.
     // The folder a new chat most likely starts in, so its gateway already
     // holds the list when the chat starts.
@@ -1571,14 +1597,15 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
         agentId: descriptor.id,
       ),
     );
-    // The agent's own settings file names the model when a gateway is set:
-    // its relay serves that model, and a stored pick from the agent's own CLI
-    // list ("Opus 5.5") would otherwise start the turn on the wrong one.
+    // Keep an explicit allowed choice. An old built-in pick from before the
+    // provider was configured falls back to its default, not vice versa.
     String? modelId = selectedAgentModel(agentId);
     if (supportsAgentEndpoint(agentId)) {
       try {
         final endpoint = await readAgentEndpoint(agentId);
-        if (endpoint.configured) modelId = endpoint.model;
+        if (endpoint.configured) {
+          modelId = endpoint.models?.initialModel(modelId) ?? endpoint.model;
+        }
       } catch (_) {
         // An unreadable settings file leaves the stored pick in place.
       }

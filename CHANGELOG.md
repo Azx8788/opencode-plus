@@ -2,59 +2,26 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
-## 0.3.41+50 — 2026-12-06
+## 0.3.44+53 — 2026-12-07
 
-  * **Rolling back a compaction can now remove the compacted conversation.**
-    The summary's long-press Undo verifies the copy from before compaction,
-    warns that the compacted conversation will be deleted, asks once more
-    because that deletion is irreversible, then continues in the copy. Older
-    summaries without a copy still use the existing server-side Undo.
-
-## 0.3.40+49 — 2026-12-05
-
-  * **Compaction keeps the conversation from before it.** A manual
-    compaction first saves a full copy, then compacts. If the result is not
-    what you wanted, continue from that copy from the chat's status line or
-    conversation menu. The original conversation and anything added later
-    stay untouched. Stock servers still use their existing compaction, now
-    with the same copy-first guard.
-
-## 0.3.39+48 — 2026-12-04
-
-  * **Compaction menus explain when Undo is unavailable.** Long-press a
-    finished summary to copy it or see why it cannot be undone. For the newest
-    exact summary, wait until the conversation is idle and its queue is empty.
-
-## 0.3.38+47 — 2026-12-03
-
-  * **Exact, reversible manual compaction on the opt-in OpenCode 2.1.1 server.**
-    Add instructions for one summary and keep the last 0–100 complete turns
-    (default: 1). Long-press the latest supported summary to undo it without
-    losing conversation recorded before or after it. Stock servers still offer
-    their existing compaction, with separate confirmation. The app does not
-    replace its installed server for this feature.
+  * **Manual compaction saves a verified copy first.** Continue from the copy
+    using the chat status line or conversation menu without changing the
+    original. The copy links back to the compacted conversation.
+  * **Rolling back is separate from opening the copy.** Long-press the latest
+    completed summary to roll back. After two confirmations, the compacted
+    conversation, its subagent sessions and any messages added to it are
+    permanently deleted. A summary without a copy uses the server's Undo when
+    supported, or explains why it cannot be undone.
+  * **Exact compaction on the opt-in OpenCode 2.1.1 server preview.** Add
+    one-time summary instructions and keep the last 0–100 complete turns
+    (default: 1). Stock servers use standard compaction with the same
+    copy-first guard. The preview does not replace the installed server.
   * **One app text-size setting.** Settings → This app → Appearance controls
     app text size. The font library still selects, imports, previews and
     removes fonts. Android's system text scaling continues to apply.
   * **Long-press the summary text or a turn's empty space.** Copy a summary
     from its expanded text as well as its heading, and open a turn's actions
     without having to hit its text.
-
-## 0.3.37+46 — 2026-11-30
-
-  * **Copy a compaction's summary from the line itself.** Long-press the
-    finished compaction line for Copy. Undoing a compaction stays hidden until
-    a server offers it: OpenCode 2.1 has no route for it, and a question that
-    can only end in "this server cannot do that" is worse than no item.
-  * **Long-press works again on rows that had nothing to say.** Every tappable
-    used to win the long-press gesture even with no menu, so a turn's Copy,
-    Fork and Revert menu could not be opened by long press on a phone. Rows
-    with nothing to do no longer take the gesture.
-  * **A text size for the font you chose.** Some faces draw their glyphs
-    smaller than the app's own and read as tiny text. Settings → This app →
-    App font now carries a size for each saved face (90 %–140 %), remembered
-    per face. Missing or still-loading faces leave the fallback at its normal
-    size. System large-text scaling keeps the same multiplier as before.
   * **One unreadable server record no longer deletes the rest.** `oc.profiles`
     was read as a whole; one bad row turned it into "no servers saved" and the
     next save wrote that back. Rows are read one at a time now, and rows this
@@ -66,6 +33,61 @@ This project is in public alpha. Only the newest preview is supported.
   * **A conversation id cannot name a path outside a backup.** The backup's
     file name now filters server-supplied ids into a single path segment, so
     path separators cannot turn a conversation label into a filesystem path.
+
+## 0.3.43+52 — 2026-12-07
+
+  * **Use OpenAI providers in Claude Code.** Both Chat Completions and
+    Responses are translated on the phone, including streamed text and tools.
+    Providers with a native Anthropic endpoint can still use it directly.
+  * **Pick a model the active provider serves.** Claude Code's chat picker
+    uses the enabled models saved with the provider, not its built-in catalog,
+    and new chats preserve the person's choice instead of forcing the default.
+  * **Less work while a reply streams.** Adjacent Claude Code text updates are
+    applied together and transcript observers are notified once per batch.
+
+## 0.3.42+51 — 2026-12-06
+
+  * **Retry a Claude Code install after cancellation.** The install and check
+    lock no longer depends on shell cleanup, so a stopped installer does not
+    block the next attempt.
+  * **Recover when a download server refuses to resume.** The installer tries
+    one fresh download without replacing the partial file until the new copy
+    passes its checksum. Setup distinguishes a busy lock, a failure to start
+    the installer and a download that could not finish.
+
+## 0.3.39+48 — 2026-12-06
+
+  * **Use an OpenAI-compatible provider with Claude Code.** Provider setup now
+    derives an Anthropic base address locally, keeps manual edits, and tests
+    candidates only when asked. The probe walks 404 → 401 → 200, remembers the
+    working address and auth header, redacts credentials, and reports every
+    failed attempt instead of silently falling back.
+  * **Map the site's real models.** Opus, Sonnet and Haiku aliases default to
+    the selected model. Anthropic-shaped `/v1/models` enables Claude Code's
+    gateway discovery; OpenAI-shaped lists keep it off and use the app picker.
+  * **Phone-friendly gateway settings.** Claude Code gets one auth variable,
+    nonessential traffic disabled and a ten-minute API timeout. An advanced
+    switch can disable the attribution header for whole-request caches. proot
+    injects the saved environment at launch without putting keys on the command
+    line. Third-party thinking, caching and tool behavior is called out as not
+    guaranteed by a successful probe.
+
+## 0.3.38+47 — 2026-12-06
+
+  * **The new conversation screen now offers ways to start.** Under the
+    question field, a "Ways to start" line offers prompt ideas for the chosen
+    folder: explanations and checks for an existing project, small projects to
+    build in an empty one. The first is featured in the accent; a tap fills the
+    field and never sends, and the row steps aside as soon as you type.
+
+## 0.3.37+46 — 2026-12-05
+
+  * **A clearer way to start a conversation.** The empty conversation's
+    starter suggestions now sit under a quiet "Ways to start" label, and the
+    most relevant one is featured with the accent tint and a small mark while
+    the rest stay neutral. With the keyboard up, or in a short window, the
+    label steps aside so the composer keeps its room; the row still scrolls
+    and a tap only fills the composer.
 
 ## 0.3.36+45 — 2026-11-30
 

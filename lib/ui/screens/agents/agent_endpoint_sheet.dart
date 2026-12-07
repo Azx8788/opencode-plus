@@ -82,7 +82,7 @@ class _AgentEndpointSheetState extends ConsumerState<AgentEndpointSheet> {
       if (!mounted) return;
       setState(() {
         _status = status;
-        _base.text = status.baseUrl ?? '';
+        _base.text = status.openAiProtocol == null ? status.baseUrl ?? '' : '';
         _model.text = status.model ?? '';
         _loading = false;
       });
@@ -99,7 +99,8 @@ class _AgentEndpointSheetState extends ConsumerState<AgentEndpointSheet> {
     if (source == null || _saving) return;
     final base = _base.text.trim();
     final key = _key.text.trim();
-    if (base.isEmpty || (key.isEmpty && !_status.hasKey)) {
+    if (base.isEmpty ||
+        (key.isEmpty && (!_status.hasKey || _status.openAiProtocol != null))) {
       setState(() => _error = l10n.agentsEndpointIncomplete);
       return;
     }

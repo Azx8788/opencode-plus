@@ -26010,6 +26010,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'The agent didn\'t install. Install it again.';
 
   @override
+  String get agentsFailInstallStart =>
+      'The phone couldn\'t start the installer. Wait a moment and try again.';
+
+  @override
+  String get agentsFailDownload =>
+      'The installer couldn\'t download or verify the file. Try again.';
+
+  @override
+  String get agentsFailDownloadRestart =>
+      'The server refused to resume the download, and starting over didn\'t finish. Your earlier download progress was kept. Try again.';
+
+  @override
+  String get agentsDownloadRestarting =>
+      'The server refused to resume the download. Downloading from the beginning…';
+
+  @override
   String get agentsFailInterrupted =>
       'Setup stopped before it finished. Install it again.';
 
@@ -26137,7 +26153,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentsEndpointProviderNoModels =>
-      'This provider has no models configured. Pick one in Settings, or continue with the agent\'s default.';
+      'Enable at least one model for this provider in Settings.';
 
   @override
   String get agentsEndpointProviderPickModel =>
@@ -37876,12 +37892,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get chatCompactionBackupFromUnknown =>
-      'Copy from before compaction';
+  String get chatCompactionBackupFromUnknown => 'Copy from before compaction';
 
   @override
-  String get chatCompactionBackupOpenCompacted =>
-      'View compacted conversation';
+  String get chatCompactionBackupOpenCompacted => 'View compacted conversation';
 
   @override
   String get chatCompactionBackupRestored => 'Restored from before compaction';
@@ -37927,4 +37941,83 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatUiCompactionRollbackDeleteFailed =>
       'Could not delete the compacted conversation, so nothing was rolled back. The copy is still available.';
+
+  @override
+  String get claudeGatewaySection => 'Claude Code gateway';
+
+  @override
+  String get claudeGatewayHint =>
+      'Claude Code can use this provider\'s Anthropic endpoint directly or translate its OpenAI requests on this phone. No request is sent until you test or use the provider.';
+
+  @override
+  String get claudeGatewayBaseUrl => 'Anthropic base URL';
+
+  @override
+  String get claudeGatewayBaseUrlHelper =>
+      'Optional for OpenAI. Leave blank to translate automatically, or enter a native Anthropic address.';
+
+  @override
+  String get claudeGatewayAutomatic => 'Automatic protocol conversion';
+
+  @override
+  String get claudeGatewayUnsupportedProtocol =>
+      'This protocol cannot be used with Claude Code.';
+
+  @override
+  String get claudeGatewayTest => 'Test connection';
+
+  @override
+  String get claudeGatewayTesting => 'Testing…';
+
+  @override
+  String get claudeGatewayProbeModelTitle => 'Model to test';
+
+  @override
+  String get claudeGatewayProbeModel => 'Real model name';
+
+  @override
+  String get claudeGatewayUnknownProfile =>
+      'The current server profile is unknown';
+
+  @override
+  String claudeGatewayProbePassed(String url, String discovery) {
+    return 'Connected: $url · $discovery';
+  }
+
+  @override
+  String get claudeGatewayProbeFailed =>
+      'The provider test failed. Check the address, model and protocol below.';
+
+  @override
+  String get claudeGatewayDiscoveryOn => 'gateway discovery on';
+
+  @override
+  String get claudeGatewayDiscoveryOff => 'app model picker';
+
+  @override
+  String get claudeGatewayCompatibility =>
+      'With OpenAI conversion, Claude-specific prompt caching and other Anthropic-only features do not carry over. Streaming depends on the provider.';
+
+  @override
+  String get claudeGatewayModelsSection => 'Claude Code model aliases';
+
+  @override
+  String get claudeGatewayModelsHint =>
+      'Blank aliases use the model selected for the probe. These map Opus, Sonnet and Haiku to model IDs this site actually serves.';
+
+  @override
+  String get claudeGatewayOpusModel => 'Opus model ID';
+
+  @override
+  String get claudeGatewaySonnetModel => 'Sonnet model ID';
+
+  @override
+  String get claudeGatewayHaikuModel => 'Haiku model ID';
+
+  @override
+  String get claudeGatewayAttribution => 'Disable attribution header';
+
+  @override
+  String get claudeGatewayAttributionHint =>
+      'Sets CLAUDE_CODE_ATTRIBUTION_HEADER=0 for sites that cache the full request. Off by default.';
 }

@@ -10,8 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/agent_helper_status.dart';
 import '../../domain/agent_catalog.dart';
 import '../../domain/agent_endpoint.dart';
+import '../../domain/claude_gateway.dart';
 import '../../domain/claude_settings.dart';
-import '../../domain/gateway_probe.dart';
 import '../../domain/phone_agent_host.dart';
 import '../../domain/phone_agents.dart';
 import '../../domain/server_gateway.dart';
@@ -175,10 +175,18 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     final apiKey = env['ANTHROPIC_API_KEY'];
     final model = env['ANTHROPIC_MODEL'];
     final token = authToken ?? apiKey;
+    final upstream = ClaudeSettings.upstream(decoded);
     final status = AgentEndpointStatus(
-      baseUrl: base is String && base.trim().isNotEmpty ? base.trim() : null,
+      baseUrl:
+          upstream?.baseUrl ??
+          (base is String && base.trim().isNotEmpty ? base.trim() : null),
+      openAiProtocol: upstream?.protocol,
       model: model is String && model.trim().isNotEmpty ? model.trim() : null,
       hasKey: token is String && token.trim().isNotEmpty,
+      providerID: env[ClaudeSettings.providerID] is String
+          ? env[ClaudeSettings.providerID] as String
+          : null,
+      models: ClaudeSettings.models(decoded),
       // Written exactly as found. The probe decides which one is written;
       // this reports what the file has, not what it should have.
       authVariable: token is String && token.trim().isNotEmpty
@@ -248,23 +256,50 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
 
   @override
   Future<void> saveAgentEndpoint(String agentId, AgentEndpoint endpoint) async {
-    // One question, asked before the file is written: does this gateway want
-    // the key in `Authorization` or in `x-api-key`? Sending the wrong one is a
-    // 401 that reads like a bad key, and guessing it would mean writing the
-    // file twice — the second time after the sheet has already closed, which
-    // a session started in between would not see.
-    final useApiKeyHeader = await _gatewayHeader(endpoint);
+    // Saving is file I/O only. Network probing belongs to the explicit Test
+    // button; its chosen header is carried by the endpoint. Manual endpoints
+    // retain the documented Bearer default instead of a silent network guess.
     await _writeAgentEndpoint(
       agentId,
       'write',
       endpoint: endpoint,
-      useApiKeyHeader: useApiKeyHeader,
+      useApiKeyHeader: endpoint.auth == ClaudeGatewayAuth.apiKey,
     );
   }
 
   @override
   Future<void> clearAgentEndpoint(String agentId) =>
       _writeAgentEndpoint(agentId, 'clear');
+
+  Future<ClaudeEndpointModels?> _claudeModels() async {
+    final Map<String, Object?>? settings;
+    try {
+      settings = await _readClaudeFile(ClaudeSettings.settingsFile);
+    } on ProductException {
+      // Unreadable isn't the same as the first-party catalog; still let the
+      // caller use other agents without inventing selectable Claude models.
+      return ClaudeEndpointModels(ids: const []);
+    }
+    final env = settings?['env'];
+    if (settings == null || env is! Map) return null;
+    final base = env['ANTHROPIC_BASE_URL'];
+    final key = env['ANTHROPIC_AUTH_TOKEN'] ?? env['ANTHROPIC_API_KEY'];
+    if (base is! String ||
+        base.trim().isEmpty ||
+        key is! String ||
+        key.trim().isEmpty) {
+      return null;
+    }
+    final override = ClaudeSettings.upstream(settings);
+    final explicitProvider = env[ClaudeSettings.providerID] is String;
+    final explicitPicker = settings['modelPicker'] is Map &&
+        (settings['modelPicker'] as Map)['replaceBuiltInOptions'] == true;
+    if (override != null && !explicitPicker) {
+      return ClaudeEndpointModels(ids: const []);
+    }
+    if (override == null && !explicitProvider && !explicitPicker) return null;
+    return ClaudeSettings.models(settings);
+  }
 
   /// One file under the profile's folder, decoded, or null when it is absent.
   ///
@@ -332,6 +367,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         // A key sent as `x-api-key` is written as `ANTHROPIC_API_KEY`, which
         // is the only variable Claude Code sends that header for.
         useApiKeyHeader: useApiKeyHeader,
+        localToken: target.openAiProtocol == null ? null : _randomToken(),
       );
       await _writeClaudeFile(ClaudeSettings.settingsFile, written);
       // The writer's half of the diagnostic: what the address was, what the
@@ -393,22 +429,6 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     } on FileSystemException {
       // Nothing to remove is the same outcome as removing it.
     }
-  }
-
-  /// Asks the gateway which header its key belongs in, and records the answer.
-  ///
-  /// Never throws and never blocks for longer than the probe's own budget: a
-  /// gateway that is slow or absent still gets its settings written, and the
-  /// default header is the one the Anthropic protocol documents.
-  Future<bool> _gatewayHeader(AgentEndpoint endpoint) async {
-    final probe = await GatewayProbeClient.probe(endpoint);
-    AppLog.info('agents', 'gateway probed', {
-      'status': probe.status,
-      'messages': probe.answersMessages,
-      'apiKeyHeader': probe.usesApiKeyHeader,
-      'detail': probe.detail,
-    });
-    return probe.usesApiKeyHeader;
   }
 
   /// Android runs one status check per profile at a time and refuses a
@@ -733,9 +753,8 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         throw const AgentHostException(AgentHostFailure.unavailable);
       }
       _checkGeneration(generation);
-      final value = RegExp(
-        r'^([0-9]{1,19}) ([01])\n?$',
-      ).firstMatch(receiptText);
+      final value = RegExp(r'^([0-9]{1,19}) ([01])\n?$')
+          .firstMatch(receiptText);
       final bytes = value == null ? null : int.tryParse(value[1]!);
       if (bytes == null || bytes < 0 || (value![2] == '1' && bytes != 0)) {
         throw const AgentHostException(AgentHostFailure.unavailable);
@@ -920,6 +939,9 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         agentId: id,
         downloadedBytes: current?.bytesDone,
         totalBytes: current?.bytesTotal,
+        restartingDownload:
+            current?.id == 'agent-claude' &&
+            current?.stage == 'Restarting agent download',
         checkStep: _checkInFlight ? AgentPhoneCheckStep.install : null,
         phase: switch (value.state) {
           SetupState.idle => AgentSetupPhase.idle,
@@ -935,11 +957,21 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         componentId: _engine!.registry.any((c) => c.id == value.current)
             ? value.current
             : null,
-        failure:
-            value.state == SetupState.failed &&
-                value.error ==
-                    'There is not enough free space on this phone. Free some storage and try again.'
-            ? AgentHostFailure.storage
+        failure: value.state == SetupState.failed
+            ? switch (value.failureKind) {
+                SetupFailureKind.agentInstallStart =>
+                  AgentHostFailure.installStart,
+                SetupFailureKind.agentInstallLocked => AgentHostFailure.busy,
+                SetupFailureKind.agentInstallDownload =>
+                  AgentHostFailure.download,
+                SetupFailureKind.agentInstallRestart =>
+                  AgentHostFailure.downloadRestart,
+                _
+                    when value.error ==
+                        'There is not enough free space on this phone. Free some storage and try again.' =>
+                  AgentHostFailure.storage,
+                _ => null,
+              }
             : null,
       );
       if (!_changes.isClosed) _changes.add(_progress);
@@ -1078,11 +1110,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     try {
       var password = await secure.read(key: key);
       if (password == null) {
-        final random = Random.secure();
-        password = List.generate(
-          32,
-          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-        ).join();
+        password = _randomToken();
         KitRedact.registerKnownSecret(password);
         await secure.write(key: key, value: password);
         if (await secure.read(key: key) != password) {
@@ -1098,6 +1126,14 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     } catch (_) {
       throw const AgentHostException(AgentHostFailure.storage);
     }
+  }
+
+  static String _randomToken() {
+    final random = Random.secure();
+    return List.generate(
+      32,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
   }
 
   /// Install gate can bootstrap the daemon. Chat still uses separate resume proof.
@@ -1210,6 +1246,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
       transport: transport,
       directory: directory,
       defaultProviderModes: const {'claude': 'default'},
+      claudeModels: _claudeModels,
       trackLocalWork: true,
       beforePayloadUse: _beginPayloadUse,
       afterPayloadUse: _endPayloadUse,
@@ -1231,6 +1268,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
       transport: _transport(password),
       directory: directory,
       defaultProviderModes: const {'claude': 'default'},
+      claudeModels: _claudeModels,
       trackLocalWork: true,
       beforePayloadUse: _beginPayloadUse,
       afterPayloadUse: _endPayloadUse,
@@ -1442,9 +1480,8 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         observedHelperVersion =
             observed != null &&
                 observed.length <= 64 &&
-                RegExp(
-                  r'^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$',
-                ).hasMatch(observed)
+                RegExp(r'^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')
+                    .hasMatch(observed)
             ? observed
             : null;
         if (observedHelperVersion != PaseoPhoneScripts.version) {

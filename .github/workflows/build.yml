@@ -124,6 +124,10 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      - name: Claude Code protocol adapter tests
+        if: matrix.shard == 1
+        run: node --test tool/tests/claude_bridge.test.cjs
+
       - name: Flutter smoke and regression tests
         run: |
           python3 tool/prepare_usage_qa_fonts.py
@@ -263,6 +267,8 @@ jobs:
       # never be labelled with a number the app does not carry.
       - name: Read the app version
         id: app
+        env:
+          TARGET_NAME: ${{ matrix.target.name }}
         run: |
           set -euo pipefail
           VERSION=$(awk '/^version:/{print $2; exit}' pubspec.yaml)
@@ -271,16 +277,22 @@ jobs:
             exit 1
           fi
           SHORT_SHA="${GITHUB_SHA:0:7}"
+          APP_ID="com.azx8788.opencode.mini"
           if [[ "${GITHUB_REF}" == refs/heads/main || "${GITHUB_REF}" == refs/tags/v* ]]; then
             CHANNEL=""
-            ARTIFACT="opencode-plus-${VERSION}-${{ matrix.target.name }}"
+            PREVIEW=false
+            ARTIFACT="opencode-plus-${VERSION}-${TARGET_NAME}"
           else
             CHANNEL="-dev-${SHORT_SHA}"
-            ARTIFACT="opencode-plus-${VERSION}${CHANNEL}-${{ matrix.target.name }}"
+            PREVIEW=true
+            APP_ID+=".preview"
+            ARTIFACT="opencode-plus-${VERSION}${CHANNEL}-${TARGET_NAME}"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "artifact=${ARTIFACT}" >> "$GITHUB_OUTPUT"
-            echo "apk=opencode-plus-${VERSION}${CHANNEL}-${{ matrix.target.name }}-v8a.apk" >> "$GITHUB_OUTPUT"
+          echo "apk=opencode-plus-${VERSION}${CHANNEL}-${TARGET_NAME}-v8a.apk" >> "$GITHUB_OUTPUT"
+          echo "preview=${PREVIEW}" >> "$GITHUB_OUTPUT"
+          echo "application_id=${APP_ID}" >> "$GITHUB_OUTPUT"
           echo "Building ${ARTIFACT} (app version ${VERSION})"
 
       - name: Set up JDK 17
@@ -340,15 +352,33 @@ jobs:
         run: flutter pub get
 
       - name: Build arm64 release APK
-        run: flutter build apk --release --target-platform ${{ matrix.target.flutter }}
+        env:
+          OC_PREVIEW: ${{ steps.app.outputs.preview }}
+          TARGET_PLATFORM: ${{ matrix.target.flutter }}
+        run: |
+          set -euo pipefail
+          args=(--release --target-platform "$TARGET_PLATFORM")
+          if [[ "$OC_PREVIEW" == true ]]; then
+            args+=(--android-project-arg=ocPreview=true)
+          fi
+          flutter build apk "${args[@]}"
 
       - name: Verify and package the APK
+        env:
+          EXPECTED_APP_ID: ${{ steps.app.outputs.application_id }}
         run: |
           set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
           ls -l "$APK"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
           "$APKSIGNER" verify --print-certs "$APK" | sed -n '1,6p'
+          AAPT2="$(dirname "$APKSIGNER")/aapt2"
+          APP_ID=$("$AAPT2" dump packagename "$APK")
+          if [[ "$APP_ID" != "$EXPECTED_APP_ID" ]]; then
+            echo "::error::APK package is ${APP_ID}, expected ${EXPECTED_APP_ID}"
+            exit 1
+          fi
+          echo "APK package: ${APP_ID}"
           if unzip -l "$APK" | grep -qE "lib/(armeabi-v7a|x86|x86_64)/"; then
             echo "::error::APK contains non-arm64 native libraries"
             unzip -l "$APK" | grep -E "lib/(armeabi-v7a|x86|x86_64)/" | head
@@ -383,7 +413,7 @@ jobs:
               echo "After every check succeeds, download: ${REPO}/releases/tag/v${{ steps.app.outputs.version }}"
             else
               echo "Artifact \`${{ steps.app.outputs.artifact }}\` on this run."
-              echo "Branch and pull-request builds never publish an official release."
+              echo "The preview installs beside the stable app and never publishes an official release."
             fi
           } > install-package.md
           # Printed as well as attached: the log is readable without expanding

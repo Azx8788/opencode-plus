@@ -6,7 +6,8 @@ OpenCode v2.1.1 精确压缩预览
 
 获取预览
 
-在同一次 Android GitHub Actions 运行中下载 Android 预览 APK 和
+在同一次 PR 的 Android GitHub Actions 运行中下载 Android 预览 APK（包名
+com.azx8788.opencode.mini.preview，与正式版并存）和
 opencode-v2.1.1-plus-compaction-linux-arm64-* 产物。解开其中的 tar.gz 后，
 用 sha256sum -c SHA256SUMS 核对 opencode-plus-compaction。该二进制在 Ubuntu 中运行，
 不是 Android 安装包。--version 仍报告 opencode v2.1.1；功能由只读协议探测确认。
@@ -54,8 +55,11 @@ opencode-v2.1.1-plus-compaction-linux-arm64-* 产物。解开其中的 tar.gz �
 - 限制：模型仍须支持相应附件，旧轮次超出摘要模型窗口时会报错，不会丢掉一部分旧内容再假报成功。
 
 真机请用新会话，做 12 轮，最后一轮加测试附件和较长工具结果。检查 /compact、聊天菜单、上下文入口；
-用默认 1 轮加一条一次性说明。压缩后发送一条消息，再长按摘要标题或展开正文：复制应保留换行，撤回应保留
-原历史与新增消息，Active Context 应跟着恢复。另测旧服务提示、取消不写入、回合空白区长按和外观字号唯一。
+用默认 1 轮加一条一次性说明。压缩后发送一条消息，再长按摘要标题或展开正文：复制应保留换行。
+无压缩前副本的旧扩展摘要仍可走服务端撤回，保留原历史和新增消息，Active Context 应跟着恢复。
+有副本时，“从副本继续”不删除；摘要长按的回滚会在两次确认后永久删除压缩后的对话及子会话。
+这两条路径的验收见 PR5_FORK_BACKUP_COMPACTION_2026-12-04.txt。另测旧服务提示、取消不写入、
+回合空白区长按和外观字号唯一。
 
 如果只看到「复制摘要」，先确认这是预览服务上用「保留最近几轮」生成的最新摘要，而不是原服务上的旧摘要或自动压缩。
 底部仍显示「停止」时，等会话空闲、待发送队列清空后，再打开长按菜单。Plus 0.3.39 起会显示不可撤回的原因；
