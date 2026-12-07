@@ -61,6 +61,13 @@ extension _PaseoProviders on PaseoGateway {
     String variant,
   ) async {
     final scope = _scope, epoch = _locationEpoch;
+    final idToSend =
+        await _checkClaudeModel(model.providerID, model.modelID) ??
+        model.modelID;
+    if (idToSend != model.modelID) {
+      model = ModelRef(providerID: model.providerID, modelID: idToSend);
+    }
+    _checkLocation(scope, epoch);
     if (_drafts.contains(id)) {
       final provider = providerIdForSession(id);
       if (provider != null && provider != model.providerID) {
@@ -100,6 +107,32 @@ extension _PaseoProviders on PaseoGateway {
     await _setThinking(id, agent, variant, reservation);
     _checkLocation(scope, epoch);
     _remember(agent);
+  }
+
+  Future<String?> _checkClaudeModel(String provider, String? selected) async {
+    if (provider != 'claude' || _claudeModels == null) return selected;
+    final lineup = await _readClaudeLineup();
+    if (lineup == null) return selected;
+    if (lineup.ids.isEmpty) {
+      throw PaseoFailure(
+        PaseoFailureKind.unavailable,
+        reason: 'No models are enabled for the current Claude Code provider.',
+      );
+    }
+    if (selected == null || selected.isEmpty || selected == paseoDefaultModel) {
+      return lineup.defaultModel;
+    }
+    if (lineup.ids.contains(selected)) return selected;
+    throw PaseoFailure(
+      PaseoFailureKind.unavailable,
+      reason: 'This model is not enabled for the current Claude Code provider.',
+    );
+  }
+
+  Future<ClaudeEndpointModels?> _readClaudeLineup() async {
+    final lineup = await _claudeModels?.call();
+    _usingClaudeLineup = lineup != null;
+    return lineup;
   }
 
   /// Agents read before the model list arrived carry the daemon's long model

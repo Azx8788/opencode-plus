@@ -1017,15 +1017,15 @@ class BuiltinLinux(private val context: Context) {
     /** Private agent process: fixed uid, private host home, no transcript/log. */
     @Synchronized
     fun startAgentProcess(profileId: String, argv: List<String>, foreground: Boolean = false,
-        privateOutput: Boolean = false): Process =
-        startPrivateAgentProcess(profileId, argv, foreground, privateOutput, null)
+        privateOutput: Boolean = false, inheritClaudeSettings: Boolean = true): Process =
+        startPrivateAgentProcess(profileId, argv, foreground, privateOutput, null, inheritClaudeSettings)
 
     @Synchronized
     internal fun startSignInProcess(profileId: String, argv: List<String>, foreground: Boolean): Process =
         startPrivateAgentProcess(profileId, argv, foreground, false, WorkLeases.Kind.SIGN_IN)
 
     private fun startPrivateAgentProcess(profileId: String, argv: List<String>, foreground: Boolean,
-        privateOutput: Boolean, workKind: WorkLeases.Kind?): Process {
+        privateOutput: Boolean, workKind: WorkLeases.Kind?, inheritClaudeSettings: Boolean = true): Process {
         check(Regex("^[A-Za-z0-9_-]{1,80}$").matches(profileId)) { "The agent host is unavailable." }
         check(installed && argv.isNotEmpty() && profileId !in blockedAgentProfiles) { "The agent host is unavailable." }
         val hostTicket = agentHostTicket.get()
@@ -1041,7 +1041,7 @@ class BuiltinLinux(private val context: Context) {
         // (or ~/.claude), not in CLAUDE_CONFIG_DIR; without it the Usage
         // widget never shows Claude.
         val profileRoot = File(rootfs, "home/oc/.oc-profiles/$profileId")
-        val launched = if (PhoneAgentClaudeEnvironment.hasSettings(profileRoot)) {
+        val launched = if (inheritClaudeSettings && PhoneAgentClaudeEnvironment.hasSettings(profileRoot)) {
             listOf("/usr/bin/python3", "-c", PhoneAgentClaudeEnvironment.launcher) + argv
         } else {
             argv
@@ -1226,6 +1226,10 @@ class BuiltinLinux(private val context: Context) {
         check(data.optInt("version") == 1)
         val dir = PhoneAgentPaths.prepare(context.filesDir, "linux/ubuntu/home/oc/.oc-profiles/$profileId/paseo")
         Os.chmod(dir.absolutePath, 448)
+        // The adapter follows the daemon worker's lifetime. It is app code,
+        // not taken from the project's files or the provider's configuration.
+        val claudeBridge = context.assets.open("oc-claude-bridge.cjs").use { it.readBytes() }
+        check(GuestFileWriter.write(dir, "oc-claude-bridge.cjs", claudeBridge))
         val temp = File(dir, "config.json.tmp")
         check(temp.canonicalFile == temp.absoluteFile && !File(dir, "config.json").let { it.canonicalFile != it.absoluteFile })
         temp.writeText(config)

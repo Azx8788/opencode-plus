@@ -41339,7 +41339,7 @@ abstract class AppLocalizations {
   /// Provider picker: the selected provider has no enabled models
   ///
   /// In en, this message translates to:
-  /// **'This provider has no models configured. Pick one in Settings, or continue with the agent\'s default.'**
+  /// **'Enable at least one model for this provider in Settings.'**
   String get agentsEndpointProviderNoModels;
 
   /// Provider picker: a model is required before saving
@@ -59441,7 +59441,7 @@ abstract class AppLocalizations {
   /// No description provided for @claudeGatewayHint.
   ///
   /// In en, this message translates to:
-  /// **'Derived locally from this provider. Nothing is contacted until you press Test connection. A manual edit is never overwritten.'**
+  /// **'Claude Code can use this provider\'s Anthropic endpoint directly or translate its OpenAI requests on this phone. No request is sent until you test or use the provider.'**
   String get claudeGatewayHint;
 
   /// No description provided for @claudeGatewayBaseUrl.
@@ -59453,8 +59453,20 @@ abstract class AppLocalizations {
   /// No description provided for @claudeGatewayBaseUrlHelper.
   ///
   /// In en, this message translates to:
-  /// **'Must not end in /v1. Claude Code appends /v1/messages itself.'**
+  /// **'Optional for OpenAI. Leave blank to translate automatically, or enter a native Anthropic address.'**
   String get claudeGatewayBaseUrlHelper;
+
+  /// No description provided for @claudeGatewayAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic protocol conversion'**
+  String get claudeGatewayAutomatic;
+
+  /// No description provided for @claudeGatewayUnsupportedProtocol.
+  ///
+  /// In en, this message translates to:
+  /// **'This protocol cannot be used with Claude Code.'**
+  String get claudeGatewayUnsupportedProtocol;
 
   /// No description provided for @claudeGatewayTest.
   ///
@@ -59495,7 +59507,7 @@ abstract class AppLocalizations {
   /// No description provided for @claudeGatewayProbeFailed.
   ///
   /// In en, this message translates to:
-  /// **'No Anthropic entrance was found. Every attempt is listed below; the address remains editable.'**
+  /// **'The provider test failed. Check the address, model and protocol below.'**
   String get claudeGatewayProbeFailed;
 
   /// No description provided for @claudeGatewayDiscoveryOn.
@@ -59513,7 +59525,7 @@ abstract class AppLocalizations {
   /// No description provided for @claudeGatewayCompatibility.
   ///
   /// In en, this message translates to:
-  /// **'Through a third-party gateway, thinking, prompt caching and tool calls may differ from the official service. A successful probe proves only that the protocol and model are usable.'**
+  /// **'With OpenAI conversion, Claude-specific prompt caching and other Anthropic-only features do not carry over. Streaming depends on the provider.'**
   String get claudeGatewayCompatibility;
 
   /// No description provided for @claudeGatewayModelsSection.

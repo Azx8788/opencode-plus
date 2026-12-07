@@ -175,10 +175,18 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     final apiKey = env['ANTHROPIC_API_KEY'];
     final model = env['ANTHROPIC_MODEL'];
     final token = authToken ?? apiKey;
+    final upstream = ClaudeSettings.upstream(decoded);
     final status = AgentEndpointStatus(
-      baseUrl: base is String && base.trim().isNotEmpty ? base.trim() : null,
+      baseUrl:
+          upstream?.baseUrl ??
+          (base is String && base.trim().isNotEmpty ? base.trim() : null),
+      openAiProtocol: upstream?.protocol,
       model: model is String && model.trim().isNotEmpty ? model.trim() : null,
       hasKey: token is String && token.trim().isNotEmpty,
+      providerID: env[ClaudeSettings.providerID] is String
+          ? env[ClaudeSettings.providerID] as String
+          : null,
+      models: ClaudeSettings.models(decoded),
       // Written exactly as found. The probe decides which one is written;
       // this reports what the file has, not what it should have.
       authVariable: token is String && token.trim().isNotEmpty
@@ -263,6 +271,36 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
   Future<void> clearAgentEndpoint(String agentId) =>
       _writeAgentEndpoint(agentId, 'clear');
 
+  Future<ClaudeEndpointModels?> _claudeModels() async {
+    final Map<String, Object?>? settings;
+    try {
+      settings = await _readClaudeFile(ClaudeSettings.settingsFile);
+    } on ProductException {
+      // Unreadable isn't the same as the first-party catalog; still let the
+      // caller use other agents without inventing selectable Claude models.
+      return ClaudeEndpointModels(ids: const []);
+    }
+    final env = settings?['env'];
+    if (settings == null || env is! Map) return null;
+    final base = env['ANTHROPIC_BASE_URL'];
+    final key = env['ANTHROPIC_AUTH_TOKEN'] ?? env['ANTHROPIC_API_KEY'];
+    if (base is! String ||
+        base.trim().isEmpty ||
+        key is! String ||
+        key.trim().isEmpty) {
+      return null;
+    }
+    final override = ClaudeSettings.upstream(settings);
+    final explicitProvider = env[ClaudeSettings.providerID] is String;
+    final explicitPicker = settings['modelPicker'] is Map &&
+        (settings['modelPicker'] as Map)['replaceBuiltInOptions'] == true;
+    if (override != null && !explicitPicker) {
+      return ClaudeEndpointModels(ids: const []);
+    }
+    if (override == null && !explicitProvider && !explicitPicker) return null;
+    return ClaudeSettings.models(settings);
+  }
+
   /// One file under the profile's folder, decoded, or null when it is absent.
   ///
   /// The read is the app's own: the same folder [writeProfileFile] writes, so
@@ -329,6 +367,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         // A key sent as `x-api-key` is written as `ANTHROPIC_API_KEY`, which
         // is the only variable Claude Code sends that header for.
         useApiKeyHeader: useApiKeyHeader,
+        localToken: target.openAiProtocol == null ? null : _randomToken(),
       );
       await _writeClaudeFile(ClaudeSettings.settingsFile, written);
       // The writer's half of the diagnostic: what the address was, what the
@@ -1071,11 +1110,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     try {
       var password = await secure.read(key: key);
       if (password == null) {
-        final random = Random.secure();
-        password = List.generate(
-          32,
-          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-        ).join();
+        password = _randomToken();
         KitRedact.registerKnownSecret(password);
         await secure.write(key: key, value: password);
         if (await secure.read(key: key) != password) {
@@ -1091,6 +1126,14 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     } catch (_) {
       throw const AgentHostException(AgentHostFailure.storage);
     }
+  }
+
+  static String _randomToken() {
+    final random = Random.secure();
+    return List.generate(
+      32,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
   }
 
   /// Install gate can bootstrap the daemon. Chat still uses separate resume proof.
@@ -1203,6 +1246,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
       transport: transport,
       directory: directory,
       defaultProviderModes: const {'claude': 'default'},
+      claudeModels: _claudeModels,
       trackLocalWork: true,
       beforePayloadUse: _beginPayloadUse,
       afterPayloadUse: _endPayloadUse,
@@ -1224,6 +1268,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
       transport: _transport(password),
       directory: directory,
       defaultProviderModes: const {'claude': 'default'},
+      claudeModels: _claudeModels,
       trackLocalWork: true,
       beforePayloadUse: _beginPayloadUse,
       afterPayloadUse: _endPayloadUse,

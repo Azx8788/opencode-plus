@@ -15,6 +15,7 @@ import '../../builtin/claude_gateway_store.dart';
 import '../../builtin/provider_visibility_store.dart';
 import '../../builtin/provider_server_models.dart';
 import '../../builtin/provider_server_scripts.dart';
+import '../../domain/agent_endpoint.dart';
 import '../../domain/custom_provider.dart';
 import '../../domain/custom_provider_record.dart';
 import '../../domain/claude_gateway.dart';
@@ -370,12 +371,23 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
 
   void _deriveClaudeBaseUrl() {
     if (_anthropicEdited || _baseUrl.text.trim().isEmpty) return;
+    if (_protocol != ProviderProtocol.anthropic) {
+      _anthropicBaseUrl.clear();
+      return;
+    }
     try {
       _anthropicBaseUrl.text = ClaudeGatewayAddresses.derived(_baseUrl.text);
     } on FormatException {
       _anthropicBaseUrl.clear();
     }
   }
+
+  bool get _useNativeAnthropic =>
+      _protocol == ProviderProtocol.anthropic ||
+      (_anthropicEdited && _anthropicBaseUrl.text.trim().isNotEmpty);
+
+  String _normalizedAnthropicBase(String value) =>
+      AgentEndpoint.claudeCodeBaseUrl(ClaudeGatewayAddresses.normalize(value));
 
   Future<void> _loadClaudeGateway() async {
     final profileID = _profileID;
@@ -395,8 +407,12 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       sameSource = false;
     }
     if (!sameSource) return;
+    final derived = ClaudeGatewayAddresses.derived(_baseUrl.text);
     setState(() {
-      if (!_anthropicEdited) _anthropicBaseUrl.text = saved.baseUrl;
+      if (!_anthropicEdited && saved.usesNativeOverride(derived)) {
+        _anthropicBaseUrl.text = saved.baseUrl;
+        _anthropicEdited = true;
+      }
       if (_opusModel.text.trim().isEmpty) _opusModel.text = saved.opusModel;
       if (_sonnetModel.text.trim().isEmpty) {
         _sonnetModel.text = saved.sonnetModel;
@@ -442,25 +458,35 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       _saveError = null;
     });
     try {
+      final draft = _draft();
+      final useNative = _useNativeAnthropic;
+      final override = _anthropicEdited ? _anthropicBaseUrl.text.trim() : '';
       final key = await _resolveKey();
       final result = await ClaudeGatewayProbe.run(
-        _baseUrl.text,
+        draft.baseUrl,
         apiKey: key,
         model: model.trim(),
-        candidates: _anthropicEdited
-            ? ClaudeGatewayAddresses.candidates(_anthropicBaseUrl.text)
+        openAiProtocol: useNative ? null : draft.protocol,
+        providerHeaders: draft.requestHeaderMap,
+        candidates: useNative && override.isNotEmpty
+            ? [_normalizedAnthropicBase(override)]
             : null,
       );
-      if (!mounted) return;
+      if (!mounted ||
+          _draft().baseUrl != draft.baseUrl ||
+          _protocol != draft.protocol ||
+          _useNativeAnthropic != useNative ||
+          (_anthropicEdited ? _anthropicBaseUrl.text.trim() : '') != override) {
+        return;
+      }
       setState(() => _claudeProbe = result);
       if (result.success) {
         final testedModel = model.trim();
         final preference = ClaudeGatewayPreference(
-          providerBaseUrl: CustomProviderDraft.normalizeBaseUrl(
-            _baseUrl.text,
-            _protocol,
-          ),
-          baseUrl: result.baseUrl!,
+          providerBaseUrl: ClaudeGatewayAddresses.normalize(draft.baseUrl),
+          baseUrl: useNative
+              ? result.baseUrl!
+              : ClaudeGatewayAddresses.derived(draft.baseUrl),
           auth: result.auth!,
           model: testedModel,
           opusModel: _opusModel.text.trim().isEmpty
@@ -474,15 +500,16 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
               : _haikuModel.text.trim(),
           modelDiscovery: result.modelDiscovery,
           disableAttributionHeader: _disableAttributionHeader,
+          useNativeAnthropic: useNative,
         );
         await _gatewayStore.save(
           profileID: profileID,
-          providerID: _draft().id,
+          providerID: draft.id,
           value: preference,
         );
         if (!mounted) return;
         setState(() {
-          if (!_anthropicEdited) {
+          if (useNative && !_anthropicEdited) {
             _anthropicBaseUrl.text = result.baseUrl!;
           }
         });
@@ -1002,12 +1029,16 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
             profileID: profileID,
             providerID: draft.id,
           );
+          final useNative = _useNativeAnthropic;
           final base = _anthropicBaseUrl.text.trim().isEmpty
               ? ClaudeGatewayAddresses.derived(draft.baseUrl)
-              : _anthropicBaseUrl.text.trim();
-          if (base.endsWith('/v1')) {
-            throw const FormatException('Claude base URL must not end in /v1');
-          }
+              : _normalizedAnthropicBase(_anthropicBaseUrl.text);
+          final nativeProbe =
+              useNative && probe?.success == true && !probe!.translated;
+          final sameRoute =
+              previous?.providerBaseUrl ==
+                  ClaudeGatewayAddresses.normalize(draft.baseUrl) &&
+              previous?.baseUrl == base;
           final probedModel = _claudeProbeModel;
           final model = probe?.success == true && probedModel != null
               ? probedModel
@@ -1016,11 +1047,12 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
             profileID: profileID,
             providerID: draft.id,
             value: ClaudeGatewayPreference(
-              providerBaseUrl: draft.baseUrl,
-              baseUrl: probe?.success == true ? probe!.baseUrl! : base,
-              auth: probe?.success == true
-                  ? probe!.auth!
-                  : previous?.auth ?? ClaudeGatewayAuth.bearer,
+              providerBaseUrl: ClaudeGatewayAddresses.normalize(draft.baseUrl),
+              baseUrl: nativeProbe ? probe.baseUrl! : base,
+              auth: nativeProbe
+                  ? probe.auth!
+                  : (sameRoute ? previous?.auth : null) ??
+                        ClaudeGatewayAuth.bearer,
               model: model,
               opusModel: _opusModel.text.trim().isEmpty
                   ? model
@@ -1031,10 +1063,14 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
               haikuModel: _haikuModel.text.trim().isEmpty
                   ? model
                   : _haikuModel.text.trim(),
-              modelDiscovery: probe?.success == true
-                  ? probe!.modelDiscovery
-                  : previous?.modelDiscovery ?? false,
+              modelDiscovery: nativeProbe
+                  ? probe.modelDiscovery
+                  : (useNative && sameRoute
+                            ? previous?.modelDiscovery
+                            : null) ??
+                        false,
               disableAttributionHeader: _disableAttributionHeader,
+              useNativeAnthropic: useNative,
             ),
           );
         }
@@ -1276,6 +1312,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       _baseUrl.text = switched.baseUrl;
       _deriveClaudeBaseUrl();
       _fetchError = null;
+      _claudeProbe = null;
+      _claudeProbeModel = null;
     });
   }
 
@@ -2097,7 +2135,9 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       label: l10n.claudeGatewayBaseUrl,
       controller: _anthropicBaseUrl,
       kind: KitFieldKind.url,
-      hint: 'https://api.example.com',
+      hint: _protocol == ProviderProtocol.anthropic
+          ? 'https://api.example.com'
+          : l10n.claudeGatewayAutomatic,
       helper: l10n.claudeGatewayBaseUrlHelper,
       onChanged: (_) => setState(() {
         _anthropicEdited = true;
@@ -2127,8 +2167,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         message: _claudeProbe!.success
             ? l10n.claudeGatewayProbePassed(
                 _claudeProbe!.baseUrl!,
-                _claudeProbe!.modelDiscovery
-                    ? l10n.claudeGatewayDiscoveryOn
+                _claudeProbe!.translated
+                    ? l10n.claudeGatewayAutomatic
                     : l10n.claudeGatewayDiscoveryOff,
               )
             : l10n.claudeGatewayProbeFailed,

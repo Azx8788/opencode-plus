@@ -18,6 +18,7 @@ class ClaudeGatewayPreference {
     required this.haikuModel,
     required this.modelDiscovery,
     required this.disableAttributionHeader,
+    this.useNativeAnthropic,
   });
 
   final String providerBaseUrl;
@@ -30,6 +31,13 @@ class ClaudeGatewayPreference {
   final bool modelDiscovery;
   final bool disableAttributionHeader;
 
+  /// Null on old records, which could not distinguish a derived suggestion
+  /// from an intentional Anthropic override.
+  final bool? useNativeAnthropic;
+
+  bool usesNativeOverride(String derivedBase) =>
+      useNativeAnthropic ?? baseUrl != derivedBase;
+
   Map<String, Object?> toJson() => {
     'v': 1,
     'providerBaseUrl': providerBaseUrl,
@@ -41,6 +49,7 @@ class ClaudeGatewayPreference {
     'haiku': haikuModel,
     'discovery': modelDiscovery,
     'disableAttribution': disableAttributionHeader,
+    if (useNativeAnthropic != null) 'nativeAnthropic': useNativeAnthropic,
   };
 
   factory ClaudeGatewayPreference.fromJson(Object? value) {
@@ -82,6 +91,9 @@ class ClaudeGatewayPreference {
       haikuModel: text('haiku'),
       modelDiscovery: flag('discovery'),
       disableAttributionHeader: flag('disableAttribution'),
+      useNativeAnthropic: value.containsKey('nativeAnthropic')
+          ? flag('nativeAnthropic')
+          : null,
     );
   }
 }

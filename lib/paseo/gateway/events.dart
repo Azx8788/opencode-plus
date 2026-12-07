@@ -35,6 +35,20 @@ class _PaseoLive {
   bool failedBeforeLoad = false;
 }
 
+class _PaseoTextDelta {
+  _PaseoTextDelta(this.session, this.message);
+  final String session;
+  final String message;
+  final text = StringBuffer();
+  Map<String, dynamic> toWire() => {
+    'sessionID': session,
+    'messageID': message,
+    'partID': '$message:0',
+    'field': 'text',
+    'delta': text.toString(),
+  };
+}
+
 extension _PaseoEvents on PaseoGateway {
   /// The turn ended: its replies are finished, whether or not the timeline
   /// is read again before the next turn starts (a reply left without a
@@ -57,9 +71,35 @@ extension _PaseoEvents on PaseoGateway {
 
   void _emit(String type, Map<String, dynamic> properties) {
     if (_closed) return;
+    if (type != 'message.part.delta') _flushClaudeDelta();
     _events.add(
       EventEnvelope(type: type, properties: properties, directory: _directory),
     );
+  }
+
+  // The CLI can emit dozens of tiny frames per screen frame. Keep adjacent
+  // deltas in order, without copying growing text and notifying the transcript
+  // on every token. Never delay the start/end, permissions, or tool events.
+  void _queueClaudeDelta(String id, String message, String delta) {
+    if (delta.isEmpty) return;
+    final previous = _claudeDelta;
+    if (previous != null &&
+        (previous.session != id || previous.message != message)) {
+      _flushClaudeDelta();
+    }
+    (_claudeDelta ??= _PaseoTextDelta(id, message)).text.write(delta);
+    _claudeDeltaTimer ??= Timer(
+      const Duration(milliseconds: 16),
+      _flushClaudeDelta,
+    );
+  }
+
+  void _flushClaudeDelta() {
+    final delta = _claudeDelta;
+    _claudeDelta = null;
+    _claudeDeltaTimer?.cancel();
+    _claudeDeltaTimer = null;
+    if (delta != null) _emit('message.part.delta', delta.toWire());
   }
 
   void _emitState(StreamStatus state) {
@@ -308,6 +348,10 @@ extension _PaseoEvents on PaseoGateway {
           });
           return;
         }
+      }
+      if (provider == 'claude' && _claudeModels != null) {
+        _queueClaudeDelta(id, messageID, delta);
+        return;
       }
       _emit('message.part.delta', {
         'sessionID': id,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencode_mobile/domain/agent_endpoint.dart';
 import 'package:opencode_mobile/domain/claude_settings.dart';
+import 'package:opencode_mobile/domain/custom_provider.dart';
 import 'package:opencode_mobile/domain/server_gateway/value_types_catalog.dart'
     show ProductException;
 
@@ -17,6 +18,96 @@ Map<dynamic, dynamic> _env(Map<String, Object?> settings) =>
 
 void main() {
   group('merge', () {
+    test(
+      'reads the complete legacy picker and prefers an explicitly selected model',
+      () {
+        final lineup = ClaudeSettings.models({
+          'env': {
+            'ANTHROPIC_MODEL': 'site/default',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'claude-phantom',
+          },
+          'modelPicker': {
+            'replaceBuiltInOptions': true,
+            'options': [
+              {'model': 'site/default'},
+              {'model': 'site/alternative'},
+              {'model': 'site/third'},
+              {'model': 'site/alternative'},
+            ],
+          },
+        });
+        expect(lineup.ids, ['site/default', 'site/alternative', 'site/third']);
+        expect(lineup.initialModel('site/third'), 'site/third');
+        expect(lineup.initialModel('claude-phantom'), 'site/default');
+      },
+    );
+
+    for (final protocol in [
+      ProviderProtocol.chatCompletions,
+      ProviderProtocol.responses,
+    ]) {
+      test(
+        '$protocol keeps API roots and upstream keys out of the CLI env',
+        () {
+          final token = '4' * 64;
+          final settings = ClaudeSettings.merge(
+            {},
+            AgentEndpoint(
+              baseUrl: 'https://gateway.example.com/pass/v1',
+              apiKey: 'fixture-upstream-secret',
+              providerName: 'Current supplier',
+              providerID: 'supplier',
+              openAiProtocol: protocol,
+              model: 'site/default',
+              opusModel: 'claude-phantom',
+              modelDiscovery: true,
+              pickerModels: ['site/default', 'site/alternate'],
+            ),
+            useApiKeyHeader: false,
+            localToken: token,
+          );
+          expect(
+            _env(settings)['ANTHROPIC_BASE_URL'],
+            ClaudeSettings.bridgeBase,
+          );
+          expect(_env(settings)['ANTHROPIC_AUTH_TOKEN'], token);
+          expect(
+            _env(settings).values,
+            isNot(contains('fixture-upstream-secret')),
+          );
+          expect(
+            _env(settings)['ANTHROPIC_DEFAULT_OPUS_MODEL'],
+            'site/default',
+          );
+          expect(
+            _env(settings)['CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY'],
+            isNull,
+          );
+          expect(ClaudeSettings.models(settings).ids, [
+            'site/default',
+            'site/alternate',
+          ]);
+          expect(
+            ClaudeSettings.models(settings).providerName,
+            'Current supplier',
+          );
+          expect(ClaudeSettings.upstream(settings), (
+            baseUrl: 'https://gateway.example.com/pass/v1',
+            protocol: protocol,
+          ));
+          expect(ClaudeSettings.clear(settings), isEmpty);
+          expect(
+            () => ClaudeSettings.merge(
+              settings,
+              _endpoint(apiKey: null),
+              useApiKeyHeader: false,
+            ),
+            throwsA(isA<ProductException>()),
+          );
+        },
+      );
+    }
+
     test('keeps everything the file already had', () {
       final next = ClaudeSettings.merge(
         <String, Object?>{

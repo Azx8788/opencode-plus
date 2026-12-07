@@ -7,10 +7,8 @@
 /// Claude Code wants from each one, and writes the chosen provider's key and
 /// model into the agent's settings in one call.
 ///
-/// A provider saved as OpenAI on a new-api / one-api gateway serves
-/// `/v1/messages` on the same host as `/v1/chat/completions`, so every
-/// provider is offered: the version segment is stripped from the address and
-/// Claude Code appends `/v1/messages` itself. A provider whose key the app
+/// An OpenAI provider is translated locally unless the person configured a
+/// native Messages override. A provider whose key the app
 /// cannot read (a server-managed one, or a missing key file) is shown but
 /// disabled, and a hand-typed gateway stays one tap away as the fallback.
 library;
@@ -47,7 +45,7 @@ Future<bool?> showAgentProviderSheet(
 );
 
 /// Why a provider in the list cannot be picked.
-enum _Unusable { noKey, externalKey, badAddress }
+enum _Unusable { noKey, externalKey, badAddress, unsupportedProtocol, noModels }
 
 /// Why reading the provider list itself failed.
 enum _LoadError { unreadable, failed }
@@ -83,6 +81,15 @@ final class _ProviderChoice {
 
   bool get usable => unusable == null;
   String get claudeBaseUrl => gateway?.baseUrl ?? derivedUrl;
+  ProviderProtocol? get openAiProtocol =>
+      (record.protocol == ProviderProtocol.chatCompletions ||
+              record.protocol == ProviderProtocol.responses) &&
+          gateway?.usesNativeOverride(derivedUrl) != true
+      ? record.protocol
+      : null;
+  String get targetUrl => openAiProtocol == null
+      ? claudeBaseUrl
+      : ClaudeGatewayAddresses.normalize(record.baseUrl);
 }
 
 class AgentProviderSheet extends ConsumerStatefulWidget {
@@ -132,12 +139,7 @@ class _AgentProviderSheetState extends ConsumerState<AgentProviderSheet> {
   /// The provider already driving Claude Code, if the saved address matches
   /// one in the list. Shown as the current row, distinct from a selection.
   String? get _currentId {
-    final base = _status.baseUrl;
-    if (base == null) return null;
-    for (final choice in _choices) {
-      if (choice.derivedUrl == base) return choice.record.id;
-    }
-    return null;
+    return _currentIdFrom(_status, _choices);
   }
 
   @override
@@ -178,7 +180,7 @@ class _AgentProviderSheetState extends ConsumerState<AgentProviderSheet> {
         _Unusable? unusable;
         String derivedUrl;
         try {
-          derivedUrl = AgentEndpoint.claudeCodeBaseUrl(record.baseUrl);
+          derivedUrl = ClaudeGatewayAddresses.derived(record.baseUrl);
         } catch (_) {
           derivedUrl = record.baseUrl;
           unusable = _Unusable.badAddress;
@@ -200,8 +202,16 @@ class _AgentProviderSheetState extends ConsumerState<AgentProviderSheet> {
           unusable ??= _Unusable.externalKey;
         }
         final enabled = record.models
-            .where((m) => !record.disabledModels.contains(m.id))
+            .where(
+              (m) =>
+                  !record.disabledModels.contains(m.id) &&
+                  AgentEndpoint.isValidModelID(m.id),
+            )
             .toList(growable: false);
+        if (record.protocol == ProviderProtocol.google) {
+          unusable ??= _Unusable.unsupportedProtocol;
+        }
+        if (enabled.isEmpty) unusable ??= _Unusable.noModels;
         built.add(
           _ProviderChoice(
             record: record,
@@ -258,12 +268,20 @@ class _AgentProviderSheetState extends ConsumerState<AgentProviderSheet> {
     AgentEndpointStatus status,
     List<_ProviderChoice> choices,
   ) {
+    if (status.providerID case final String id) {
+      return choices.any((choice) => choice.record.id == id) ? id : null;
+    }
     final base = status.baseUrl;
     if (base == null) return null;
-    for (final choice in choices) {
-      if (choice.claudeBaseUrl == base) return choice.record.id;
-    }
-    return null;
+    final matching = choices.where(
+      (choice) =>
+          (choice.claudeBaseUrl == base || choice.record.baseUrl == base) &&
+          (status.model == null ||
+              choice.enabledModels.any((m) => m.id == status.model)),
+    );
+    // Old settings have no provider ID. Multiple providers with different
+    // keys can use the same gateway address; don't guess which one is active.
+    return matching.length == 1 ? matching.single.record.id : null;
   }
 
   bool get _canSave {
@@ -294,7 +312,11 @@ class _AgentProviderSheetState extends ConsumerState<AgentProviderSheet> {
       await source.saveAgentEndpoint(
         widget.agentId,
         AgentEndpoint(
-          baseUrl: choice.claudeBaseUrl,
+          baseUrl: choice.targetUrl,
+          providerID: choice.record.id,
+          providerName: choice.record.name,
+          openAiProtocol: choice.openAiProtocol,
+          headers: choice.record.headers,
           apiKey: choice.key,
           model: _selectedModel,
           auth: choice.gateway?.auth ?? ClaudeGatewayAuth.bearer,
@@ -389,6 +411,8 @@ class _AgentProviderSheetState extends ConsumerState<AgentProviderSheet> {
         _Unusable.noKey => l10n.agentsEndpointProviderNoKey,
         _Unusable.externalKey => l10n.agentsEndpointProviderExternalKey,
         _Unusable.badAddress => l10n.agentsEndpointProviderBadAddress,
+        _Unusable.unsupportedProtocol => l10n.claudeGatewayUnsupportedProtocol,
+        _Unusable.noModels => l10n.agentsEndpointProviderNoModels,
         null => '',
       };
 
@@ -498,7 +522,8 @@ class _AgentProviderSheetState extends ConsumerState<AgentProviderSheet> {
                     value: c.record.id,
                     title: c.record.name,
                     supporting:
-                        '${_protocolLabel(l10n, c.record.protocol)} · ${c.claudeBaseUrl}',
+                        '${_protocolLabel(l10n, c.openAiProtocol ?? ProviderProtocol.anthropic)} · '
+                        '${c.usable ? c.targetUrl : c.record.baseUrl}',
                     enabled: c.usable,
                     disabledReason: c.usable
                         ? null

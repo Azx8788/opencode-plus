@@ -9,6 +9,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'custom_provider.dart' show ProviderProtocol;
+
 /// The one credential header Claude Code should send.
 enum ClaudeGatewayAuth { bearer, apiKey }
 
@@ -146,12 +148,14 @@ final class ClaudeGatewayProbeResult {
     this.baseUrl,
     this.auth,
     this.modelDiscovery = false,
+    this.translated = false,
   });
 
   final bool success;
   final List<ClaudeGatewayAttempt> attempts;
   final String? baseUrl;
   final ClaudeGatewayAuth? auth;
+  final bool translated;
 
   /// True only when `/v1/models` returned an Anthropic-shaped list containing
   /// at least one id Claude Code's discovery filter keeps.
@@ -190,6 +194,8 @@ abstract final class ClaudeGatewayProbe {
     required String apiKey,
     required String model,
     List<String>? candidates,
+    ProviderProtocol? openAiProtocol,
+    Map<String, String> providerHeaders = const {},
     ClaudeGatewayPost? post,
     ClaudeGatewayGet? get,
     Duration timeout = requestTimeout,
@@ -199,6 +205,17 @@ abstract final class ClaudeGatewayProbe {
     final cleanModel = model.trim();
     if (cleanModel.isEmpty) {
       throw const FormatException('Choose the real model name');
+    }
+    if (openAiProtocol != null) {
+      return _testOpenAi(
+        ClaudeGatewayAddresses.normalize(providerBaseUrl),
+        openAiProtocol,
+        key,
+        cleanModel,
+        providerHeaders,
+        post ?? _post,
+        timeout,
+      );
     }
     final roots =
         candidates ?? ClaudeGatewayAddresses.candidates(providerBaseUrl);
@@ -217,10 +234,13 @@ abstract final class ClaudeGatewayProbe {
     for (final root in roots) {
       for (final auth in ClaudeGatewayAuth.values) {
         final uri = Uri.parse('$root/v1/messages');
-        final headers = _headers(key, auth);
+        final headers = _headers(key, auth, providerHeaders);
         try {
           final answer = await send(uri, headers, payload, timeout);
-          final summary = _summary(answer.body, key);
+          final summary = _summary(answer.body, [
+            key,
+            ...providerHeaders.values,
+          ]);
           attempts.add(
             ClaudeGatewayAttempt(
               baseUrl: root,
@@ -229,8 +249,16 @@ abstract final class ClaudeGatewayProbe {
               summary: summary,
             ),
           );
-          if (answer.statusCode == 200) {
-            final discovery = await _discover(root, key, auth, read, timeout);
+          if (answer.statusCode == 200 &&
+              _jsonObject(answer.body)?['content'] is List) {
+            final discovery = await _discover(
+              root,
+              key,
+              auth,
+              providerHeaders,
+              read,
+              timeout,
+            );
             return ClaudeGatewayProbeResult(
               success: true,
               attempts: List.unmodifiable(attempts),
@@ -259,7 +287,100 @@ abstract final class ClaudeGatewayProbe {
     );
   }
 
-  static Map<String, String> _headers(String key, ClaudeGatewayAuth auth) => {
+  static Future<ClaudeGatewayProbeResult> _testOpenAi(
+    String base,
+    ProviderProtocol protocol,
+    String key,
+    String model,
+    Map<String, String> providerHeaders,
+    ClaudeGatewayPost post,
+    Duration timeout,
+  ) async {
+    final responses = protocol == ProviderProtocol.responses;
+    if (!responses && protocol != ProviderProtocol.chatCompletions) {
+      throw const FormatException('Unsupported OpenAI protocol');
+    }
+    const auth = ClaudeGatewayAuth.bearer;
+    final uri = Uri.parse('$base${protocol.chatPath}');
+    try {
+      final answer = await post(
+        uri,
+        {
+          'authorization': 'Bearer $key',
+          ...providerHeaders,
+          'content-type': 'application/json',
+          'accept': 'application/json',
+        },
+        jsonEncode({
+          'model': model,
+          'stream': false,
+          if (responses) ...{
+            'input': '.',
+            'max_output_tokens': 16,
+            'store': false,
+          } else ...{
+            'messages': [
+              {'role': 'user', 'content': '.'},
+            ],
+            if (uri.host == 'api.openai.com')
+              'max_completion_tokens': 1
+            else
+              'max_tokens': 1,
+          },
+        }),
+        timeout,
+      );
+      final body = _jsonObject(answer.body);
+      final success =
+          answer.statusCode == 200 &&
+          body?['error'] == null &&
+          body?[responses ? 'output' : 'choices'] is List;
+      return ClaudeGatewayProbeResult(
+        success: success,
+        translated: true,
+        baseUrl: base,
+        auth: auth,
+        attempts: [
+          ClaudeGatewayAttempt(
+            baseUrl: uri.toString(),
+            auth: auth,
+            statusCode: answer.statusCode,
+            // Never echo provider headers or a response that may contain them.
+            summary: success
+                ? 'OpenAI protocol confirmed'
+                : 'The provider did not return a reply in this OpenAI format',
+          ),
+        ],
+      );
+    } on Object catch (error) {
+      return ClaudeGatewayProbeResult(
+        success: false,
+        translated: true,
+        attempts: [
+          ClaudeGatewayAttempt(
+            baseUrl: uri.toString(),
+            auth: auth,
+            summary: _networkSummary(error),
+          ),
+        ],
+      );
+    }
+  }
+
+  static Map<String, dynamic>? _jsonObject(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Map<String, String> _headers(
+    String key,
+    ClaudeGatewayAuth auth, [
+    Map<String, String> additional = const {},
+  ]) => {
     'content-type': 'application/json',
     'accept': 'application/json',
     'anthropic-version': anthropicVersion,
@@ -267,19 +388,21 @@ abstract final class ClaudeGatewayProbe {
       'authorization': 'Bearer $key'
     else
       'x-api-key': key,
+    ...additional,
   };
 
   static Future<bool> _discover(
     String root,
     String key,
     ClaudeGatewayAuth auth,
+    Map<String, String> additional,
     ClaudeGatewayGet get,
     Duration timeout,
   ) async {
     try {
       final answer = await get(
         Uri.parse('$root/v1/models?limit=1000'),
-        _headers(key, auth)..remove('content-type'),
+        _headers(key, auth, additional)..remove('content-type'),
         timeout,
       );
       return answer.statusCode == 200 && isAnthropicModelDiscovery(answer.body);
@@ -309,13 +432,16 @@ abstract final class ClaudeGatewayProbe {
     }
   }
 
-  static String _summary(String body, String key) {
-    var text = body
-        .replaceAll(key, '[redacted]')
-        .replaceAll(
-          RegExp('Bearer\\s+${RegExp.escape(key)}', caseSensitive: false),
-          '[redacted]',
-        );
+  static String _summary(String body, Iterable<String> secrets) {
+    var text = body;
+    for (final secret in secrets.where((value) => value.isNotEmpty)) {
+      text = text
+          .replaceAll(secret, '[redacted]')
+          .replaceAll(
+            RegExp('Bearer\\s+${RegExp.escape(secret)}', caseSensitive: false),
+            '[redacted]',
+          );
+    }
     text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (text.length > 240) text = '${text.substring(0, 240)}…';
     return text.isEmpty ? 'empty response' : text;

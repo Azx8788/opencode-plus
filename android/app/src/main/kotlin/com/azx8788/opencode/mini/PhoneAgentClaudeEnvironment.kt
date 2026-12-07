@@ -19,6 +19,7 @@ internal object PhoneAgentClaudeEnvironment {
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
         "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY",
         "CLAUDE_CODE_ATTRIBUTION_HEADER",
+        "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
     )
 
     fun fromSettings(raw: String): Map<String, String> {

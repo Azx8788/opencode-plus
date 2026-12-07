@@ -127,7 +127,11 @@ class PhoneAgentHost(private val linux: BuiltinLinux) {
         // stopped). A lock left by a killed supervisor would end this launch.
         PaseoStaleLock.clear(linux.agentPaseoHome(profile),
             synchronized(this) { children[profile]?.isAlive == true }) { linux.agentPortAnswers(request.port) }
-        val started = linux.startAgentProcess(profile, listOf("/bin/sh", "-c", hostScript(request.port)))
+        // Claude's SDK loads user settings for each new CLI process. Do not
+        // freeze a provider's endpoint/key/model in the long-lived parent or
+        // put those values into other agents' environments.
+        val started = linux.startAgentProcess(profile, listOf("/bin/sh", "-c", hostScript(request.port)),
+            inheritClaudeSettings = false)
         launched.child = started
         launched.reader = drain(started)
         started.outputStream.use { output ->
@@ -231,6 +235,7 @@ private fun hostScript(port: Int): String {
             export PASEO_WEB_UI_ENABLED=false
             export PASEO_DICTATION_ENABLED=false
             export PASEO_VOICE_MODE_ENABLED=false
+            export NODE_OPTIONS="--require=${'$'}HOME/paseo/oc-claude-bridge.cjs"
             # Paseo 0.9.2 refuses the old launch flags (--foreground, --listen,
             # --no-relay, --no-web-ui, --no-inject-mcp) and exits at once; the
             # foreground deployment command reads config.json plus these overrides.

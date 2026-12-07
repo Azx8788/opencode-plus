@@ -2,6 +2,17 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.43+52 — 2026-12-07
+
+  * **Use OpenAI providers in Claude Code.** Both Chat Completions and
+    Responses are translated on the phone, including streamed text and tools.
+    Providers with a native Anthropic endpoint can still use it directly.
+  * **Pick a model the active provider serves.** Claude Code's chat picker
+    uses the enabled models saved with the provider, not its built-in catalog,
+    and new chats preserve the person's choice instead of forcing the default.
+  * **Less work while a reply streams.** Adjacent Claude Code text updates are
+    applied together and transcript observers are notified once per batch.
+
 ## 0.3.42+51 — 2026-12-06
 
   * **Retry a Claude Code install after cancellation.** The install and check

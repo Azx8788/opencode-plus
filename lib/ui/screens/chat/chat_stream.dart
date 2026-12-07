@@ -113,7 +113,7 @@ extension _ChatStream on _ChatScreenState {
           }
           _scheduleStreamFlush();
         }
-        break;
+        return;
       case 'message.part.removed':
         if (env.properties['sessionID']?.toString() != widget.sessionID) {
           break;
@@ -301,6 +301,7 @@ extension _ChatStream on _ChatScreenState {
     _streamDirty = false;
     _setChatState(() {});
     _historyChanges.value++;
+    _checkVoiceReply();
     _streamFlushTimer?.cancel();
     _streamFlushTimer = Timer(_streamFlushInterval, () {
       _streamFlushTimer = null;

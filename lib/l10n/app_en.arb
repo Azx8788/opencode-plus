@@ -30779,7 +30779,7 @@
   "@agentsEndpointProviderBadAddress": {
     "description": "Provider picker: the derived address failed validation"
   },
-  "agentsEndpointProviderNoModels": "This provider has no models configured. Pick one in Settings, or continue with the agent's default.",
+  "agentsEndpointProviderNoModels": "Enable at least one model for this provider in Settings.",
   "@agentsEndpointProviderNoModels": {
     "description": "Provider picker: the selected provider has no enabled models"
   },
@@ -45260,9 +45260,11 @@
   "requestTimelineCount": "{count} requests in this window",
   "@requestTimelineCount": {"placeholders":{"count":{"type":"int"}}},
   "claudeGatewaySection": "Claude Code gateway",
-  "claudeGatewayHint": "Derived locally from this provider. Nothing is contacted until you press Test connection. A manual edit is never overwritten.",
+  "claudeGatewayHint": "Claude Code can use this provider's Anthropic endpoint directly or translate its OpenAI requests on this phone. No request is sent until you test or use the provider.",
   "claudeGatewayBaseUrl": "Anthropic base URL",
-  "claudeGatewayBaseUrlHelper": "Must not end in /v1. Claude Code appends /v1/messages itself.",
+  "claudeGatewayBaseUrlHelper": "Optional for OpenAI. Leave blank to translate automatically, or enter a native Anthropic address.",
+  "claudeGatewayAutomatic": "Automatic protocol conversion",
+  "claudeGatewayUnsupportedProtocol": "This protocol cannot be used with Claude Code.",
   "claudeGatewayTest": "Test connection",
   "claudeGatewayTesting": "Testing…",
   "claudeGatewayProbeModelTitle": "Model to test",
@@ -45270,10 +45272,10 @@
   "claudeGatewayUnknownProfile": "The current server profile is unknown",
   "claudeGatewayProbePassed": "Connected: {url} · {discovery}",
   "@claudeGatewayProbePassed": {"placeholders":{"url":{"type":"String"},"discovery":{"type":"String"}}},
-  "claudeGatewayProbeFailed": "No Anthropic entrance was found. Every attempt is listed below; the address remains editable.",
+  "claudeGatewayProbeFailed": "The provider test failed. Check the address, model and protocol below.",
   "claudeGatewayDiscoveryOn": "gateway discovery on",
   "claudeGatewayDiscoveryOff": "app model picker",
-  "claudeGatewayCompatibility": "Through a third-party gateway, thinking, prompt caching and tool calls may differ from the official service. A successful probe proves only that the protocol and model are usable.",
+  "claudeGatewayCompatibility": "With OpenAI conversion, Claude-specific prompt caching and other Anthropic-only features do not carry over. Streaming depends on the provider.",
   "claudeGatewayModelsSection": "Claude Code model aliases",
   "claudeGatewayModelsHint": "Blank aliases use the model selected for the probe. These map Opus, Sonnet and Haiku to model IDs this site actually serves.",
   "claudeGatewayOpusModel": "Opus model ID",

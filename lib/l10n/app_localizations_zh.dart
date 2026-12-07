@@ -24597,8 +24597,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentsEndpointProviderBadAddress => '这个供应商的地址对 Claude Code 无效。';
 
   @override
-  String get agentsEndpointProviderNoModels =>
-      '这个供应商没有配置模型。请在设置里挑一个，或用智能体的默认模型。';
+  String get agentsEndpointProviderNoModels => '请先在设置中为这个供应商启用至少一个模型。';
 
   @override
   String get agentsEndpointProviderPickModel => '请为这个供应商挑一个模型。';
@@ -35617,14 +35616,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get claudeGatewayHint =>
-      '仅在本地从当前供应商派生。点击“测试连接”前不会发送网络请求；手改后的地址不会被自动覆盖。';
+      'Claude Code 可直连供应商的 Anthropic 接口，也可在本手机自动转换 OpenAI 协议。仅测试或实际使用时才发送请求。';
 
   @override
   String get claudeGatewayBaseUrl => 'Anthropic 基础地址';
 
   @override
   String get claudeGatewayBaseUrlHelper =>
-      '不能以 /v1 结尾；Claude Code 会自行追加 /v1/messages。';
+      'OpenAI 供应商留空即可自动转换；若有原生 Anthropic 接口，也可在此填写地址。';
+
+  @override
+  String get claudeGatewayAutomatic => '自动转换协议';
+
+  @override
+  String get claudeGatewayUnsupportedProtocol => 'Claude Code 不支持这个供应商协议。';
 
   @override
   String get claudeGatewayTest => '测试连接';
@@ -35647,7 +35652,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get claudeGatewayProbeFailed => '未发现 Anthropic 入口。下方列出全部尝试；地址仍可手改。';
+  String get claudeGatewayProbeFailed => '供应商测试失败。请检查下方的地址、模型和协议。';
 
   @override
   String get claudeGatewayDiscoveryOn => '网关模型发现已开启';
@@ -35657,7 +35662,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get claudeGatewayCompatibility =>
-      '经第三方网关时，thinking、prompt 缓存和工具调用可能与官方不完全一致。探测只证明协议和模型可用。';
+      'OpenAI 转换不保留 Claude 专有的提示词缓存等能力。流式输出速度取决于供应商。';
 
   @override
   String get claudeGatewayModelsSection => 'Claude Code 模型别名';

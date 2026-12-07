@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencode_mobile/domain/claude_gateway.dart';
+import 'package:opencode_mobile/domain/custom_provider.dart';
 
 void main() {
   group('address derivation', () {
@@ -59,6 +60,58 @@ void main() {
   });
 
   group('explicit probe', () {
+    for (final protocol in [
+      ProviderProtocol.chatCompletions,
+      ProviderProtocol.responses,
+    ]) {
+      test(
+        'test sends ${protocol.name} to the unchanged OpenAI root',
+        () async {
+          final responses = protocol == ProviderProtocol.responses;
+          final result = await ClaudeGatewayProbe.run(
+            'https://x.com/relay/v1',
+            apiKey: 'fixture-key',
+            model: 'site/model',
+            openAiProtocol: protocol,
+            providerHeaders: const {'X-Route': 'fixture'},
+            post: (url, headers, body, _) async {
+              expect(url.path, '/relay/v1${protocol.chatPath}');
+              expect(headers['authorization'], 'Bearer fixture-key');
+              expect(headers['X-Route'], 'fixture');
+              expect(headers['anthropic-version'], isNull);
+              final payload = jsonDecode(body) as Map;
+              expect(payload['model'], 'site/model');
+              expect(payload[responses ? 'input' : 'messages'], isNotNull);
+              expect(payload['stream'], false);
+              return ClaudeGatewayResponse(
+                statusCode: 200,
+                body: responses ? '{"output":[]}' : '{"choices":[]}',
+              );
+            },
+          );
+          expect(result.success, isTrue);
+          expect(result.translated, isTrue);
+          expect(result.modelDiscovery, isFalse);
+        },
+      );
+    }
+
+    test(
+      'an HTTP 200 HTML page is not proof of native Anthropic support',
+      () async {
+        final result = await ClaudeGatewayProbe.run(
+          'https://x.com/v1',
+          apiKey: 'fixture-key',
+          model: 'fixture-model',
+          post: (_, _, _, _) async => const ClaudeGatewayResponse(
+            statusCode: 200,
+            body: '<html>Welcome</html>',
+          ),
+        );
+        expect(result.success, isFalse);
+      },
+    );
+
     test('fake server proves 404 -> 401 -> 200 and request shape', () async {
       final requests = <Map<String, Object?>>[];
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

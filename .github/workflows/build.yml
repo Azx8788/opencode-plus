@@ -125,6 +125,10 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      - name: Claude Code protocol adapter tests
+        if: matrix.shard == 1
+        run: node --test tool/tests/claude_bridge.test.cjs
+
       - name: Flutter smoke and regression tests
         run: |
           python3 tool/prepare_usage_qa_fonts.py
