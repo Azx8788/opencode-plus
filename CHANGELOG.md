@@ -1,6 +1,13 @@
 # Changelog
 
-This project is in public alpha. Only the newest preview is supported.
+This project is in public alpha. Use the latest official release unless you are testing a branch preview.
+
+## 0.3.45+54 — 2026-12-07
+
+  * **Refresh the official Android project guide.** The introduction now covers
+    signed APK downloads, using saved OpenAI providers in Claude Code, current
+    chat and channel features, and which previews are not in the release.
+    This build has no runtime changes from 0.3.43+52.
 
 ## 0.3.43+52 — 2026-12-07
 

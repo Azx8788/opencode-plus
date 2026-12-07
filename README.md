@@ -13,11 +13,18 @@ of losing its servers and its Ubuntu.
 
 中文概览见 [opencodePlus项目介绍.md](opencodePlus项目介绍.md)；面向维护者的历史审计快照见 [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)。
 
+[Download the latest official APK](https://github.com/Azx8788/opencode-plus/releases/latest).
+
 ## What it does
 
 - **Agents run on the phone.** The app installs its own Ubuntu (proot, no root),
   then runs OpenCode 2, Claude Code, Codex, Gemini, Kilo or Cline inside it.
   The first run downloads about 210 MB of Linux and tools over Wi-Fi.
+- **Use your provider in Claude Code.** The phone translates OpenAI Chat
+  Completions and Responses without changing the provider's API base path.
+  The chat picker uses that provider's enabled models. Reselect a saved OpenAI
+  provider after upgrading; there is no need to re-enter the key. See the
+  [Claude Code provider guide](docs/CLAUDE_GATEWAY.md).
 - **Or connect to a computer** running an OpenCode 2 / Codex / Paseo server.
 - **Approve from anywhere**: notification, home-screen widget or the chat.
 - **See the result**: built-in terminal, in-app preview, phone-sized diffs.
@@ -62,11 +69,9 @@ of losing its servers and its Ubuntu.
 
 ## Versioning
 
-`version:` in `pubspec.yaml` is the only version the APK carries
-(`0.3.25+33` is name 0.3.25, code 33). **A plain `flutter build apk` does not
-move it**, so two builds of the same tree install as the same version and the
-phone has no reason to treat the second one as an upgrade. Use one of these
-(the numbers below are the current version and what each command makes of it):
+`version:` in `pubspec.yaml` sets the release version and the default APK
+version code (`0.3.25+33` is name 0.3.25, code 33). A plain `flutter build apk`
+does not increment it. For example:
 
 ```sh
 dart run tool/bump_version.dart              # 0.3.25+33 -> 0.3.25+34
@@ -113,8 +118,8 @@ git push origin "v0.3.27+35"
 ```
 
 `v0.3.27` is rejected by the release-version preflight before testing or
-packaging. A correct tag publishes on its own — the release job writes the notes, attaches
-`opencode-plus-<version>-arm64-v8a.apk` and `SHA256SUMS`, and marks it Latest,
+packaging. After the gate passes, the release job writes the notes, attaches
+`opencode-plus-<version>-android-arm64-v8a.apk` and `SHA256SUMS`, and marks it Latest,
 so there is no draft to remember to publish.
 
 Every other build still produces an installable APK, because "which build do I
@@ -130,17 +135,15 @@ The run summary of the `package` job also prints the file name, size and
 SHA256 of what it built, so a run answers "is there an APK" without opening
 the Releases page.
 
-Their `versionCode` is `100000 + run_number`, so a build made *after* a release
-carries a higher code and will refuse to be replaced by that release; uninstall
-it first, or install a build made later than it.
+Android will refuse to install a release over a test build with a newer
+`versionCode`. To keep your data, use a newer official release instead of
+uninstalling to downgrade.
 
 ## Architecture and internals
 
-[docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) is the long-form guide: every
-`lib/` directory and what it owns, the 169 Kotlin files grouped by job, the Rust
-engine's modules and tests, the full test and dependency lists, common change
-recipes and a troubleshooting table. Read it before changing anything that
-crosses the Flutter/native boundary.
+[docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) is the historical architecture
+and audit guide. Use it to find the Dart, Kotlin, and Rust modules, not as a
+source for current version numbers or test counts.
 
 [docs/BRANCH_INTEGRATION.md](docs/BRANCH_INTEGRATION.md) records the consolidated
 branches, conflict decisions and the validation gate before branch cleanup.
