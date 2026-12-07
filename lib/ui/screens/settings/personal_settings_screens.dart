@@ -170,6 +170,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
               final drafts = _controller.totalSessionDraftCount;
               final queuedBytes = _controller.queuedPromptBytes;
               final queueReadable = _controller.queuedPromptStorageReadable;
+              final draftsReadable = _controller.sessionDraftStorageReadable;
               final l10n = lookupAppLocalizations(
                 Localizations.localeOf(context),
               );
@@ -184,6 +185,8 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     supporting: TextSpan(
                       text: !queueReadable
                           ? l10n.queueStorageCountUnknown
+                          : !draftsReadable
+                          ? l10n.draftStorageUnreadable
                           : copy.e7SettingsStorageSummary(
                               formatBytes(queuedBytes + draftBytes),
                               queued,
@@ -228,14 +231,20 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     rowKey: 'clear-session-drafts',
                     icon: AppIconography.editNote,
                     title: copy.e7SettingsUi83,
-                    subtitle: drafts == 0
+                    subtitle: !draftsReadable
+                        ? l10n.draftStorageUnreadable
+                        : drafts == 0
                         ? copy.e7SettingsUi84
                         : copy.e7SettingsDraftDeleteSummary(drafts),
-                    enabled: drafts > 0 && !_busy,
+                    enabled: (drafts > 0 || !draftsReadable) && !_busy,
                     onTap: () => _confirmAndClear(
                       title: copy.e7SettingsUi85,
-                      body: copy.e7SettingsDraftDeleteBody(drafts),
-                      confirmLabel: copy.privacyDeleteDraftsCount(drafts),
+                      body: !draftsReadable
+                          ? l10n.draftStorageDiscardUnreadable
+                          : copy.e7SettingsDraftDeleteBody(drafts),
+                      confirmLabel: copy.privacyDeleteDraftsCount(
+                        draftsReadable ? drafts : 0,
+                      ),
                       confirmKey: 'privacy-clear-drafts-confirm',
                       clear: _controller.clearAllSessionDrafts,
                       cleared: copy.e7SettingsUi86,

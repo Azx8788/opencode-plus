@@ -106,9 +106,21 @@ class SessionDraftStore {
   final SharedPreferences prefs;
   Future<void> _writeTail = Future<void>.value();
   bool _readFailed = false;
+
+  /// Entries of the stored index this build could not read, as they were.
+  /// A newer build may read them (its own drafts, after a downgrade), so a
+  /// write of this build's drafts carries them along instead of deleting
+  /// them. Refreshed by every [load].
+  List<Object?> _unreadable = const [];
   bool get readable {
     load();
     return !_readFailed;
+  }
+
+  /// False also for a partially readable index, whose total count is unknown.
+  bool get fullyReadable {
+    load();
+    return !_readFailed && _unreadable.isEmpty;
   }
 
   SessionDraftStore({required this.prefs});
@@ -129,24 +141,63 @@ class SessionDraftStore {
 
   Map<String, SessionDraft> load() {
     _readFailed = false;
+    _unreadable = const [];
     final raw = prefs.getString(_key);
     if (raw == null || raw.isEmpty) return {};
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) throw const FormatException('Invalid draft index');
       final drafts = <String, SessionDraft>{};
+      final unreadable = <Object?>[];
       for (final entry in decoded) {
-        final draft = SessionDraft.fromJson(entry);
+        // One draft that cannot be read is one draft, not the whole index: a
+        // single bad record used to make every draft unreadable and every
+        // future draft unwritable, with no way back inside the app. It is
+        // kept as it was and written back by [save].
+        SessionDraft? draft;
+        try {
+          draft = SessionDraft.fromJson(entry);
+        } catch (_) {
+          unreadable.add(entry);
+          continue;
+        }
         if (draft == null || drafts.containsKey(draft.storageKey)) {
-          throw const FormatException('Invalid draft entry');
+          unreadable.add(entry);
+          continue;
         }
         drafts[draft.storageKey] = draft;
       }
+      _unreadable = List.unmodifiable(unreadable);
       return drafts;
     } catch (_) {
       _readFailed = true;
       return {};
     }
+  }
+
+  /// Whether removing [profileID]'s drafts also removes an entry this build
+  /// cannot read: one that names that server, or names none.
+  bool holdsUnreadableFor(String profileID) {
+    load();
+    return _unreadable.any((entry) => !_ownedByAnother(entry, profileID));
+  }
+
+  /// An unreadable entry may name attachments in an unknown schema. Suspend
+  /// collection rather than guess which blobs it owns. Scoped cleanup is safe
+  /// only when every unreadable entry explicitly belongs to another owner.
+  bool canCollectAttachments({String? owner}) {
+    load();
+    if (_readFailed) return false;
+    return owner == null
+        ? _unreadable.isEmpty
+        : _unreadable.every((entry) => _ownedByAnother(entry, owner));
+  }
+
+  /// [withoutProfile]'s rule for an entry this build cannot read: kept only
+  /// when it names another server.
+  static bool _ownedByAnother(Object? entry, String profileID) {
+    final owner = entry is Map ? entry['profileID'] : null;
+    return owner is String && owner.isNotEmpty && owner != profileID;
   }
 
   /// [drafts] minus everything owned by [profileID].
@@ -166,7 +217,16 @@ class SessionDraftStore {
         entry.key: entry.value,
   };
 
-  Future<bool> save(Map<String, SessionDraft> drafts) async {
+  /// Persists [drafts]. The entries this build cannot read ride along unless
+  /// [dropUnreadable] is set: they may be a newer build's drafts, and this
+  /// build's own saves must not delete them. Profile removal drops only the
+  /// entries naming [removeProfileID] or no identifiable owner, in the same
+  /// serialized write as the readable entries.
+  Future<bool> save(
+    Map<String, SessionDraft> drafts, {
+    bool dropUnreadable = false,
+    String? removeProfileID,
+  }) async {
     // Copy values before entering the serialized write lane. This protects a
     // caller that reuses or mutates its map/list while the platform write is
     // pending, and keeps a later remove from being overtaken by a stale save.
@@ -174,22 +234,46 @@ class SessionDraftStore {
       for (final entry in drafts.entries)
         entry.key: SessionDraft._snapshot(entry.value),
     };
-    final write = _writeTail.then((_) => _saveSnapshot(snapshot));
+    final write = _writeTail.then(
+      (_) => _saveSnapshot(
+        snapshot,
+        dropUnreadable: dropUnreadable,
+        removeProfileID: removeProfileID,
+      ),
+    );
     _writeTail = write.then<void>((_) {}, onError: (_) {});
     return write;
   }
 
-  Future<bool> _saveSnapshot(Map<String, SessionDraft> drafts) async {
+  Future<bool> _saveSnapshot(
+    Map<String, SessionDraft> drafts, {
+    bool dropUnreadable = false,
+    String? removeProfileID,
+  }) async {
     try {
-      if (!readable) return false;
+      // Read inside the write lane: direct saves and queued saves must carry
+      // the current unreadable rows, not a stale or uninitialized cache.
+      load();
+      // Only an explicit clear-all may discard an entirely unreadable index.
+      if (_readFailed && (!dropUnreadable || drafts.isNotEmpty)) return false;
       if (drafts.length > maxDrafts) return false;
+      final carried = <Object?>[
+        if (!dropUnreadable)
+          for (final entry in _unreadable)
+            if (removeProfileID == null ||
+                _ownedByAnother(entry, removeProfileID))
+              entry,
+      ];
       final entries = drafts.values.toList()
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      final saved = drafts.isEmpty
+      final saved = drafts.isEmpty && carried.isEmpty
           ? await prefs.remove(_key)
           : await prefs.setString(
               _key,
-              jsonEncode([for (final entry in entries) entry.toJson()]),
+              jsonEncode([
+                for (final entry in entries) entry.toJson(),
+                ...carried,
+              ]),
             );
       // SharedPreferences updates its cache before the platform write returns.
       // A refused write must not look successful to another store reader.

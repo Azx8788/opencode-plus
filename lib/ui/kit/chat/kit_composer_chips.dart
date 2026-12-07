@@ -465,7 +465,7 @@ class _ModelChipState extends State<_ModelChip> {
       tone: KitTextTone.primary,
     );
     final glyphSize = tokens.iconSize(context, tokens.smallIconSize);
-    final twoLines = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final twoLines = KitText.layoutScale(context) >= 1.3;
 
     Widget body = LayoutBuilder(
       builder: (context, constraints) {

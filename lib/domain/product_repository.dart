@@ -394,5 +394,6 @@ abstract class ProductRepository implements ServerOperationsGateway {
     String id, {
     required String providerID,
     required String modelID,
+    CompactionOptions? options,
   });
 }

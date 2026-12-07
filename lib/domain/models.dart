@@ -224,9 +224,14 @@ class Session {
   /// messages, spend and model choice).
   final String? forkedFromID;
 
-  /// The message the fork stopped before, when it was cut at a prompt;
-  /// null for a fork of the whole conversation.
+  /// The message the fork stopped at: excluded when the server forks
+  /// `before` it, included when the fork copies `through` the whole
+  /// conversation.
   final String? forkBoundaryMessageID;
+
+  /// How [forkBoundaryMessageID] was applied: `before` or `through`.
+  /// Null when the server did not send a boundary.
+  final String? forkBoundaryType;
 
   final String? directory;
   final String? path;
@@ -272,6 +277,7 @@ class Session {
     this.parentID,
     this.forkedFromID,
     this.forkBoundaryMessageID,
+    this.forkBoundaryType,
     this.directory,
     this.path,
     this.reverted = false,
@@ -299,6 +305,7 @@ class Session {
       parentID: j['parentID'] as String?,
       forkedFromID: _forkField(j['fork'], 'sessionID'),
       forkBoundaryMessageID: _forkField(j['fork'], 'messageID'),
+      forkBoundaryType: _forkBoundaryType(j['fork']),
       directory: j['directory'] as String?,
       path: j['path'] as String?,
       reverted: j['revert'] != null,
@@ -351,6 +358,7 @@ class Session {
     parentID: parentID,
     forkedFromID: forkedFromID,
     forkBoundaryMessageID: forkBoundaryMessageID,
+    forkBoundaryType: forkBoundaryType,
     directory: identical(directory, _unchangedSessionField)
         ? this.directory
         : directory as String?,
@@ -405,6 +413,16 @@ String? _forkField(dynamic value, String key) {
   if (boundary is! Map) return null;
   final id = boundary['messageID']?.toString().trim();
   return id == null || id.isEmpty ? null : id;
+}
+
+/// The fork boundary type (`before` or `through`), or null when the server
+/// omitted it.
+String? _forkBoundaryType(dynamic value) {
+  if (value is! Map) return null;
+  final boundary = value['boundary'];
+  if (boundary is! Map) return null;
+  final type = boundary['type']?.toString().trim();
+  return type == null || type.isEmpty ? null : type;
 }
 
 int? _asInt(dynamic v) {

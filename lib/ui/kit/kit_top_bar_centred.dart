@@ -26,7 +26,7 @@ class _KitCentredBar extends StatelessWidget {
       width: slot,
       child: button == null ? null : Align(alignment: alignment, child: button),
     );
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final large = KitText.layoutScale(context) >= 1.3;
     return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: tokens.minTarget + 2 * tokens.space1 + tokens.space2,

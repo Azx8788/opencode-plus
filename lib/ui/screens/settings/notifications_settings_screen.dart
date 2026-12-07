@@ -99,7 +99,7 @@ class _NotificationsSettingsScreenState
   /// A row's icon tile, which steps aside from 2× text: on a narrow phone
   /// the words need the width more than the decoration (A11Y-8).
   Widget? _icon(IconData icon, {Color? color}) =>
-      MediaQuery.textScalerOf(context).scale(1) >= 2.0
+      KitText.layoutScale(context) >= 2.0
       ? null
       : KitRow.icon(context, icon, color: color);
 

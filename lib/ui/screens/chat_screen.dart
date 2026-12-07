@@ -27,6 +27,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../domain/models.dart';
+import '../../domain/compaction_backup.dart';
+import '../../api2/transport.dart' show Api2Error;
 import '../../domain/connection_status.dart' show ConnectionStatusPhase;
 import '../../domain/server_gateway.dart' show StreamStatus;
 import '../../domain/provider_presentation.dart';
@@ -195,6 +197,7 @@ import 'mcp_catalog_screen.dart' show McpCatalogScreen;
 import 'project_health_screen.dart';
 import 'review_workspace.dart';
 import 'session_context_screen.dart';
+import '../widgets/compaction_sheet.dart';
 import 'session_note_screen.dart';
 import 'memory/memory_screen.dart';
 import 'memory/memory_editor.dart';

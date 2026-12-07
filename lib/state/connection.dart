@@ -47,6 +47,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/models.dart';
+import '../domain/compaction_backup.dart';
 import '../domain/provider_balance.dart';
 import '../domain/session_history.dart';
 import '../domain/tool_label.dart';
@@ -648,6 +649,7 @@ class ConnectionController extends ChangeNotifier
   late final PendingAuthStore _pendingAuth = PendingAuthStore(store.prefs);
 
   late final _sessionPins = SessionPinStore(store.prefs);
+  late final compactionBackups = CompactionBackupStore(store.prefs);
   final PromptShelfStore _promptShelf;
 
   /// Running and waiting conversations in this server's other projects,

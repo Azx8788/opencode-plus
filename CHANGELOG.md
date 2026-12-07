@@ -2,6 +2,38 @@
 
 This project is in public alpha. Only the newest preview is supported.
 
+## 0.3.44+53 — 2026-12-07
+
+  * **Manual compaction saves a verified copy first.** Continue from the copy
+    using the chat status line or conversation menu without changing the
+    original. The copy links back to the compacted conversation.
+  * **Rolling back is separate from opening the copy.** Long-press the latest
+    completed summary to roll back. After two confirmations, the compacted
+    conversation, its subagent sessions and any messages added to it are
+    permanently deleted. A summary without a copy uses the server's Undo when
+    supported, or explains why it cannot be undone.
+  * **Exact compaction on the opt-in OpenCode 2.1.1 server preview.** Add
+    one-time summary instructions and keep the last 0–100 complete turns
+    (default: 1). Stock servers use standard compaction with the same
+    copy-first guard. The preview does not replace the installed server.
+  * **One app text-size setting.** Settings → This app → Appearance controls
+    app text size. The font library still selects, imports, previews and
+    removes fonts. Android's system text scaling continues to apply.
+  * **Long-press the summary text or a turn's empty space.** Copy a summary
+    from its expanded text as well as its heading, and open a turn's actions
+    without having to hit its text.
+  * **One unreadable server record no longer deletes the rest.** `oc.profiles`
+    was read as a whole; one bad row turned it into "no servers saved" and the
+    next save wrote that back. Rows are read one at a time now, and rows this
+    build cannot read are written back untouched.
+  * **Unreadable drafts survive ordinary edits.** Readable drafts stay usable;
+    unreadable records are written back and their attachment files are kept.
+    Privacy settings can explicitly clear even a broken draft index, while
+    removing one server preserves drafts owned by the others.
+  * **A conversation id cannot name a path outside a backup.** The backup's
+    file name now filters server-supplied ids into a single path segment, so
+    path separators cannot turn a conversation label into a filesystem path.
+
 ## 0.3.43+52 — 2026-12-07
 
   * **Use OpenAI providers in Claude Code.** Both Chat Completions and

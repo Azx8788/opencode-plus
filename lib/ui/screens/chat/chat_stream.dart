@@ -41,10 +41,19 @@ extension _ChatStream on _ChatScreenState {
         env.properties['sessionID'] == widget.sessionID) {
       _scheduleRecentHistoryRefresh();
     }
+    // A compaction's live phases change one row (running, then the summary
+    // or the reason it failed). Ended and reverted invalidate the history
+    // revision in the controller as they also change Active Context.
+    if ((env.type == 'session.compaction.started' ||
+            env.type == 'session.compaction.failed') &&
+        env.properties['sessionID'] == widget.sessionID) {
+      _scheduleRecentHistoryRefresh();
+    }
     if ((env.type == 'session.compacted' ||
             env.type == 'session.history.reset') &&
         env.properties['sessionID'] == widget.sessionID) {
       if (env.type == 'session.history.reset' &&
+          env.properties['preserveTranscript'] != true &&
           _conn.sessionsById[widget.sessionID]?.stagedRevert == null) {
         final removedFrom = env.properties['removedFrom'] as String?;
         // A cleared boundary may mean commit, clear, or an ambiguous response.

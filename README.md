@@ -11,7 +11,7 @@ documents are now OpenCode Plus, while the application id stays
 `com.azx8788.opencode.mini` so an existing install upgrades in place instead
 of losing its servers and its Ubuntu.
 
-中文概览见 [opencodePlus项目介绍.md](opencodePlus项目介绍.md)；面向维护者的历史审计快照见 [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)。
+中文概览见 [opencodePlus项目介绍.md](opencodePlus项目介绍.md)；面向维护者的历史审计快照见 [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)；最近一次全量代码审核（含两个缺陷的调查与修复记录）见 [审核.md](审核.md)。
 
 ## What it does
 
@@ -50,6 +50,9 @@ of losing its servers and its Ubuntu.
   "Clear storage" and a reinstall take all three at once, and the way back in.
   Settings and credentials are restored where they came from; conversations go
   to a read-only shelf inside the app. See [docs/BACKUP.md](docs/BACKUP.md).
+- **Exact, reversible compaction**: the [opt-in OpenCode 2.1.1 preview](docs/OPENCODE_2_1_1_EXACT_COMPACTION.txt)
+  keeps complete recent turns and can undo its latest summary. The stock
+  in-app server is not replaced.
 
 ## Platform
 
@@ -91,9 +94,9 @@ Finish the task, run its tests locally, bump `pubspec.yaml` to an unused version
 and submit it to CI. The pipeline is strictly ordered:
 
 ```text
-Flutter analysis + smoke/regression tests
-  -> Android native regression tests
-  -> signed arm64 release APK + signature/ABI/checksum verification
+Flutter analysis + smoke/regression tests -> Android native regression tests
+  (OpenCode compaction checks run in parallel)
+  -> signed arm64 release APK and standalone compaction preview builds
   -> official GitHub Release (Latest, not a prerelease or draft)
 ```
 

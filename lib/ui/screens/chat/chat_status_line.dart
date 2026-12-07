@@ -23,6 +23,14 @@ extension _ChatStatusLine on _ChatScreenState {
     required int siblingIndex,
   }) {
     final forkOrigin = session?.forkedFromID;
+    final forkBackup = forkOrigin == null
+        ? null
+        : _conn.compactionBackups.recordForBackup(
+            _conn.profile?.id ?? '',
+            widget.sessionID,
+          );
+    final forkRestored =
+        forkBackup?.status == CompactionBackupStatus.rolledBack;
     return _chatStatus([
       if (widget.watch case final watch?) _watchingStatus(watch),
       if (!_watching) ...[
@@ -128,6 +136,17 @@ extension _ChatStatusLine on _ChatScreenState {
         // Before the first send with nothing signed in: why a send cannot
         // work. It outranks the Auto-approve note.
         ?_noModelStatus(context),
+        // The copy made just before a compaction stays reachable here, not
+        // only inside a summary's own menu. Shown while the primary has a
+        // record, whether the compaction is still running, finished or
+        // failed: the copy is valid in all three states.
+        if (!_conn.isIsolated && !_watching)
+          ?_compactionBackupStatus(context),
+        // A completed rollback says so even on a phone, where the ordinary
+        // fork-origin line lives in the menu.
+        if (forkOrigin case final origin?
+            when forkRestored && !_conn.isIsolated)
+          _forkedFromStatus(context, origin: origin),
         // Replies here come from OpenCode's free model because no provider
         // is signed in: one quiet caption in the status slot (the reply at
         // the bottom never moves), dismissed once per conversation. Above
@@ -161,6 +180,7 @@ extension _ChatStatusLine on _ChatScreenState {
         // something the conversation needs to say.
         if (!_conn.isIsolated &&
             forkOrigin != null &&
+            !forkRestored &&
             KitLayout.windowOf(context) != KitWindow.compact)
           _forkedFromStatus(context, origin: forkOrigin),
       ],
@@ -209,6 +229,42 @@ extension _ChatStatusLine on _ChatScreenState {
     );
   }
 
+  /// "A copy from before this compaction is saved · Continue from the copy":
+  /// the standing way back when a compaction does not suit. Its action is
+  /// absent while the conversation runs, with the reason in the supporting
+  /// line; the conversation menu carries the same act with a disabled reason.
+  _ChatStatus? _compactionBackupStatus(BuildContext context) {
+    final profileID = _conn.profile?.id ?? '';
+    if (profileID.isEmpty) return null;
+    final record = _conn.compactionBackups.latestFor(
+      profileID,
+      widget.sessionID,
+    );
+    if (record == null || record.status == CompactionBackupStatus.rolledBack) {
+      return null;
+    }
+    final l10n = _chatL10n(context);
+    final busy = _conn.busySessions.contains(widget.sessionID);
+    return _ChatStatus(
+      id: 'compaction-backup',
+      icon: AppIconography.history,
+      quiet: true,
+      message: l10n.chatCompactionBackupSaved,
+      supporting: busy
+          ? l10n.chatCompactionBackupBusy
+          : record.status == CompactionBackupStatus.failed
+          ? l10n.chatCompactionBackupFailedNote
+          : null,
+      action: busy
+          ? null
+          : KitAction(
+              key: const ValueKey('chat-compaction-backup-resume'),
+              label: l10n.chatCompactionBackupResume,
+              onPressed: () => unawaited(_resumeCompactionBackup()),
+            ),
+    );
+  }
+
   /// "Branched from “X” · Open": the copy keeps the server's link to the
   /// conversation it was cut from. Without that conversation loaded here
   /// (another device, or deleted since) the line still says it is a copy,
@@ -222,18 +278,38 @@ extension _ChatStatusLine on _ChatScreenState {
     final title = parent == null
         ? null
         : presentedSessionTitleText(parent.title, l10n: l10n);
+    final backup = _conn.compactionBackups.recordForBackup(
+      _conn.profile?.id ?? '',
+      widget.sessionID,
+    );
+    if (backup?.status == CompactionBackupStatus.rolledBack) {
+      return _ChatStatus(
+        id: 'fork-origin',
+        icon: AppIconography.restore,
+        quiet: true,
+        message: l10n.chatCompactionBackupRestored,
+      );
+    }
+    final isCompactionBackup = backup != null && backup.primaryID == origin;
+    final message = isCompactionBackup
+        ? (title == null
+              ? l10n.chatCompactionBackupFromUnknown
+              : l10n.chatCompactionBackupFrom(title))
+        : (title == null
+              ? l10n.chatForkedFromUnknown
+              : l10n.chatForkedFrom(title));
     return _ChatStatus(
       id: 'fork-origin',
       icon: AppIconography.branch,
       quiet: true,
-      message: title == null
-          ? l10n.chatForkedFromUnknown
-          : l10n.chatForkedFrom(title),
+      message: message,
       action: parent == null
           ? null
           : KitAction(
               key: const ValueKey('chat-fork-origin-open'),
-              label: l10n.chatForkedOpen,
+              label: isCompactionBackup
+                  ? l10n.chatCompactionBackupOpenCompacted
+                  : l10n.chatForkedOpen,
               onPressed: () => unawaited(_openForkOrigin(origin)),
             ),
     );

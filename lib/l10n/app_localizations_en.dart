@@ -17,7 +17,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appFontDescription =>
-      'Choose one font for the whole app, including chats and code. Default restores the original fonts.';
+      'Choose a typeface for the whole app. To change text size, go to Appearance → Text size.';
 
   @override
   String get appFontDefault => 'Default';
@@ -2353,6 +2353,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get queueStorageCountUnknown =>
       'Saved queued data could not be read. The number of queued prompts is unknown.';
+
+  @override
+  String get draftStorageUnreadable =>
+      'Saved drafts could not be read in full. Their total count is unknown.';
+
+  @override
+  String get draftStorageDiscardUnreadable =>
+      'This permanently deletes all saved drafts and their attachments from this device, including entries that cannot be read. Nothing on the server is affected.';
 
   @override
   String get codexConnectionVerified =>
@@ -23070,7 +23078,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatUiCompactConfirmBody =>
-      'Compact replaces earlier messages with a short summary to save space. It can\'t be undone.';
+      'This server only supports standard compaction, without summary instructions, exact turn retention, or undo. The original messages stay in history.';
 
   @override
   String get chatUiCompactConfirmAction => 'Compact conversation';
@@ -37717,6 +37725,222 @@ class AppLocalizationsEn extends AppLocalizations {
   String requestTimelineCount(int count) {
     return '$count requests in this window';
   }
+
+  @override
+  String get chatUiCompactionRevertAction => 'Undo this compaction';
+
+  @override
+  String get chatUiCompactionRevertTitle => 'Undo this compaction?';
+
+  @override
+  String get chatUiCompactionRevertBody =>
+      'Only this summary is removed. The model can read the earlier conversation again, and messages added later stay as they are.';
+
+  @override
+  String get chatUiCompactionRevertConfirm => 'Undo compaction';
+
+  @override
+  String get chatUiCompactionReverting => 'Undoing the compaction…';
+
+  @override
+  String get chatUiCompactionReverted => 'Compaction undone';
+
+  @override
+  String get chatUiCompactionRevertUnsupported =>
+      'This server cannot undo a compaction, so nothing was changed.';
+
+  @override
+  String get chatUiCompactionRevertStale =>
+      'Only the newest compaction can be undone. Reload the conversation and try again.';
+
+  @override
+  String get chatUiCompactionRevertBusy =>
+      'Wait until the conversation is idle and its queue is empty before undoing the compaction.';
+
+  @override
+  String get chatUiCompactionRevertLegacy =>
+      'Only summaries from exact compaction can be undone.';
+
+  @override
+  String get chatUiCompactionRevertOlder =>
+      'Only the most recent completed compaction can be undone.';
+
+  @override
+  String get chatUiCompactionRevertReadOnly =>
+      'This conversation is read-only.';
+
+  @override
+  String get chatUiCompactionRevertStaged =>
+      'Resolve the staged turn revert first.';
+
+  @override
+  String get chatUiCompactionRevertFailed =>
+      'Could not confirm that the compaction was undone. Reload the conversation and try again.';
+
+  @override
+  String get compactionExactBody =>
+      'Only older turns are summarized. The recent turns you keep stay intact. You can undo this compaction from its summary.';
+
+  @override
+  String get compactionKeepLabel => 'Recent turns to keep';
+
+  @override
+  String compactionKeepPreset(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Keep $count turns',
+      one: 'Keep 1 turn',
+      zero: 'Keep none',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String compactionKeepRange(int max) {
+    return 'Enter a number from 0 to $max.';
+  }
+
+  @override
+  String get compactionNoEarlierTurns =>
+      'There are no earlier turns to summarize. Try keeping fewer turns.';
+
+  @override
+  String get compactionInstructions => 'Summary instructions';
+
+  @override
+  String get compactionInstructionsHint =>
+      'For example: keep the decisions and omit the exploration.';
+
+  @override
+  String get compactionStagedRevert =>
+      'Resolve the staged turn revert before compacting.';
+
+  @override
+  String get compactionWaitForQueue =>
+      'Wait until the conversation is idle and its queue is empty.';
+
+  @override
+  String get compactionCheckBeforeRetry =>
+      'Check the conversation for this compaction before starting another.';
+
+  @override
+  String get compactionOptionsUnsupported =>
+      'This server no longer supports these compaction options. No standard compaction was sent.';
+
+  @override
+  String get compactionCopySummary => 'Copy summary';
+
+  @override
+  String get compactionBackupIntro =>
+      'A copy of this conversation is saved first. If the result is not what you wanted, continue from that copy; this conversation and anything added later stay as they are.';
+
+  @override
+  String get chatCompactionBackupUnsupported =>
+      'This server cannot save a copy before compacting, so the conversation was not compacted.';
+
+  @override
+  String get chatCompactionBackupForkFailed =>
+      'Could not save a copy of this conversation, so nothing was compacted.';
+
+  @override
+  String get chatCompactionBackupUnverified =>
+      'The copy could not be verified, so nothing was compacted.';
+
+  @override
+  String get chatCompactionBackupNotSaved =>
+      'The copy was created but its entry could not be saved, so nothing was compacted.';
+
+  @override
+  String get chatCompactionBackupChanged =>
+      'The conversation changed while its copy was being saved, so nothing was compacted. Try again.';
+
+  @override
+  String get chatCompactionBackupSaved =>
+      'A copy from before this compaction is saved';
+
+  @override
+  String get chatCompactionBackupResume => 'Continue from the copy';
+
+  @override
+  String get chatCompactionBackupBusy =>
+      'The copy opens when the current turn ends.';
+
+  @override
+  String get chatCompactionBackupFailedNote =>
+      'The last compaction did not finish; the copy is still available.';
+
+  @override
+  String get chatCompactionBackupResumeTitle =>
+      'Continue from the copy made before compaction?';
+
+  @override
+  String get chatCompactionBackupResumeBody =>
+      'This opens the copy saved before compaction. This conversation and any messages added after it stay here; they are not merged into the copy.';
+
+  @override
+  String get chatCompactionBackupMissing =>
+      'That copy can no longer be opened. It may have been deleted.';
+
+  @override
+  String get chatCompactionBackupMismatch =>
+      'That session is not the copy saved for this conversation. Nothing was opened.';
+
+  @override
+  String chatCompactionBackupFrom(String title) {
+    return 'Copy from before compaction · from “$title”';
+  }
+
+  @override
+  String get chatCompactionBackupFromUnknown => 'Copy from before compaction';
+
+  @override
+  String get chatCompactionBackupOpenCompacted => 'View compacted conversation';
+
+  @override
+  String get chatCompactionBackupRestored => 'Restored from before compaction';
+
+  @override
+  String get chatUiCompactionRollbackAction =>
+      'Roll back to before compaction…';
+
+  @override
+  String get chatUiCompactionRollbackMenuHint =>
+      'Open the copy from before compaction and delete this compacted conversation.';
+
+  @override
+  String get chatUiCompactionRollbackTitle =>
+      'Roll back and delete the compacted conversation?';
+
+  @override
+  String get chatUiCompactionRollbackBody =>
+      'This opens the copy saved before compaction. After one more confirmation, this compacted conversation and its subagent sessions will be permanently deleted. Messages in it cannot be recovered.';
+
+  @override
+  String get chatUiCompactionRollbackContinue => 'Continue';
+
+  @override
+  String get chatUiCompactionRollbackFinalTitle =>
+      'This is irreversible. Delete the compacted conversation?';
+
+  @override
+  String get chatUiCompactionRollbackFinalBody =>
+      'The copy from before compaction stays and becomes the conversation you continue. This compacted conversation and its subagent sessions are permanently deleted. This cannot be undone.';
+
+  @override
+  String get chatUiCompactionRollbackFinalConfirm => 'Delete and roll back';
+
+  @override
+  String get chatUiCompactionRollbackMissing =>
+      'The copy from before this compaction is missing. Nothing was deleted.';
+
+  @override
+  String get chatUiCompactionRollbackMismatch =>
+      'That session is not the copy saved for this conversation. Nothing was deleted.';
+
+  @override
+  String get chatUiCompactionRollbackDeleteFailed =>
+      'Could not delete the compacted conversation, so nothing was rolled back. The copy is still available.';
 
   @override
   String get claudeGatewaySection => 'Claude Code gateway';

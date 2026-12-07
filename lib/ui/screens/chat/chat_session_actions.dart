@@ -293,6 +293,93 @@ extension _ChatSessionActions on _ChatScreenState {
     throw ProductException(_conn.connectionError ?? reconnecting);
   }
 
+  /// "Continue from the copy": opens the fork made just before this
+  /// conversation was compacted. The original conversation and anything
+  /// added to it after the compaction are left alone; nothing is merged
+  /// and no message is deleted.
+  Future<void> _resumeCompactionBackup() async {
+    if (_conn.isIsolated || _watching) return;
+    final strings = _chatL10n(context);
+    final profileID = _conn.profile?.id ?? '';
+    final record = _conn.compactionBackups.latestFor(
+      profileID,
+      widget.sessionID,
+    );
+    if (record == null) {
+      _showActionError(ProductException(strings.chatCompactionBackupMissing));
+      return;
+    }
+    if (_conn.busySessions.contains(widget.sessionID)) {
+      _showComposerNote(strings.chatCompactionBackupBusy);
+      return;
+    }
+    final location = _conn.locationRevision;
+    final identity = (_conn.profile?.id, _conn.profile?.baseUrl);
+    final confirmed = await showKitConfirm(
+      context,
+      title: strings.chatCompactionBackupResumeTitle,
+      body: strings.chatCompactionBackupResumeBody,
+      confirmLabel: strings.chatCompactionBackupResume,
+      icon: AppIconography.restore,
+      confirmKey: const ValueKey('compaction-backup-resume-confirm'),
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final repository = await _requireActionRepository();
+      final target = await repository.getSessionDetails(record.backupID);
+      if (!mounted) return;
+      final latest = _conn.compactionBackups.latestFor(
+        profileID,
+        widget.sessionID,
+      );
+      if (location != _conn.locationRevision ||
+          identity != (_conn.profile?.id, _conn.profile?.baseUrl) ||
+          latest?.backupID != record.backupID) {
+        _showActionError(ProductException(strings.activeContextChanged));
+        return;
+      }
+      if (target.forkedFromID != widget.sessionID ||
+          target.forkBoundaryMessageID != record.boundaryMessageID ||
+          target.forkBoundaryType != 'through') {
+        _showActionError(
+          ProductException(strings.chatCompactionBackupMismatch),
+        );
+        return;
+      }
+      if (_conn.busySessions.contains(widget.sessionID)) {
+        _showComposerNote(strings.chatCompactionBackupBusy);
+        return;
+      }
+      if (!await _persistDraft() || !mounted) return;
+      await _landInFork(record.backupID);
+    } catch (error) {
+      if (!mounted) return;
+      if (_backupIsMissing(error)) {
+        // The copy is gone: stop offering a door to nowhere. Say why once,
+        // then let the status line fall back to an older copy if one exists.
+        try {
+          await _conn.compactionBackups.remove(profileID, record.backupID);
+        } on Object {
+          // The store failure is not the reason the person cannot continue.
+        }
+        if (!mounted) return;
+        _setChatState(() {});
+        _showActionError(
+          ProductException(strings.chatCompactionBackupMissing),
+        );
+        return;
+      }
+      _showActionError(error);
+    }
+  }
+
+  /// The server answered 404 for the copy (deleted elsewhere), rather than
+  /// this device simply being unable to reach it.
+  static bool _backupIsMissing(Object error) {
+    final cause = error is ProductException ? error.cause : error;
+    return cause is Api2Error && cause.isNotFound;
+  }
+
   Future<void> _openTimeline() async {
     if (_messages.isEmpty) return;
     // A prompt's own Fork in the timeline lands like every fork (P10.2).
@@ -343,33 +430,278 @@ extension _ChatSessionActions on _ChatScreenState {
     return true;
   }
 
-  Future<void> _compact() async {
-    if (!_supportsSessionCompact) return;
-    final model = _conn.modelForSession(widget.sessionID);
-    if (model == null && !_conn.serverOwnsSessionSelection) {
-      _showActionError(
-        _chatL10n(context).chatUiSelectAModelBeforeCompactingThisSession,
-      );
-      return;
+  /// The copy that protects the compaction at [index], when this summary is
+  /// the one it was cut for. Exact compactions carry the admission id as
+  /// their message id; a legacy compaction is matched by coming after the
+  /// copy's boundary.
+  CompactionBackup? _compactionBackupForSummary(
+    int index,
+    MessageWithParts message,
+  ) {
+    final profileID = _conn.profile?.id ?? '';
+    if (profileID.isEmpty) return null;
+    final record = _conn.compactionBackups.latestFor(
+      profileID,
+      widget.sessionID,
+    );
+    if (record == null || record.status == CompactionBackupStatus.rolledBack) {
+      return null;
     }
+    if (record.requestID != null) {
+      return record.requestID == message.info.id ? record : null;
+    }
+    final boundaryIndex = _messages.indexWhere(
+      (candidate) => candidate.info.id == record.boundaryMessageID,
+    );
+    if (boundaryIndex < 0 || index <= boundaryIndex) return null;
+    return record;
+  }
+
+  /// Keep Undo visible even when it is unavailable, so Copy alone is not
+  /// mistaken for a broken long-press menu. The server still decides which
+  /// checkpoint can be undone and whether the session is idle.
+  String? _compactionRevertDisabledReason(
+    int index,
+    Part summary,
+    CompactionBackup? copy,
+  ) {
     final strings = _chatL10n(context);
+    if (copy == null && summary.noticeMetadata['reversible'] != '1') {
+      return strings.chatUiCompactionRevertLegacy;
+    }
+    if (_watching || _conn.isIsolated) {
+      return strings.chatUiCompactionRevertReadOnly;
+    }
+    if (_conn.repository == null) {
+      return strings.chatUiNotConnectedToTheServerRightNow;
+    }
+    if (copy == null &&
+        (!_supportsSessionCompact || _conn.repository is! CompactionGateway)) {
+      return strings.chatUiCompactionRevertUnsupported;
+    }
+    for (var later = index + 1; later < _messages.length; later += 1) {
+      final next = v2VariantPart(_messages[later]);
+      if (next?.type == 'v2:compaction' && next?.toolName == 'completed') {
+        return strings.chatUiCompactionRevertOlder;
+      }
+    }
+    return _compactionRevertSessionBlocker(strings);
+  }
+
+  String? _compactionRevertSessionBlocker(AppLocalizations copy) {
+    if (_conn.busySessions.contains(widget.sessionID) ||
+        _conn.inboxItemsFor(widget.sessionID).isNotEmpty) {
+      return copy.chatUiCompactionRevertBusy;
+    }
+    if (_conn.sessionsById[widget.sessionID]?.stagedRevert != null) {
+      return copy.chatUiCompactionRevertStaged;
+    }
+    return null;
+  }
+
+  Future<void> _revertCompaction(String compactionID) async {
+    if (_watching || _conn.isIsolated || !_supportsSessionCompact) return;
+    final strings = _chatL10n(context);
+    final location = _conn.locationRevision;
+    final profile = _conn.profile?.id;
+    final id = widget.sessionID;
     try {
-      // Asked first; the sheet shows progress while the request runs and
-      // keeps the question open with Try again if it fails.
+      final repository = await _requireActionRepository();
+      bool sameScope() =>
+          mounted &&
+          !_watching &&
+          widget.sessionID == id &&
+          _conn.profile?.id == profile &&
+          _conn.locationRevision == location &&
+          identical(_conn.repository, repository);
+      if (!sameScope()) return;
+      final gateway = repository is CompactionGateway
+          ? repository as CompactionGateway
+          : null;
+      final state = await gateway?.loadCompactionState(id);
+      if (!mounted || !sameScope()) return;
+      if (gateway == null || state == null) {
+        _showComposerNote(strings.chatUiCompactionRevertUnsupported);
+        return;
+      }
+      if (_compactionRevertSessionBlocker(strings) case final reason?) {
+        _showComposerNote(reason);
+        return;
+      }
+      if (state.compactionID != compactionID) {
+        _showComposerNote(strings.chatUiCompactionRevertStale);
+        await _load(resetHistory: true);
+        return;
+      }
       final confirmed = await showKitConfirm(
         context,
-        icon: AppIconography.collapse,
-        title: strings.chatUiCompactConfirmTitle,
-        body: strings.chatUiCompactConfirmBody,
-        confirmLabel: strings.chatUiCompactConfirmAction,
+        icon: AppIconography.history,
+        title: strings.chatUiCompactionRevertTitle,
+        body: strings.chatUiCompactionRevertBody,
+        confirmLabel: strings.chatUiCompactionRevertConfirm,
+        kind: KitConfirmKind.destructive,
         action: () async {
-          final repository = await _requireActionRepository();
-          await repository.compactSession(
-            widget.sessionID,
-            providerID: model?.providerID ?? '',
-            modelID: model?.modelID ?? '',
-          );
+          if (!sameScope()) {
+            throw ProductException(strings.activeContextChanged);
+          }
+          if (_compactionRevertSessionBlocker(strings) case final reason?) {
+            throw ProductException(reason);
+          }
+          await gateway.revertCompaction(id, compactionID);
         },
+      );
+      if (!confirmed || !sameScope()) return;
+      _showComposerNote(strings.chatUiCompactionReverted);
+      _conn.compactionHistoryChanged(id);
+    } catch (error) {
+      if (mounted) _showActionError(error);
+    }
+  }
+
+  /// Undo a compaction that was guarded by a copy: verify the copy, warn
+  /// twice (the second time about permanent deletion), delete the compacted
+  /// conversation, and continue in the copy.
+  Future<void> _rollbackCompactionToCopy(CompactionBackup record) async {
+    if (_watching || _conn.isIsolated) return;
+    final strings = _chatL10n(context);
+    final profileID = _conn.profile?.id ?? '';
+    if (profileID.isEmpty || record.primaryID != widget.sessionID) return;
+    if (_conn.busySessions.contains(widget.sessionID) ||
+        _conn.inboxItemsFor(widget.sessionID).isNotEmpty) {
+      _showComposerNote(strings.chatUiCompactionRevertBusy);
+      return;
+    }
+    if (_conn.sessionsById[widget.sessionID]?.stagedRevert != null) {
+      _showComposerNote(strings.chatUiCompactionRevertStaged);
+      return;
+    }
+    final location = _conn.locationRevision;
+    final identity = (_conn.profile?.id, _conn.profile?.baseUrl);
+    final originalTitle = _conn.sessionsById[widget.sessionID]?.title;
+    try {
+      final repository = await _requireActionRepository();
+      // Verify the copy before promising a rollback. A missing or different
+      // copy means nothing gets deleted.
+      final Session target;
+      try {
+        target = await repository.getSessionDetails(record.backupID);
+      } catch (error) {
+        if (_backupIsMissing(error)) {
+          try {
+            await _conn.compactionBackups.remove(profileID, record.backupID);
+          } on Object {
+            // The missing copy is the reason; the local link can wait.
+          }
+          if (!mounted) return;
+          _setChatState(() {});
+          _showActionError(
+            ProductException(strings.chatUiCompactionRollbackMissing),
+          );
+          return;
+        }
+        rethrow;
+      }
+      if (!mounted) return;
+      if (target.forkedFromID != widget.sessionID ||
+          target.forkBoundaryMessageID != record.boundaryMessageID ||
+          target.forkBoundaryType != 'through') {
+        _showActionError(
+          ProductException(strings.chatUiCompactionRollbackMismatch),
+        );
+        return;
+      }
+      final first = await showKitConfirm(
+        context,
+        title: strings.chatUiCompactionRollbackTitle,
+        body: strings.chatUiCompactionRollbackBody,
+        confirmLabel: strings.chatUiCompactionRollbackContinue,
+        icon: AppIconography.restore,
+        confirmKey: const ValueKey('compaction-rollback-first'),
+      );
+      if (!first || !mounted) return;
+      final second = await showKitConfirm(
+        context,
+        title: strings.chatUiCompactionRollbackFinalTitle,
+        body: strings.chatUiCompactionRollbackFinalBody,
+        confirmLabel: strings.chatUiCompactionRollbackFinalConfirm,
+        kind: KitConfirmKind.destructive,
+        icon: AppIconography.delete,
+        confirmKey: const ValueKey('compaction-rollback-delete'),
+      );
+      if (!second || !mounted) return;
+      if (location != _conn.locationRevision ||
+          identity != (_conn.profile?.id, _conn.profile?.baseUrl) ||
+          _conn.busySessions.contains(widget.sessionID) ||
+          _conn.inboxItemsFor(widget.sessionID).isNotEmpty ||
+          _conn.sessionsById[widget.sessionID]?.stagedRevert != null) {
+        _showActionError(ProductException(strings.activeContextChanged));
+        return;
+      }
+      if (!await _persistDraft() || !mounted) return;
+      try {
+        await _conn.deleteSession(widget.sessionID);
+      } catch (error) {
+        if (!mounted) return;
+        _showActionError(
+          ProductException(
+            '${strings.chatUiCompactionRollbackDeleteFailed} '
+            '${productErrorText(error, l10n: strings)}',
+          ),
+        );
+        return;
+      }
+      // The copy becomes the conversation. Remember that this is the
+      // restored copy, so it offers no door to the deleted conversation.
+      try {
+        await _conn.compactionBackups.markRolledBack(
+          profileID,
+          record.backupID,
+        );
+      } on Object {
+        try {
+          await _conn.compactionBackups.remove(profileID, record.backupID);
+        } on Object {
+          // A stale local link is better than failing the rollback.
+        }
+      }
+      // The copy took the compacted conversation's name.
+      final restoredTitle = displaySessionTitleText(originalTitle);
+      if (restoredTitle.isNotEmpty &&
+          !isPlaceholderSessionTitle(restoredTitle)) {
+        try {
+          await _conn.renameSession(record.backupID, restoredTitle);
+        } on Object {
+          // Staying "Copy of ..." is harmless.
+        }
+      }
+      if (!mounted) return;
+      await _landInFork(record.backupID);
+    } catch (error) {
+      if (mounted) _showActionError(error);
+    }
+  }
+
+  /// The newest server-recorded message the person can see, for proving the
+  /// copy was cut through it. Local optimistic prompts are not on the server
+  /// yet and are not a boundary.
+  String? _lastRecordedMessageID() {
+    for (final message in _visibleHistory.toList().reversed) {
+      if (!message.info.id.startsWith('local-')) return message.info.id;
+    }
+    return null;
+  }
+
+  Future<void> _compact() async {
+    if (!_supportsSessionCompact) return;
+    try {
+      final confirmed = await showSessionCompaction(
+        context,
+        controller: _conn,
+        sessionID: widget.sessionID,
+        knownTurns: _visibleHistory.where(_isPrompt).length,
+        historyComplete:
+            !_loading && _olderCursor == null && !_olderNeedsReload,
+        lastMessageID: _lastRecordedMessageID,
       );
       if (!confirmed || !mounted) return;
       _showComposerNote(_chatL10n(context).chatUiCompactionStarted);

@@ -1,7 +1,7 @@
 {
   "appFontTitle": "App font",
   "appFontSearch": "appearance font library custom fonts chat font typeface typography serif monospace transcript TTF OTF TTC",
-  "appFontDescription": "Choose one font for the whole app, including chats and code. Default restores the original fonts.",
+  "appFontDescription": "Choose a typeface for the whole app. To change text size, go to Appearance → Text size.",
   "appFontDefault": "Default",
   "appFontSerif": "Serif",
   "appFontMonospace": "Monospace",
@@ -1161,6 +1161,8 @@
   "queueStorageDiscardUnreadable": "This permanently deletes the unreadable queued prompts and their attachments from this device. Their contents and count are unknown. Nothing on the server is affected.",
   "filesViewerScopeChanged": "Server changed. Close and reopen this file.",
   "queueStorageCountUnknown": "Saved queued data could not be read. The number of queued prompts is unknown.",
+  "draftStorageUnreadable": "Saved drafts could not be read in full. Their total count is unknown.",
+  "draftStorageDiscardUnreadable": "This permanently deletes all saved drafts and their attachments from this device, including entries that cannot be read. Nothing on the server is affected.",
   "codexConnectionVerified": "Connection verified. Save and connect to continue.",
   "codexApprovalRecoveryNotice": "After reconnecting, review any pending approvals on your computer.",
   "connectionPasswordUnreadable": "Can't read the saved password for {server}",
@@ -27602,7 +27604,7 @@
   "@chatUiCompactConfirmTitle": {
     "description": "Confirm sheet title before compacting the conversation"
   },
-  "chatUiCompactConfirmBody": "Compact replaces earlier messages with a short summary to save space. It can't be undone.",
+  "chatUiCompactConfirmBody": "This server only supports standard compaction, without summary instructions, exact turn retention, or undo. The original messages stay in history.",
   "@chatUiCompactConfirmBody": {
     "description": "Confirm sheet: one line on what Compact does"
   },
@@ -45259,6 +45261,94 @@
   "requestTimeline6h": "6 hours",
   "requestTimelineCount": "{count} requests in this window",
   "@requestTimelineCount": {"placeholders":{"count":{"type":"int"}}},
+  "chatUiCompactionRevertAction": "Undo this compaction",
+  "@chatUiCompactionRevertAction": {
+    "description": "Long-press menu on a finished compaction notice: undoes it"
+  },
+  "chatUiCompactionRevertTitle": "Undo this compaction?",
+  "@chatUiCompactionRevertTitle": {
+    "description": "Confirm sheet title before undoing the newest compaction"
+  },
+  "chatUiCompactionRevertBody": "Only this summary is removed. The model can read the earlier conversation again, and messages added later stay as they are.",
+  "@chatUiCompactionRevertBody": {
+    "description": "Confirm sheet: what undoing a compaction does"
+  },
+  "chatUiCompactionRevertConfirm": "Undo compaction",
+  "@chatUiCompactionRevertConfirm": {
+    "description": "Confirm sheet button that undoes the compaction"
+  },
+  "chatUiCompactionReverting": "Undoing the compaction…",
+  "@chatUiCompactionReverting": {
+    "description": "Composer note while the undo request is in flight"
+  },
+  "chatUiCompactionReverted": "Compaction undone",
+  "@chatUiCompactionReverted": {
+    "description": "Composer note after the server undid the compaction"
+  },
+  "chatUiCompactionRevertUnsupported": "This server cannot undo a compaction, so nothing was changed.",
+  "@chatUiCompactionRevertUnsupported": {
+    "description": "Composer note when the server has no route for undoing a compaction"
+  },
+  "chatUiCompactionRevertStale": "Only the newest compaction can be undone. Reload the conversation and try again.",
+  "@chatUiCompactionRevertStale": {
+    "description": "Composer note when the compaction is no longer the newest one"
+  },
+  "chatUiCompactionRevertBusy": "Wait until the conversation is idle and its queue is empty before undoing the compaction.",
+  "@chatUiCompactionRevertBusy": {
+    "description": "Composer note when the conversation is busy"
+  },
+  "chatUiCompactionRevertLegacy": "Only summaries from exact compaction can be undone.",
+  "chatUiCompactionRevertOlder": "Only the most recent completed compaction can be undone.",
+  "chatUiCompactionRevertReadOnly": "This conversation is read-only.",
+  "chatUiCompactionRevertStaged": "Resolve the staged turn revert first.",
+  "chatUiCompactionRevertFailed": "Could not confirm that the compaction was undone. Reload the conversation and try again.",
+  "@chatUiCompactionRevertFailed": {
+    "description": "Composer note when the server refused to undo the compaction"
+  },
+  "compactionExactBody": "Only older turns are summarized. The recent turns you keep stay intact. You can undo this compaction from its summary.",
+  "compactionKeepLabel": "Recent turns to keep",
+  "compactionKeepPreset": "{count, plural, =0{Keep none} =1{Keep 1 turn} other{Keep {count} turns}}",
+  "@compactionKeepPreset": {"placeholders":{"count":{"type":"int"}}},
+  "compactionKeepRange": "Enter a number from 0 to {max}.",
+  "@compactionKeepRange": {"placeholders":{"max":{"type":"int"}}},
+  "compactionNoEarlierTurns": "There are no earlier turns to summarize. Try keeping fewer turns.",
+  "compactionInstructions": "Summary instructions",
+  "compactionInstructionsHint": "For example: keep the decisions and omit the exploration.",
+  "compactionStagedRevert": "Resolve the staged turn revert before compacting.",
+  "compactionWaitForQueue": "Wait until the conversation is idle and its queue is empty.",
+  "compactionCheckBeforeRetry": "Check the conversation for this compaction before starting another.",
+  "compactionOptionsUnsupported": "This server no longer supports these compaction options. No standard compaction was sent.",
+  "compactionCopySummary": "Copy summary",
+  "compactionBackupIntro": "A copy of this conversation is saved first. If the result is not what you wanted, continue from that copy; this conversation and anything added later stay as they are.",
+  "chatCompactionBackupUnsupported": "This server cannot save a copy before compacting, so the conversation was not compacted.",
+  "chatCompactionBackupForkFailed": "Could not save a copy of this conversation, so nothing was compacted.",
+  "chatCompactionBackupUnverified": "The copy could not be verified, so nothing was compacted.",
+  "chatCompactionBackupNotSaved": "The copy was created but its entry could not be saved, so nothing was compacted.",
+  "chatCompactionBackupChanged": "The conversation changed while its copy was being saved, so nothing was compacted. Try again.",
+  "chatCompactionBackupSaved": "A copy from before this compaction is saved",
+  "chatCompactionBackupResume": "Continue from the copy",
+  "chatCompactionBackupBusy": "The copy opens when the current turn ends.",
+  "chatCompactionBackupFailedNote": "The last compaction did not finish; the copy is still available.",
+  "chatCompactionBackupResumeTitle": "Continue from the copy made before compaction?",
+  "chatCompactionBackupResumeBody": "This opens the copy saved before compaction. This conversation and any messages added after it stay here; they are not merged into the copy.",
+  "chatCompactionBackupMissing": "That copy can no longer be opened. It may have been deleted.",
+  "chatCompactionBackupMismatch": "That session is not the copy saved for this conversation. Nothing was opened.",
+  "chatCompactionBackupFrom": "Copy from before compaction · from “{title}”",
+  "@chatCompactionBackupFrom": {"placeholders":{"title":{"type":"String"}}},
+  "chatCompactionBackupFromUnknown": "Copy from before compaction",
+  "chatCompactionBackupOpenCompacted": "View compacted conversation",
+  "chatCompactionBackupRestored": "Restored from before compaction",
+  "chatUiCompactionRollbackAction": "Roll back to before compaction…",
+  "chatUiCompactionRollbackMenuHint": "Open the copy from before compaction and delete this compacted conversation.",
+  "chatUiCompactionRollbackTitle": "Roll back and delete the compacted conversation?",
+  "chatUiCompactionRollbackBody": "This opens the copy saved before compaction. After one more confirmation, this compacted conversation and its subagent sessions will be permanently deleted. Messages in it cannot be recovered.",
+  "chatUiCompactionRollbackContinue": "Continue",
+  "chatUiCompactionRollbackFinalTitle": "This is irreversible. Delete the compacted conversation?",
+  "chatUiCompactionRollbackFinalBody": "The copy from before compaction stays and becomes the conversation you continue. This compacted conversation and its subagent sessions are permanently deleted. This cannot be undone.",
+  "chatUiCompactionRollbackFinalConfirm": "Delete and roll back",
+  "chatUiCompactionRollbackMissing": "The copy from before this compaction is missing. Nothing was deleted.",
+  "chatUiCompactionRollbackMismatch": "That session is not the copy saved for this conversation. Nothing was deleted.",
+  "chatUiCompactionRollbackDeleteFailed": "Could not delete the compacted conversation, so nothing was rolled back. The copy is still available.",
   "claudeGatewaySection": "Claude Code gateway",
   "claudeGatewayHint": "Claude Code can use this provider's Anthropic endpoint directly or translate its OpenAI requests on this phone. No request is sent until you test or use the provider.",
   "claudeGatewayBaseUrl": "Anthropic base URL",

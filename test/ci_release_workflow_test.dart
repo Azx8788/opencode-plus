@@ -12,13 +12,14 @@ void main() {
       .cast<YamlMap>()
       .singleWhere((step) => step['name'] == name);
 
-  test('every test stage gates APK packaging without a skip-tests path', () {
-    expect(
-      jobs.keys,
-      unorderedEquals(['verify', 'native', 'package', 'release']),
-    );
+  test('every test stage gates both builds before release', () {
+    const testJobs = ['verify', 'native', 'verify-compaction'];
+    const buildJobs = ['package', 'package-compaction'];
+    expect(jobs.keys, unorderedEquals([...testJobs, ...buildJobs, 'release']));
     expect(jobs['native']['needs'], ['verify']);
-    expect(jobs['package']['needs'], unorderedEquals(['verify', 'native']));
+    for (final job in buildJobs) {
+      expect(jobs[job]['needs'], unorderedEquals(testJobs), reason: job);
+    }
     expect(jobs['verify']['strategy']['fail-fast'], isFalse);
     expect(
       (jobs['verify']['strategy']['matrix']['shard'] as YamlList).length,
@@ -29,11 +30,8 @@ void main() {
       (jobs['package']['strategy']['matrix']['target'] as YamlList).length,
       greaterThanOrEqualTo(1),
     );
-    expect(
-      jobs['release']['needs'],
-      unorderedEquals(['verify', 'native', 'package']),
-    );
-    for (final job in ['verify', 'native', 'package']) {
+    expect(jobs['release']['needs'], unorderedEquals(buildJobs));
+    for (final job in [...testJobs, ...buildJobs]) {
       expect(jobs[job]['if'], isNull);
       expect(jobs[job]['continue-on-error'], isNull);
       for (final entry in jobs[job]['steps'] as YamlList) {
@@ -53,6 +51,16 @@ void main() {
       )['run'],
       contains('UnitTest'),
     );
+    final serverChecks = step(
+      'verify-compaction',
+      'Check the protocol, core and HTTP server',
+    );
+    expect(serverChecks['if'], isNull);
+    expect(
+      serverChecks['run'],
+      contains('bun run --cwd packages/core typecheck'),
+    );
+    expect(serverChecks['run'], contains('./test/plus-compaction.test.ts'));
   });
 
   test(
@@ -172,5 +180,63 @@ void main() {
     expect((await run(true)).exitCode, isNot(0));
     expect((await run(true, key: 'fixture')).exitCode, isNot(0));
     expect((await run(false)).exitCode, 0);
+  });
+
+  test('branch and PR APKs install beside the official app', () async {
+    final version = step('package', 'Read the app version')['run'] as String;
+    final build = step('package', 'Build arm64 release APK');
+    final verify = step('package', 'Verify and package the APK');
+    const mockFlutter = r'''flutter() { printf '%s\n' "$@"; }''';
+    expect(build['env']['OC_PREVIEW'], r'${{ steps.app.outputs.preview }}');
+    expect(
+      verify['env']['EXPECTED_APP_ID'],
+      r'${{ steps.app.outputs.application_id }}',
+    );
+
+    for (final (ref, preview) in [
+      ('refs/pull/6/merge', true),
+      ('refs/heads/feature/example', true),
+      ('refs/heads/main', false),
+      ('refs/tags/v1.2.3+4', false),
+    ]) {
+      final metadata = await Process.run(
+        'bash',
+        ['-c', version],
+        environment: {
+          'GITHUB_REF': ref,
+          'GITHUB_SHA': '0123456789abcdef',
+          'GITHUB_OUTPUT': '/dev/stdout',
+          'TARGET_NAME': 'android-arm64',
+        },
+      );
+      expect(metadata.exitCode, 0, reason: '$ref: ${metadata.stderr}');
+      final outputs = (metadata.stdout as String).split('\n');
+      expect(outputs, contains('preview=$preview'), reason: ref);
+      expect(
+        outputs,
+        contains(
+          'application_id=com.azx8788.opencode.mini${preview ? '.preview' : ''}',
+        ),
+        reason: ref,
+      );
+
+      final apk = await Process.run(
+        'bash',
+        ['-c', '$mockFlutter\n${build['run']}'],
+        environment: {
+          'OC_PREVIEW': '$preview',
+          'TARGET_PLATFORM': 'android-arm64',
+        },
+      );
+      expect(apk.exitCode, 0, reason: '$ref: ${apk.stderr}');
+      expect((apk.stdout as String).trim().split('\n'), [
+        'build',
+        'apk',
+        '--release',
+        '--target-platform',
+        'android-arm64',
+        if (preview) '--android-project-arg=ocPreview=true',
+      ], reason: ref);
+    }
   });
 }

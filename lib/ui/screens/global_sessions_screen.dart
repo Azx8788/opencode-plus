@@ -1097,7 +1097,7 @@ class _GlobalSessionRow extends StatelessWidget {
         relativeTimeLabel(updated, l10n: l10n),
       if (session.path?.trim().isNotEmpty == true) session.path!.trim(),
     ];
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.25;
+    final largeText = KitText.layoutScale(context) > 1.25;
     Widget lead(Widget child) => SizedBox.square(
       dimension: tokens.iconTileSize,
       child: Center(child: child),

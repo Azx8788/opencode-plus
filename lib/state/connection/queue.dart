@@ -95,6 +95,10 @@ mixin _ConnectionControllerQueue on ChangeNotifier {
 
   int get sessionDraftBytes => _self._draftStore.storedBytes();
 
+  /// Whether the saved-draft index can be read. The settings row stays a way
+  /// out when it cannot: clearing is what makes the store usable again.
+  bool get sessionDraftStorageReadable => _self._draftStore.fullyReadable;
+
   /// Drops every queued prompt, for every profile. Returns whether the
   /// store accepted the write; a refusal leaves the queue intact rather
   /// than reporting a clear that did not happen.
@@ -378,7 +382,9 @@ extension _ConnectionControllerQueueImpl on ConnectionController {
 
   /// The body of [clearAllSessionDrafts].
   Future<bool> _clearAllSessionDrafts() => _serializeDraftChange(() async {
-    if (!await _draftStore.save(const {})) return false;
+    // The person confirmed deleting every draft: the entries this build
+    // cannot read go with the rest, or "clear" would not clear.
+    if (!await _draftStore.save(const {}, dropUnreadable: true)) return false;
     _sessionDrafts = {};
     _notifyListeners();
     return _collectDraftAttachments();

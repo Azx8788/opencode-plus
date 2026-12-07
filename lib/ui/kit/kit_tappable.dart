@@ -517,6 +517,11 @@ class _KitTappableState extends State<KitTappable> {
     _openMenu(details.globalPosition);
   }
 
+  bool get _longPressDoesSomething =>
+      widget.onLongPress != null ||
+      widget.menu.isNotEmpty ||
+      (widget.tooltip?.isNotEmpty ?? false);
+
   void _handleLongPressStart(LongPressStartDetails details) {
     final onLongPress = widget.onLongPress;
     if (onLongPress != null) {
@@ -678,7 +683,13 @@ class _KitTappableState extends State<KitTappable> {
           onSecondaryTapUp: (disabled || widget.menu.isEmpty)
               ? null
               : _handleSecondaryTapUp,
-          onLongPressStart: disabled ? null : _handleLongPressStart,
+          // Only a region with something to say on a long press takes the
+          // gesture. Registering it with an empty menu made every tappable a
+          // silent winner in the gesture arena, so a long press never reached
+          // the row around it (a turn's Copy/Fork menu on a phone).
+          onLongPressStart: disabled || !_longPressDoesSomething
+              ? null
+              : _handleLongPressStart,
           excludeFromSemantics: true,
           child: ringed,
         ),

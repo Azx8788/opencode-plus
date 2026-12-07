@@ -11,8 +11,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/app_localizations.dart';
 import '../state/app_locale.dart' show resolveAppLocales;
+import '../state/effects.dart' show KitTextSize;
 import '../state/profiles.dart' show AppAppearance, ProfileStore, ThemePackId;
 import '../ui/app_theme.dart';
+import '../ui/kit/kit_text.dart';
 import '../ui/screens/widgets/widget_configure_screen.dart';
 import '../ui/screens/widgets/widget_project_screen.dart';
 import '../ui/screens/widgets/widget_steer_screen.dart';
@@ -29,11 +31,13 @@ Future<void> _start() async {
   var appearance = AppAppearance.dark;
   var themePack = ThemePackId.opencode;
   String? fontFamily;
+  var textSize = KitTextSize.normal;
   try {
     // Only the plain display preferences; no secure storage is touched.
     final store = ProfileStore(prefs: await SharedPreferences.getInstance());
     appearance = store.appearance;
     themePack = store.themePack;
+    textSize = store.textSize;
     await store.appFonts.ready;
     fontFamily = store.appFonts.value.family;
   } on Object {
@@ -58,6 +62,7 @@ Future<void> _start() async {
       appearance: appearance,
       themePack: themePack,
       fontFamily: fontFamily,
+      textSize: textSize,
     ),
   );
 }
@@ -70,6 +75,7 @@ class WidgetOverlayApp extends StatelessWidget {
     this.appearance = AppAppearance.dark,
     this.themePack = ThemePackId.opencode,
     this.fontFamily,
+    this.textSize = KitTextSize.normal,
   });
 
   final WidgetOverlayApi api;
@@ -77,6 +83,8 @@ class WidgetOverlayApp extends StatelessWidget {
   final AppAppearance appearance;
   final ThemePackId themePack;
   final String? fontFamily;
+
+  final KitTextSize textSize;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +102,16 @@ class WidgetOverlayApp extends StatelessWidget {
       darkTheme: appearance == AppAppearance.saver
           ? AppTheme.saver(pack, null, fontFamily)
           : AppTheme.dark(pack, null, fontFamily),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: KitText.appScaler(
+            MediaQuery.textScalerOf(context),
+            max: AppTheme.maxTextScale,
+            factor: textSize.factor,
+          ),
+        ),
+        child: child!,
+      ),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       localeListResolutionCallback: resolveAppLocales,

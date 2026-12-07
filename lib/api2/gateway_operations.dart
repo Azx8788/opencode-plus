@@ -56,6 +56,7 @@ class Api2OperationsGateway extends _Api2Core
         SessionImportGateway,
         SessionSkillGateway,
         ActiveContextGateway,
+        CompactionGateway,
         PluginGateway,
         McpRemovalGateway,
         IntegrationCredentialGateway,
@@ -76,6 +77,7 @@ abstract class _Api2Core extends ProductRepository
         SessionImportGateway,
         SessionSkillGateway,
         ActiveContextGateway,
+        CompactionGateway,
         PluginGateway,
         McpRemovalGateway,
         IntegrationCredentialGateway,
@@ -106,6 +108,8 @@ Future<T> _guard<T>(String message, Future<T> Function() action) async {
   try {
     return await action();
   } on ProductException {
+    rethrow;
+  } on CompactionStartException {
     rethrow;
   } catch (error) {
     // ProductException's message is trusted presentation copy. Keep server

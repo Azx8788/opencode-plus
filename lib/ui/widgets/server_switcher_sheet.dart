@@ -720,7 +720,7 @@ Widget _pill(BuildContext context, KitAction action, {bool primary = false}) =>
 }) {
   if (action == null) return (trailing: null, below: null);
   final pill = _pill(context, action, primary: primary);
-  if (MediaQuery.textScalerOf(context).scale(1) >= 1.3) {
+  if (KitText.layoutScale(context) >= 1.3) {
     return (
       trailing: null,
       below: Padding(

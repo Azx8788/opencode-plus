@@ -77,6 +77,7 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
   static const maxBytes = 32 * 1024 * 1024;
   static const extensions = ['ttf', 'otf', 'ttc'];
   static const _default = 'defaultFont';
+
   static const _empty = (selected: _default, fonts: <AppFontEntry>[]);
   static final _idPattern = RegExp(r'^[a-f0-9]{32}$');
 
@@ -145,6 +146,8 @@ class AppFontStore extends ValueNotifier<AppFontLibrary> {
       }
     }
     final selected = data['selected'];
+    // Ignore `scales` from the preview. Appearance owns text size; reading
+    // old font preferences must neither resize text nor change that setting.
     return (
       selected:
           selected is String &&
