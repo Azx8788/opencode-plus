@@ -1,10 +1,4 @@
-/// The manager model, spoken to over the OpenAI-compatible Chat Completions
-/// wire format.
-///
-/// This is deliberately the smallest client that can do tool calls: one POST,
-/// no streaming, no retries beyond one reconnect. The manager is not on the
-/// hot path of a conversation — a slow or failed call falls back to the plain
-/// relay, which is what the app did before the manager existed.
+/// The manager's model interface and the legacy Chat Completions transport.
 library;
 
 import 'dart:async';
@@ -44,7 +38,17 @@ class ManagerModelError implements Exception {
   String toString() => message;
 }
 
-class ManagerModelClient {
+abstract interface class ManagerModel {
+  Future<ManagerModelReply> complete({
+    required List<Map<String, Object?>> messages,
+    required List<Map<String, Object?>> tools,
+  });
+
+  void close();
+}
+
+/// Direct transport for previously saved independent manager settings only.
+class ManagerModelClient implements ManagerModel {
   ManagerModelClient({
     required this.baseUrl,
     required this.apiKey,
@@ -71,6 +75,7 @@ class ManagerModelClient {
     return Uri.parse('$trimmed/chat/completions');
   }
 
+  @override
   Future<ManagerModelReply> complete({
     required List<Map<String, Object?>> messages,
     required List<Map<String, Object?>> tools,
@@ -89,9 +94,7 @@ class ManagerModelClient {
 
     final HttpClientResponse response;
     try {
-      final request = await _client
-          .postUrl(endpoint)
-          .timeout(timeout);
+      final request = await _client.postUrl(endpoint).timeout(timeout);
       request.headers
         ..set(HttpHeaders.authorizationHeader, 'Bearer $apiKey')
         ..contentType = ContentType.json;
@@ -99,17 +102,22 @@ class ManagerModelClient {
       response = await request.close().timeout(timeout);
     } on TimeoutException {
       throw const ManagerModelError('管理模型响应超时。');
-    } on SocketException catch (error) {
-      throw ManagerModelError('无法连接管理模型：${error.message}');
-    } on Object catch (error) {
-      throw ManagerModelError('管理模型请求失败：$error');
+    } on SocketException {
+      throw const ManagerModelError('无法连接管理模型。');
+    } on Object {
+      throw const ManagerModelError('管理模型请求失败。');
     }
 
-    final text = await response.transform(utf8.decoder).join();
+    final String text;
+    try {
+      text = await response.transform(utf8.decoder).join().timeout(timeout);
+    } on TimeoutException {
+      throw const ManagerModelError('管理模型响应超时。');
+    } on Object {
+      throw const ManagerModelError('无法读取管理模型的回复。');
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ManagerModelError(
-        '管理模型返回 ${response.statusCode}：${_short(text)}',
-      );
+      throw ManagerModelError('管理模型请求失败（HTTP ${response.statusCode}）。');
     }
     return _parse(text);
   }
@@ -119,7 +127,7 @@ class ManagerModelClient {
     try {
       decoded = jsonDecode(text);
     } on FormatException {
-      throw ManagerModelError('管理模型返回的不是 JSON：${_short(text)}');
+      throw const ManagerModelError('管理模型返回的不是 JSON。');
     }
     if (decoded is! Map) {
       throw const ManagerModelError('管理模型返回的结构无法识别。');
@@ -170,8 +178,6 @@ class ManagerModelClient {
     return ManagerModelReply(content: content?.trim(), toolCalls: calls);
   }
 
+  @override
   void close() => _client.close(force: true);
-
-  static String _short(String text) =>
-      text.length <= 200 ? text : '${text.substring(0, 200)}…';
 }

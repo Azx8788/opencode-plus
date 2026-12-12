@@ -73,7 +73,7 @@ class ChannelManagerAgent {
     this.clock,
   });
 
-  final ManagerModelClient client;
+  final ManagerModel client;
   final int maxSteps;
   final int historyLimit;
   final DateTime Function()? clock;
@@ -247,17 +247,17 @@ class ChannelManagerAgent {
     var spoke = false;
     var silent = false;
     String? reason;
+    final delivered = <String>[];
+    var steps = 0;
 
-    for (var step = 0; step < maxSteps; step++) {
+    while (steps < maxSteps) {
+      steps++;
       final ManagerModelReply reply;
       try {
         reply = await client.complete(messages: messages, tools: _tools);
       } on ManagerModelError catch (error) {
-        return ManagerOutcome(
-          spoke: spoke,
-          reason: error.message,
-          steps: step + 1,
-        );
+        reason = error.message;
+        break;
       }
 
       if (!reply.hasToolCalls) {
@@ -287,6 +287,7 @@ class ChannelManagerAgent {
         final result = await _execute(call, host);
         if (call.name == 'send_message' && result['sent'] == true) {
           spoke = true;
+          delivered.add(call.arguments['text'].toString().trim());
         }
         if (call.name == 'stay_silent') {
           silent = true;
@@ -299,21 +300,13 @@ class ChannelManagerAgent {
         });
       }
 
-      // Nothing left to ask the model: it spoke and asked for nothing else.
-      if (!reply.hasToolCalls) break;
+      if (silent) break;
     }
 
-    // Keep only the person's words and the manager's spoken ones.
+    // Keep what actually reached the chat, not the assistant's draft text.
     history.add(seed);
-    if (messages.isNotEmpty) {
-      final lastAssistant = messages.lastWhere(
-        (message) => message['role'] == 'assistant',
-        orElse: () => const {},
-      );
-      final said = lastAssistant['content']?.toString().trim() ?? '';
-      if (said.isNotEmpty) {
-        history.add({'role': 'assistant', 'content': said});
-      }
+    if (delivered.isNotEmpty) {
+      history.add({'role': 'assistant', 'content': delivered.join('\n')});
     }
     while (history.length > historyLimit) {
       history.removeAt(0);
@@ -322,6 +315,7 @@ class ChannelManagerAgent {
       spoke: spoke,
       silentByChoice: silent && !spoke,
       reason: spoke ? null : reason,
+      steps: steps,
     );
   }
 

@@ -97,6 +97,12 @@ prompts and replies the channel carries; their retention applies and neither is
 controlled by this app. The address and token you enter are the only
 credentials the app holds for it.
 
+If you enable the optional **QQ manager agent** with a model from Providers,
+QQ message text and task results go through the phone's OpenCode server to the
+provider you chose. The manager setting stores the provider and model IDs,
+not a copy of the provider's credentials. An older manager keeps its existing
+endpoint until you explicitly save a provider model to replace it.
+
 Disabling a channel stops its connection. Removing its configuration deletes
 the stored credentials together with the de-duplication and delivery records
 for that account. None of this deletes anything already sent to Telegram,

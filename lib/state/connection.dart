@@ -58,7 +58,8 @@ import '../paseo/gateway.dart';
 import '../paseo/tested_versions.dart';
 import '../paseo/transport.dart' show PaseoFailure, PaseoFailureKind;
 import '../domain/form_request.dart';
-import '../api2/models.dart' show Api2Delivery, Api2FormInfo, Api2InboxItem;
+import '../api2/models.dart'
+    show Api2Delivery, Api2FormInfo, Api2InboxItem, Api2ModelRef;
 import '../domain/product_repository.dart';
 import '../domain/server_gateway.dart';
 import '../domain/server_probe.dart';
@@ -77,7 +78,8 @@ import '../api2/client.dart';
 import '../api2/gateway.dart';
 import '../api2/gateway_mappers.dart' show api2ServerCapabilities;
 import '../api2/gateway_operations.dart';
-import '../api2/transport.dart' show Api2AuthRequired;
+import '../api2/transport.dart'
+    show Api2AuthRequired, Api2Error, Api2NetworkError;
 import '../background/attention_tile_snapshot.dart';
 import '../background/live_background.dart';
 import '../background/notification_status.dart';
@@ -126,6 +128,7 @@ import 'profiles.dart';
 import '../telegram/telegram_bot.dart';
 import '../channels/channel_agent_port.dart';
 import '../channels/channel_hub.dart';
+import '../channels/manager/manager_client.dart' show ManagerModelError;
 import 'task_trace.dart';
 import '../domain/task_trace.dart';
 import '../api2/task_trace.dart';
@@ -368,6 +371,8 @@ class ConnectionController extends ChangeNotifier
     supported: _telegramSupported,
     addHostListener: addListener,
     removeHostListener: removeListener,
+    generateManagerText: _generateChannelManagerText,
+    managerModelAvailable: _channelManagerModelAvailable,
   );
 
   /// Answers to agents' requests held briefly so they can be undone (see
@@ -1291,6 +1296,84 @@ class ConnectionController extends ChangeNotifier
   }
 
   // ------------------------------------------------------------ QQ channels
+
+  /// Only the connected, app-owned server can supply the manager's model.
+  String? get channelManagerProfileID {
+    final owner = _connectedProfile;
+    return _telegramSupported() && owner?.id == profile?.id ? owner?.id : null;
+  }
+
+  /// Select from the same enabled provider models as chat, excluding models
+  /// for media or other non-chat tasks. No provider secrets are read here.
+  Iterable<CatalogModel> get channelManagerModels sync* {
+    final snapshot = catalog;
+    if (channelManagerProfileID == null || snapshot == null) return;
+    final active = {
+      for (final provider in snapshot.providers)
+        if (provider.enabled) provider.id,
+    };
+    final metadata = {
+      for (final provider in providers?.providers ?? const <ProviderInfo>[])
+        provider.id: provider.modelData,
+    };
+    for (final model in snapshot.models) {
+      final type = metadata[model.providerID]?[model.id]?['type'];
+      if (model.enabled &&
+          active.contains(model.providerID) &&
+          (type == null || type == 'chat') &&
+          isModelEnabled(
+            ModelRef(providerID: model.providerID, modelID: model.id),
+          )) {
+        yield model;
+      }
+    }
+  }
+
+  bool _channelManagerModelAvailable(String owner, ModelRef ref) =>
+      owner == channelManagerProfileID &&
+      channelManagerModels.any(
+        (model) =>
+            model.providerID == ref.providerID && model.id == ref.modelID,
+      );
+
+  Future<String> _generateChannelManagerText(
+    String owner,
+    ModelRef ref,
+    String prompt,
+  ) async {
+    final gateway = api;
+    final revision = locationRevision;
+    bool current() =>
+        identical(api, gateway) &&
+        revision == locationRevision &&
+        _channelManagerModelAvailable(owner, ref);
+
+    if (gateway is! Api2Gateway || !current()) {
+      throw const ManagerModelError('所选管理模型不可用。');
+    }
+    try {
+      await ensureInteractiveSendAllowed(expectedApi: gateway);
+      if (!current()) {
+        throw const ManagerModelError('本机 OpenCode 的连接或模型已变更。');
+      }
+      final text = await gateway.client.generateText(
+        model: Api2ModelRef(id: ref.modelID, providerID: ref.providerID),
+        prompt: prompt,
+      );
+      if (!current()) {
+        throw const ManagerModelError('本机 OpenCode 的连接或模型已变更。');
+      }
+      return text;
+    } on Api2Error catch (error) {
+      // A provider error can echo private channel text or credentials.
+      throw ManagerModelError(switch (error) {
+        Api2NetworkError(timedOut: true) => '管理模型响应超时。',
+        _ when error.statusCode == 401 || error.statusCode == 403 =>
+          '管理模型未获授权，请检查供应商的连接状态。',
+        _ => '本机 OpenCode 无法调用所选管理模型。',
+      });
+    }
+  }
 
   /// Sends one QQ-channel prompt through the app's normal prompt path.
   ///

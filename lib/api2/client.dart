@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart' show CancelToken;
 
+import 'dialect.dart';
 import 'models.dart';
 import 'transport.dart';
 import '../ui/kit/kit_redact.dart';
@@ -13,6 +14,7 @@ class Api2Client {
   final Api2Transport transport;
   String? _directory;
   String? _workspace;
+  bool _useOriginalGeneratePath = false;
 
   Api2Client({required this.transport, String? directory, String? workspace})
     : _directory = directory,
@@ -349,6 +351,57 @@ class Api2Client {
   }
 
   // ---------------- Models / providers / agents ----------------
+
+  /// Generates one reply with the server's saved provider configuration.
+  /// Does not create a session or give the model any server-side tools.
+  Future<String> generateText({
+    required Api2ModelRef model,
+    required String prompt,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final cancel = CancelToken();
+    final body = {'model': model.toJson(), 'prompt': prompt};
+    Future<dynamic> post(String path) => transport.postJson(
+      path,
+      body: body,
+      cancelToken: cancel,
+      receiveTimeout: timeout,
+    );
+
+    Future<dynamic> generate() async {
+      if (!_useOriginalGeneratePath && transport.dialect != Api2Dialect.beta) {
+        try {
+          return await post('/experimental/generate/text');
+        } on Api2Error catch (error) {
+          // The bundled 2.1 line only has /experimental/generate. A model or
+          // provider lookup error is not a missing route and must not retry.
+          if (error.tag != null ||
+              (error.statusCode != 404 && error.statusCode != 405)) {
+            rethrow;
+          }
+          _useOriginalGeneratePath = true;
+        }
+      }
+      return post('/generate'); // The stable dialect translates the path.
+    }
+
+    final result = await generate().timeout(
+      timeout,
+      onTimeout: () {
+        cancel.cancel();
+        throw const Api2NetworkError(
+          'Text generation timed out',
+          timedOut: true,
+        );
+      },
+    );
+    final data = _data(result);
+    final text = data is Map ? data['text'] : null;
+    if (text is! String || text.trim().isEmpty) {
+      throw const Api2RequestError('Text generation returned no text');
+    }
+    return text;
+  }
 
   Future<List<Api2ModelInfo>> models() async {
     final json = await transport.getJson('/model', query: _loc());

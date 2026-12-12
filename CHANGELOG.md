@@ -2,6 +2,13 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 0.3.46+55 — 2026-12-12
+
+  * **Reuse a configured provider for the QQ channel manager.** Pick an
+    existing model without re-entering its endpoint or API key. The manager's
+    model choice stays separate from the executor's. An old independent
+    configuration is kept until you save a provider model in its place.
+
 ## 0.3.45+54 — 2026-12-07
 
   * **Refresh the official Android project guide.** The introduction now covers
