@@ -10,6 +10,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../state/connection.dart';
 import '../../../state/temporary_chats.dart';
 import '../../app_iconography.dart';
+import '../../app_theme.dart';
 import '../../kit/kit.dart';
 import '../../widgets/product_states.dart' show productErrorText;
 import '../../widgets/server_switcher_sheet.dart';
