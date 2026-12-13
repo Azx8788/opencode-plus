@@ -873,7 +873,6 @@ class _ChatScreenState extends State<ChatScreen>
     if (!_conn.isIsolated) _conn.promptPhotos.removeListener(_onPhotosChanged);
     _stopWatchPolling();
     _endDraftTracking();
-    if (widget.temporary) unawaited(_discardTemporaryChat());
     _listenToComposer(false);
     _stopMentionSearch();
     WidgetsBinding.instance.removeObserver(this);
@@ -914,6 +913,9 @@ class _ChatScreenState extends State<ChatScreen>
     _git
       ..removeListener(_gitChanged)
       ..dispose();
+    // After every listener of this page has gone: deleting the conversation
+    // notifies the connection, and a page on its way out must hear none of it.
+    if (widget.temporary) unawaited(_discardTemporaryChat());
     super.dispose();
   }
 }
