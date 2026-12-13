@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opencode_mobile/channels/channel_agent_port.dart';
 import 'package:opencode_mobile/domain/models.dart';
 import 'package:opencode_mobile/telegram/telegram_bot.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -126,6 +127,21 @@ class _FakeTelegram {
 class _Recorder {
   final prompts = <String>[];
   var stops = 0;
+  final models = [
+    ChannelModelOption(
+      ref: ModelRef(providerID: 'p1', modelID: 'm1'),
+      name: 'Alpha',
+      providerName: 'Provider One',
+    ),
+    ChannelModelOption(
+      ref: ModelRef(providerID: 'p1', modelID: 'm2'),
+      name: 'Beta',
+      providerName: 'Provider One',
+    ),
+  ];
+  ModelRef? current = ModelRef(providerID: 'p1', modelID: 'm1');
+  final selected = <String>[];
+  var resets = 0;
 }
 
 class _Harness {
@@ -168,6 +184,18 @@ class _Harness {
       readLatestReply: () async => reply,
       agentStatus: () => '本机 OpenCode 已连接；Agent 当前空闲。',
       isSessionBusy: (_) => false,
+      modelOptions: () => recorder.models,
+      modelFor: (_) => recorder.current,
+      selectModel: (sessionID, option) async {
+        recorder.selected.add(option.ref.wireName);
+        recorder.current = option.ref;
+        return option.ref;
+      },
+      resetModel: (_) async {
+        recorder.resets++;
+        recorder.current = ModelRef(providerID: 'p1', modelID: 'm1');
+        return recorder.current;
+      },
     );
     await bridge.initialize();
     return _Harness(telegram, bridge, recorder);
@@ -264,6 +292,54 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     expect(harness.recorder.prompts, isEmpty);
     expect(harness.telegram.sends, isEmpty);
+  });
+
+  test('/model lists, switches by number and name, and resets', () async {
+    final harness = await _Harness.start();
+    addTearDown(harness.stop);
+    await _waitFor(() => harness.telegram.calls.contains('getUpdates'));
+
+    harness.telegram.enqueue('/model');
+    await _waitFor(
+      () => harness.telegram.sends.length == 1,
+      reason: 'the model list',
+    );
+    final list = harness.telegram.sends.single;
+    expect(list, contains('1. Alpha · Provider One'));
+    expect(list, contains('2. Beta · Provider One'));
+    expect(list, contains('✓'));
+    expect(harness.recorder.prompts, isEmpty);
+
+    harness.telegram.enqueue('/model 2');
+    await _waitFor(
+      () => harness.telegram.sends.length == 2,
+      reason: 'the switch by number',
+    );
+    expect(harness.recorder.selected, ['p1/m2']);
+    expect(harness.telegram.sends.last, contains('已切换模型：Beta'));
+
+    harness.telegram.enqueue('/model alpha');
+    await _waitFor(
+      () => harness.telegram.sends.length == 3,
+      reason: 'the switch by name',
+    );
+    expect(harness.recorder.selected.last, 'p1/m1');
+
+    harness.telegram.enqueue('/model reset');
+    await _waitFor(
+      () => harness.telegram.sends.length == 4,
+      reason: 'the reset',
+    );
+    expect(harness.recorder.resets, 1);
+    expect(harness.telegram.sends.last, contains('已恢复默认模型'));
+
+    harness.telegram.enqueue('/model nope');
+    await _waitFor(
+      () => harness.telegram.sends.length == 5,
+      reason: 'the miss',
+    );
+    expect(harness.telegram.sends.last, contains('没有匹配的模型'));
+    expect(harness.recorder.prompts, isEmpty);
   });
 
   test('a 409 conflict is reported instead of looking healthy', () async {

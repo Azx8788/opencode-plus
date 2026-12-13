@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opencode_mobile/channels/channel_agent_port.dart';
 import 'package:opencode_mobile/channels/channel_identity.dart';
 import 'package:opencode_mobile/channels/channel_inbox.dart';
 import 'package:opencode_mobile/channels/channel_message.dart';
@@ -176,6 +177,59 @@ void main() {
       expect(status, contains('会话：未绑定'));
       expect(status, contains('渠道：正在接收消息'));
       expect(harness.agent.prompts, isEmpty);
+    });
+
+    test(
+      '/model lists and switches only when the channel offers models',
+      () async {
+        final harness = await EngineHarness.start(singleConversation: true);
+        addTearDown(harness.stop);
+        harness.agent.modelChoices.addAll([
+          ChannelModelOption(
+            ref: ModelRef(providerID: 'p1', modelID: 'm1'),
+            name: 'Alpha',
+            providerName: 'Provider One',
+          ),
+          ChannelModelOption(
+            ref: ModelRef(providerID: 'p1', modelID: 'm2'),
+            name: 'Beta',
+            providerName: 'Provider One',
+          ),
+        ]);
+        harness.agent.currentModel = ModelRef(providerID: 'p1', modelID: 'm1');
+
+        harness.provider.deliver(directMessage('/model'));
+        await waitFor(() => harness.provider.sent.isNotEmpty);
+        final list = harness.provider.sent.single.text;
+        expect(list, contains('1. Alpha · Provider One'));
+        expect(list, contains('2. Beta · Provider One'));
+        expect(list, contains('✓'));
+
+        harness.provider.deliver(directMessage('/model 2', id: 'm-2'));
+        await waitFor(() => harness.agent.selectedModels.isNotEmpty);
+        expect(harness.agent.selectedModels.single, 'p1/m2');
+        expect(
+          harness.provider.sent.last.text,
+          contains('已切换模型：Beta · Provider One'),
+        );
+
+        harness.provider.deliver(directMessage('/model p1/m1', id: 'm-3'));
+        await waitFor(() => harness.agent.selectedModels.length == 2);
+        expect(harness.agent.selectedModels.last, 'p1/m1');
+
+        harness.provider.deliver(directMessage('/model reset', id: 'm-4'));
+        await waitFor(() => harness.agent.modelResets == 1);
+        expect(harness.agent.prompts, isEmpty);
+      },
+    );
+
+    test('/model reaches the agent when the channel has no picker', () async {
+      final harness = await EngineHarness.start(singleConversation: true);
+      addTearDown(harness.stop);
+
+      harness.provider.deliver(directMessage('/model 2'));
+      await waitFor(() => harness.agent.prompts.isNotEmpty);
+      expect(harness.agent.prompts.single.text, '/model 2');
     });
 
     test('a permission request is announced but never approved', () async {

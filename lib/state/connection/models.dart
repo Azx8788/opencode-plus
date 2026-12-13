@@ -299,6 +299,12 @@ mixin _ConnectionControllerModels on ChangeNotifier {
     recordRecent: recordRecent,
   );
 
+  /// Drops the session's own model choice so it follows the app default
+  /// again. On a server that owns the selection this writes the default back
+  /// to the session; elsewhere it removes the local override.
+  Future<void> resetModelForSession(String sessionID) =>
+      _self._resetModelForSession(sessionID);
+
   Future<void> selectModel(ModelRef ref, {String? variant}) =>
       _self._selectModel(ref, variant: variant);
 
@@ -537,6 +543,20 @@ extension _ConnectionControllerModelsImpl on ConnectionController {
     if (p != null) await store.setSessionModels(p.id, sessionModels);
     if (_disposed || generation != _generation) return;
     _notifyListeners();
+  }
+
+  Future<void> _resetModelForSession(String sessionID) async {
+    if (serverOwnsSessionSelection) {
+      final fallback = selectedModel;
+      if (fallback != null) {
+        await _selectModelForSession(sessionID, fallback, recordRecent: false);
+      }
+      return;
+    }
+    if (sessionModels.remove(sessionID) == null) return;
+    final p = profile;
+    if (p != null) await store.setSessionModels(p.id, sessionModels);
+    if (!_disposed) _notifyListeners();
   }
 
   void _forgetSessionModel(String sessionID) {
