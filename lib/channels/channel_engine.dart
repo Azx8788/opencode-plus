@@ -47,6 +47,16 @@ class ChannelEngineCopy {
     this.sessionUnbound = '会话：未绑定（发送任意文字会新建会话）',
     this.errorLabel = '错误',
     this.unsupportedCapability = '该渠道不支持这项操作：',
+    this.modelLabel = '模型',
+    this.modelNone = '未选择（跟随 App 默认）',
+    this.modelListHint = '发送 /model <序号或名称> 切换；/model reset 恢复默认。',
+    this.modelNotFound = '没有匹配的模型。发送 /model 查看列表。',
+    this.modelAmbiguous = '匹配到多个模型，请用序号或更完整的名称：',
+    this.modelSwitched = '已切换模型：',
+    this.modelSwitchFailed = '无法切换模型；它可能已被停用，或 App 未连接到本机 OpenCode。',
+    this.modelReset = '已恢复默认模型：',
+    this.modelResetFailed = '无法恢复默认模型；请先在 App 中选择一个可用模型。',
+    this.modelHelpLine = '/model 查看或切换当前会话的模型',
   });
 
   final String channelNoun;
@@ -73,6 +83,18 @@ class ChannelEngineCopy {
   final String sessionUnbound;
   final String errorLabel;
   final String unsupportedCapability;
+  final String modelLabel;
+  final String modelNone;
+  final String modelListHint;
+  final String modelNotFound;
+  final String modelAmbiguous;
+  final String modelSwitched;
+  final String modelSwitchFailed;
+  final String modelReset;
+  final String modelResetFailed;
+  final String modelHelpLine;
+
+  String modelMore(int count) => '还有 $count 个模型未列出，发送 /model <名称> 搜索。';
 
   static String stateLabel(ProviderState state) => switch (state) {
     ProviderState.disabled => '已关闭',
@@ -737,7 +759,10 @@ class ChannelConversationEngine {
     switch (command.name) {
       case ChannelCommand.start:
       case ChannelCommand.help:
-        await _replyTo(runtime, message, copy.help);
+        final extra = agent.modelOptions.isEmpty
+            ? ''
+            : '\n${copy.modelHelpLine}';
+        await _replyTo(runtime, message, '${copy.help}$extra');
         return true;
       case ChannelCommand.status:
         await _replyTo(runtime, message, _statusFor(runtime));
@@ -763,6 +788,8 @@ class ChannelConversationEngine {
         runtime.queue.add(_QueuedPrompt(message, command.argument));
         await _replyTo(runtime, message, copy.queued);
         return true;
+      case ChannelCommand.model:
+        return _handleModelCommand(runtime, message, command);
       case 'approve':
       case 'deny':
         await _replyTo(runtime, message, copy.approveRefused);
@@ -770,6 +797,124 @@ class ChannelConversationEngine {
       default:
         return false;
     }
+  }
+
+  /// How many model lines one `/model` answer lists before it stops naming
+  /// them and asks for a search instead.
+  static const _modelListLimit = 30;
+
+  /// `/model`: list the channel's models, switch by number or name, or go
+  /// back to the app default. Returns false when the channel has no model
+  /// picker, so the text still reaches the agent as an ordinary prompt.
+  Future<bool> _handleModelCommand(
+    _ConversationRuntime runtime,
+    ChannelMessage message,
+    ChannelCommand command,
+  ) async {
+    final options = agent.modelOptions;
+    if (options.isEmpty) return false;
+    final sessionID = runtime.sessionID ?? '';
+    ModelRef? current;
+    try {
+      current = agent.modelFor(sessionID);
+    } on Object {
+      current = null;
+    }
+    final argument = command.argument.trim();
+    if (argument.isEmpty) {
+      await _replyTo(runtime, message, _modelList(options, current));
+      return true;
+    }
+    final lower = argument.toLowerCase();
+    if (lower == 'reset' ||
+        lower == 'default' ||
+        argument == '默认' ||
+        argument == '重置') {
+      try {
+        final next = await agent.resetModelFor(sessionID);
+        await _replyTo(
+          runtime,
+          message,
+          next == null
+              ? copy.modelResetFailed
+              : '${copy.modelReset}${_modelLabel(options, next)}',
+        );
+      } on Object {
+        await _replyTo(runtime, message, copy.modelResetFailed);
+      }
+      return true;
+    }
+    final index = int.tryParse(argument);
+    final matches = index != null
+        ? (index >= 1 && index <= options.length
+              ? [options[index - 1]]
+              : const <ChannelModelOption>[])
+        : [
+            for (final option in options)
+              if ('${option.name} ${option.ref.modelID} '
+                      '${option.providerName} ${option.ref.providerID} '
+                      '${option.ref.wireName}'
+                  .toLowerCase()
+                  .contains(lower))
+                option,
+          ];
+    if (matches.isEmpty) {
+      await _replyTo(runtime, message, copy.modelNotFound);
+      return true;
+    }
+    if (matches.length > 1) {
+      final lines = <String>[
+        copy.modelAmbiguous,
+        for (final option in matches.take(_modelListLimit))
+          '${options.indexOf(option) + 1}. ${option.label}',
+      ];
+      await _replyTo(runtime, message, lines.join('\n'));
+      return true;
+    }
+    try {
+      final next = await agent.selectModelFor(sessionID, matches.single);
+      await _replyTo(
+        runtime,
+        message,
+        next == null
+            ? copy.modelSwitchFailed
+            : '${copy.modelSwitched}${_modelLabel(options, next)}',
+      );
+    } on Object {
+      await _replyTo(runtime, message, copy.modelSwitchFailed);
+    }
+    return true;
+  }
+
+  String _modelList(List<ChannelModelOption> options, ModelRef? current) {
+    final lines = <String>[
+      '${copy.modelLabel}：'
+          '${current == null ? copy.modelNone : _modelLabel(options, current)}',
+      copy.modelListHint,
+    ];
+    final visible = options.take(_modelListLimit).toList();
+    for (var i = 0; i < visible.length; i++) {
+      final option = visible[i];
+      final chosen =
+          current != null &&
+          option.ref.providerID == current.providerID &&
+          option.ref.modelID == current.modelID;
+      lines.add('${i + 1}. ${option.label}${chosen ? ' ✓' : ''}');
+    }
+    if (options.length > visible.length) {
+      lines.add(copy.modelMore(options.length - visible.length));
+    }
+    return lines.join('\n');
+  }
+
+  String _modelLabel(List<ChannelModelOption> options, ModelRef ref) {
+    for (final option in options) {
+      if (option.ref.providerID == ref.providerID &&
+          option.ref.modelID == ref.modelID) {
+        return option.label;
+      }
+    }
+    return ref.wireName;
   }
 
   Future<void> _stop(
@@ -1010,6 +1155,19 @@ class ChannelConversationEngine {
           : '\n${copy.sessionLabel}：'
                 '${sessionID.length > 12 ? sessionID.substring(0, 12) : sessionID}',
     );
+    if (sessionID != null && sessionID.isNotEmpty) {
+      try {
+        final model = agent.modelFor(sessionID);
+        if (model != null) {
+          buffer.write(
+            '\n${copy.modelLabel}：${_modelLabel(agent.modelOptions, model)}',
+          );
+        }
+      } on Object {
+        // A status line is a convenience; a model lookup failure must not
+        // take the whole /status answer down.
+      }
+    }
     buffer.write(
       '\n${copy.channelNoun}：'
       '${(stateLabel ?? ChannelEngineCopy.stateLabel)(provider.status.state)}',

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../domain/models.dart';
 import 'channel_identity.dart';
 import 'channel_message.dart';
 import 'channel_sessions.dart';
@@ -38,6 +39,25 @@ class ChannelAgentReply {
   final String messageId;
 
   bool get isEmpty => text.trim().isEmpty;
+}
+
+/// One model a channel may switch a conversation to.
+///
+/// The list comes from the app's configured providers: the channel never
+/// invents a model, an endpoint or a credential.
+@immutable
+class ChannelModelOption {
+  const ChannelModelOption({
+    required this.ref,
+    required this.name,
+    required this.providerName,
+  });
+
+  final ModelRef ref;
+  final String name;
+  final String providerName;
+
+  String get label => '$name · $providerName';
 }
 
 /// What the channel layer is allowed to ask of the agent.
@@ -80,4 +100,22 @@ abstract class ChannelAgentPort {
   Future<void> answerPermission(String sessionID, {required bool allow}) async {
     throw UnsupportedError('This app answers permissions in its own UI.');
   }
+
+  /// The chat models this channel can switch to. Empty by default: a channel
+  /// that has no model picker keeps sending `/model` to the agent as text.
+  List<ChannelModelOption> get modelOptions => const [];
+
+  /// The model [sessionID] sends with; the app's default when the session has
+  /// no choice of its own. An empty [sessionID] means "before any session".
+  ModelRef? modelFor(String sessionID) => null;
+
+  /// Switches [sessionID] to [option]. Returns the model now in effect, or
+  /// null when the choice was refused (unknown, disabled, not connected).
+  Future<ModelRef?> selectModelFor(
+    String sessionID,
+    ChannelModelOption option,
+  ) async => null;
+
+  /// Drops the session's own choice and follows the app default again.
+  Future<ModelRef?> resetModelFor(String sessionID) async => null;
 }

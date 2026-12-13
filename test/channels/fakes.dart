@@ -11,6 +11,7 @@ import 'package:opencode_mobile/channels/channel_provider.dart';
 import 'package:opencode_mobile/channels/channel_sessions.dart';
 import 'package:opencode_mobile/channels/channel_tasks.dart';
 import 'package:opencode_mobile/channels/manager/manager_agent.dart';
+import 'package:opencode_mobile/domain/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// A provider that records what it was asked to send and lets a test push
@@ -96,6 +97,13 @@ class FakeAgentPort extends ChannelAgentPort {
   String status = '本机 OpenCode 已连接。';
   int latestReplyCalls = 0;
 
+  /// The models this fake channel offers; empty keeps `/model` an ordinary
+  /// prompt, the way a channel without a picker behaves.
+  final List<ChannelModelOption> modelChoices = [];
+  ModelRef? currentModel;
+  final List<String> selectedModels = [];
+  int modelResets = 0;
+
   @override
   Future<String> sendPrompt(ChannelPromptRequest request) async {
     if (sendError != null) throw sendError!;
@@ -128,6 +136,27 @@ class FakeAgentPort extends ChannelAgentPort {
 
   @override
   bool isBusy(String sessionID) => busy;
+
+  @override
+  List<ChannelModelOption> get modelOptions => modelChoices;
+
+  @override
+  ModelRef? modelFor(String sessionID) => currentModel;
+
+  @override
+  Future<ModelRef?> selectModelFor(
+    String sessionID,
+    ChannelModelOption option,
+  ) async {
+    selectedModels.add(option.ref.wireName);
+    return currentModel = option.ref;
+  }
+
+  @override
+  Future<ModelRef?> resetModelFor(String sessionID) async {
+    modelResets++;
+    return currentModel = null;
+  }
 }
 
 class EngineHarness {

@@ -99,6 +99,14 @@ class TelegramBotBridge extends ChangeNotifier {
     required Future<String?> Function() readLatestReply,
     required String Function() agentStatus,
     required bool Function(String sessionID) isSessionBusy,
+    required List<ChannelModelOption> Function() modelOptions,
+    required ModelRef? Function(String sessionID) modelFor,
+    required Future<ModelRef?> Function(
+      String sessionID,
+      ChannelModelOption option,
+    )
+    selectModel,
+    required Future<ModelRef?> Function(String sessionID) resetModel,
   }) : _preferences = preferences,
        _secureStorage = secureStorage,
        _events = events,
@@ -112,7 +120,11 @@ class TelegramBotBridge extends ChangeNotifier {
        _stopAgent = stopAgent,
        _readLatestReply = readLatestReply,
        _agentStatus = agentStatus,
-       _isSessionBusy = isSessionBusy {
+       _isSessionBusy = isSessionBusy,
+       _modelOptions = modelOptions,
+       _modelFor = modelFor,
+       _selectModel = selectModel,
+       _resetModel = resetModel {
     _inbox = ChannelInbox(preferences: preferences);
     _outbox = ChannelOutbox(preferences: preferences);
   }
@@ -139,6 +151,11 @@ class TelegramBotBridge extends ChangeNotifier {
   final Future<String?> Function() _readLatestReply;
   final String Function() _agentStatus;
   final bool Function(String sessionID) _isSessionBusy;
+  final List<ChannelModelOption> Function() _modelOptions;
+  final ModelRef? Function(String sessionID) _modelFor;
+  final Future<ModelRef?> Function(String sessionID, ChannelModelOption option)
+  _selectModel;
+  final Future<ModelRef?> Function(String sessionID) _resetModel;
 
   late final ChannelInbox _inbox;
   late final ChannelOutbox _outbox;
@@ -538,4 +555,20 @@ class _TelegramAgentPort extends ChannelAgentPort {
 
   @override
   bool isBusy(String sessionID) => _bridge._isSessionBusy(sessionID);
+
+  @override
+  List<ChannelModelOption> get modelOptions => _bridge._modelOptions();
+
+  @override
+  ModelRef? modelFor(String sessionID) => _bridge._modelFor(sessionID);
+
+  @override
+  Future<ModelRef?> selectModelFor(
+    String sessionID,
+    ChannelModelOption option,
+  ) => _bridge._selectModel(sessionID, option);
+
+  @override
+  Future<ModelRef?> resetModelFor(String sessionID) =>
+      _bridge._resetModel(sessionID);
 }

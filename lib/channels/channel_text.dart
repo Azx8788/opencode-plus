@@ -45,6 +45,7 @@ class ChannelCommand {
   static const help = 'help';
   static const start = 'start';
   static const queue = 'queue';
+  static const model = 'model';
 
   /// Parses [text] when it starts with one of [prefixes].
   ///

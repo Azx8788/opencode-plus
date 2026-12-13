@@ -46,6 +46,11 @@ process; start the app again to resume polling.
   existing task.
 - `/queue <text>` runs `<text>` as a new task after the current one finishes. A
   plain message during a run is a supplement to the current task instead.
+- `/model` lists the models the app's configured providers offer and marks the
+  one this conversation uses. `/model <number or name>` switches to one;
+  `/model reset` follows the app's default model again. The choice belongs to
+  the Telegram conversation and is saved with the profile, so a wrong or
+  exhausted model can be replaced without touching the rest of the app.
 - `/start` and `/help` show a short usage message. Other text, including other
   slash commands, is sent to the agent as a prompt.
 - The bot reports that work started, occasionally names a running tool, and
@@ -73,5 +78,6 @@ chunking. `test/telegram_bot_relay_test.dart` runs the shipping bridge against a
 local stand-in for the Bot API: it asserts the webhook is cleared and the menu
 published before the first poll, that a plain message reaches the agent and
 binds its session, that `/status`, `/stop` and `/new` answer correctly, that a
-foreign account is ignored, that a `409` is reported rather than hidden, and
-that agent progress and the finished reply come back to Telegram.
+foreign account is ignored, that `/model` lists, switches and resets, that a
+`409` is reported rather than hidden, and that agent progress and the finished
+reply come back to Telegram.

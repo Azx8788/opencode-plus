@@ -195,6 +195,7 @@ class TelegramProvider extends ChannelProviderBase {
           {'command': 'stop', 'description': '停止当前 Agent 任务'},
           {'command': 'new', 'description': '开始新的 Agent 会话'},
           {'command': 'queue', 'description': '排队下一条 Agent 指令'},
+          {'command': 'model', 'description': '查看或切换当前会话的模型'},
           {'command': 'help', 'description': '显示使用说明'},
         ],
       });

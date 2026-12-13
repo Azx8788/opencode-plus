@@ -356,6 +356,10 @@ class ConnectionController extends ChangeNotifier
     readLatestReply: _readLatestTelegramReply,
     agentStatus: _telegramAgentStatus,
     isSessionBusy: (sessionID) => busySessions.contains(sessionID),
+    modelOptions: _telegramModelOptions,
+    modelFor: _telegramModelFor,
+    selectModel: _telegramSelectModel,
+    resetModel: _telegramResetModel,
   );
 
   /// The two QQ channels. Telegram keeps its own bridge above, but both run on
@@ -1218,12 +1222,19 @@ class ConnectionController extends ChangeNotifier
     await ensureInteractiveSendAllowed(expectedApi: transport);
     final agent = selectedAgent.trim();
     final variant = selectedVariant.trim();
+    // The conversation's own model choice wins over the app default: a model
+    // switched from the Telegram `/model` command must be what actually runs.
+    // On a server that owns the session selection this is the server's word,
+    // not a local guess.
+    final selection = selectionForSession(sessionID);
+    final model = selection.model ?? selectedModel;
+    final modelVariant = selection.model != null ? selection.variant : variant;
     await transport.promptAsync(
       sessionID,
       text: text,
-      model: selectedModel,
+      model: model,
       agent: agent.isEmpty ? null : agent,
-      variant: variant.isEmpty ? null : variant,
+      variant: modelVariant.isEmpty ? null : modelVariant,
     );
     return sessionID;
   }
@@ -1290,9 +1301,71 @@ class ConnectionController extends ChangeNotifier
     if (sessionID == null) {
       return '本机 OpenCode 已连接；尚未绑定会话。打开一个对话，或在 Telegram 发送指令开始新会话。';
     }
+    final model = _telegramModelFor(sessionID);
+    final modelLine = model == null ? '' : '\n模型：${_telegramModelLabel(model)}';
     return busySessions.contains(sessionID)
-        ? '本机 Agent 正在执行任务。'
-        : '本机 OpenCode 已连接；Agent 当前空闲。';
+        ? '本机 Agent 正在执行任务。$modelLine'
+        : '本机 OpenCode 已连接；Agent 当前空闲。$modelLine';
+  }
+
+  /// The models the Telegram conversation may switch between: the same
+  /// enabled chat models the rest of the app offers, never a provider the
+  /// phone has not configured.
+  List<ChannelModelOption> _telegramModelOptions() {
+    final providers = {
+      for (final provider in catalog?.providers ?? const <CatalogProvider>[])
+        provider.id: presentedProviderRouteName(provider.id, provider.name),
+    };
+    return [
+      for (final model in channelManagerModels)
+        ChannelModelOption(
+          ref: ModelRef(providerID: model.providerID, modelID: model.id),
+          name: model.name,
+          providerName: providers[model.providerID] ?? model.providerID,
+        ),
+    ];
+  }
+
+  String _telegramModelLabel(ModelRef ref) {
+    for (final option in _telegramModelOptions()) {
+      if (option.ref.providerID == ref.providerID &&
+          option.ref.modelID == ref.modelID) {
+        return option.label;
+      }
+    }
+    return ref.wireName;
+  }
+
+  /// What the next Telegram prompt will use: the conversation's own choice
+  /// when it has one, the app default otherwise.
+  ModelRef? _telegramModelFor(String sessionID) {
+    if (sessionID.isEmpty) return selectedModel;
+    return selectionForSession(sessionID).model ?? selectedModel;
+  }
+
+  Future<ModelRef?> _telegramSelectModel(
+    String sessionID,
+    ChannelModelOption option,
+  ) async {
+    final ref = option.ref.normalized;
+    final available = channelManagerModels.any(
+      (model) => model.providerID == ref.providerID && model.id == ref.modelID,
+    );
+    if (!available) return null;
+    if (sessionID.isEmpty) {
+      await selectModel(ref);
+      return selectedModel;
+    }
+    await selectModelForSession(sessionID, ref);
+    return _telegramModelFor(sessionID);
+  }
+
+  Future<ModelRef?> _telegramResetModel(String sessionID) async {
+    final fallback = selectedModel;
+    if (fallback == null) return null;
+    if (sessionID.isEmpty) return fallback;
+    await resetModelForSession(sessionID);
+    return _telegramModelFor(sessionID);
   }
 
   // ------------------------------------------------------------ QQ channels
