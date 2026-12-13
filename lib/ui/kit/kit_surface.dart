@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../application_theme_design.dart';
 import '../theme_roles.dart';
+import 'glass/lucent.dart';
 import 'kit_effects.dart';
 import 'kit_surface_look.dart';
 import 'kit_text.dart';
@@ -283,6 +285,17 @@ Widget kitSurfaceMaterial(
   bool selected = false,
   bool clip = true,
 }) {
+  if (role == KitSurfaceRole.content &&
+      level == KitSurfaceLevel.surface1 &&
+      !inset &&
+      !selected &&
+      clip &&
+      shape is RoundedRectangleBorder &&
+      ApplicationThemeDesign.isLucent(context) &&
+      !LucentPanel.hosts(context) &&
+      fill == KitTokens.of(context).roles.surface1) {
+    return LucentPanel(radius: shape.borderRadius, child: child);
+  }
   final style = KitSurfaceLook.styleOf(context);
   final solid = KitSurfaceLook.isPlain(context);
   final surfaceRole =

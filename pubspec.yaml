@@ -1,7 +1,7 @@
 name: opencode_mobile
 description: "OpenCode Plus - Android-only (arm64) coding-agent client that runs agents in its own Linux."
 publish_to: "none"
-version: 0.3.49+58
+version: 0.3.50+59
 
 environment:
   sdk: ^3.10.0
@@ -142,6 +142,11 @@ flutter:
     # through OpenCode's terminal API (lib/state/computer_usage_source.dart).
     - tool/quota/read_once.mjs
   fonts:
+    # Complete CJK sans, bundled for offline Lucent titles, words and
+    # answers. SIL OFL 1.1, LICENSES/OFL-NotoSansSC.txt.
+    - family: AppThemeSans
+      fonts:
+        - asset: assets/fonts/noto-sans-sc/NotoSansSC-Variable.ttf
     # Complete CJK serif, bundled for offline titles and answers in App theme.
     # SIL OFL 1.1, LICENSES/OFL-NotoSerifSC.txt.
     - family: AppThemeSerif

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../theme_roles.dart';
 import '../application_theme_design.dart';
+import 'glass/lucent.dart';
 import 'kit_effects.dart';
 import 'kit_motion.dart';
 import 'kit_text_halo.dart';
@@ -281,7 +282,9 @@ class _KitLiveBackgroundState extends State<KitLiveBackground>
         fit: StackFit.passthrough,
         children: [
           Positioned.fill(
-            child: !paint
+            child: ApplicationThemeDesign.isLucent(context)
+                ? const LucentAir()
+                : !paint
                 ? const SizedBox.shrink()
                 : ExcludeSemantics(
                     child: RepaintBoundary(

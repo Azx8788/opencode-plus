@@ -24,6 +24,13 @@ table says so with a dash rather than inventing an owner.
 
 ## Bundled components
 
+### Noto Sans SC
+
+Lucent uses the complete, unmodified Noto Sans SC variable font from Google
+Fonts, `ofl/notosanssc/NotoSansSC[wght].ttf` at commit
+`a85815a42757630ce188fdad368c2dfc444d4773`. Distributed under the SIL Open
+Font License 1.1; see `LICENSES/OFL-NotoSansSC.txt`.
+
 ### Noto Serif SC
 
 The complete Noto Serif SC variable font is bundled for the application theme's

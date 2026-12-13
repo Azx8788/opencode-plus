@@ -263,6 +263,7 @@ class _KitComposerLayerState extends State<_KitComposerLayer> {
   /// Whether glass may show here at all ([KitFrost.strengthOf]), read in
   /// build for the header measure after the frame.
   bool _frostAllowed = false;
+  bool _headerGlass = false;
 
   KitFrostHeaderHost? _host;
   final KitFrostTopClaim _claim = KitFrostTopClaim();
@@ -345,7 +346,7 @@ class _KitComposerLayerState extends State<_KitComposerLayer> {
     final host = _host;
     var extend = 0.0;
     if (host != null &&
-        _frostAllowed &&
+        _headerGlass &&
         !host.loading &&
         KitFrostHeader.honoured(_claim)) {
       final me = context.findRenderObject();
@@ -430,6 +431,7 @@ class _KitComposerLayerState extends State<_KitComposerLayer> {
     final inherited = KitBottomInset.of(context).bottom;
     final strength = KitFrost.strengthOf(context);
     _frostAllowed = strength != null;
+    _headerGlass = _frostAllowed || LucentLens.allowsBlur(context);
     final radius = KitLayout.windowOf(context).isWide
         ? tokens.composerRadiusWide
         : tokens.composerRadius;

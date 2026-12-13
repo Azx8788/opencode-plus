@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'glass/lucent.dart';
 import 'kit_frost.dart';
 import 'kit_tokens.dart';
 
@@ -170,13 +171,27 @@ class _KitFrostHeaderFrame extends StatelessWidget {
         GlassChoiceStore.choice,
       ]),
       child: KeyedSubtree(key: host.barKey, child: bar),
-      builder: (context, bar) => KitFrost(
-        role: KitFrostRole.header,
-        strength: KitFrost.strengthOf(context),
-        shown: host.extendUp.value > 0 && host.under.value,
-        tint: tokens.roles.ground,
-        paneInsets: EdgeInsets.only(top: -extendTop),
-        child: bar!,
+      builder: (context, bar) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            top: -extendTop,
+            child:
+                host.extendUp.value > 0 &&
+                    host.under.value &&
+                    LucentLens.allowsBlur(context)
+                ? const LucentScrollEdge()
+                : const SizedBox.shrink(),
+          ),
+          KitFrost(
+            role: KitFrostRole.header,
+            strength: KitFrost.strengthOf(context),
+            shown: host.extendUp.value > 0 && host.under.value,
+            tint: tokens.roles.ground,
+            paneInsets: EdgeInsets.only(top: -extendTop),
+            child: bar!,
+          ),
+        ],
       ),
     );
     return KitFrostHeader.scope(

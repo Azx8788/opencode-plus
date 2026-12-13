@@ -337,7 +337,9 @@ class _SettingsGroupBodyState extends State<_SettingsGroupBody> {
         row(
           'settings-application-theme',
           value: controller.store.appPreferences.value.applicationTheme.enabled
-              ? ApplicationThemeWords.of(context).name
+              ? ApplicationThemeWords.of(context).name(
+                  controller.store.appPreferences.value.applicationTheme.theme,
+                )
               : ApplicationThemeWords.of(context).off,
         ),
         row(

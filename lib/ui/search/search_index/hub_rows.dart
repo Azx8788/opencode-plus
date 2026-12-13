@@ -404,9 +404,10 @@ extension _IndexHubRows on _IndexBuild {
         id: 'settings-application-theme',
         kind: SearchEntryKind.hubRow,
         group: SettingsGroup.thisApp,
-        icon: AppIconography.appearance,
+        icon: AppIconography.layers,
         title: ApplicationThemeWords(l10n.localeName.startsWith('zh')).title,
-        keywords: 'Claude 应用主题 主题 宋体 象牙 app theme serif ivory',
+        keywords:
+            '澄光 无衬线 Lucent glass sans Claude 应用主题 主题 宋体 象牙 app theme serif ivory',
         pages: const ['application-theme-settings'],
         open: _screen(
           (scope) => ApplicationThemeScreen(

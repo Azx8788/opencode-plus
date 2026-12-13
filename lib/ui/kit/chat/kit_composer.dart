@@ -14,6 +14,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../app_iconography.dart';
 import '../../application_theme_design.dart';
 import '../glass/kit_glass.dart';
+import '../glass/lucent.dart';
 import '../kit_bottom_inset.dart';
 import '../kit_buttons.dart';
 import '../kit_chip.dart';
@@ -535,7 +536,11 @@ class _KitComposerState extends State<KitComposer> {
                 borderRadius: BorderRadius.circular(radius),
                 shadow: true,
                 child: Padding(
-                  padding: EdgeInsets.all(tokens.space1),
+                  padding: EdgeInsets.all(
+                    ApplicationThemeDesign.isLucent(context)
+                        ? 2
+                        : tokens.space1,
+                  ),
                   child: KitSwap(
                     pace: KitPace.standard,
                     alignment: AlignmentDirectional.bottomCenter,

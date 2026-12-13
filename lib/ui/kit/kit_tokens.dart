@@ -819,6 +819,8 @@ class KitTokens extends ThemeExtension<KitTokens> {
       );
     }
 
+    final lucent = design?.lucent ?? false;
+    final paper = design != null && !lucent;
     return KitTokens(
       roles: r,
       space1: 4,
@@ -832,8 +834,16 @@ class KitTokens extends ThemeExtension<KitTokens> {
       panelSurface: r.surface2,
       sideSheetSurface: r.surface2,
       scrim: r.scrim,
-      sheetRadius: design != null ? 18 : 30,
-      panelRadius: design != null ? 18 : 24,
+      sheetRadius: lucent
+          ? 28
+          : paper
+          ? 18
+          : 30,
+      panelRadius: lucent
+          ? 26
+          : paper
+          ? 18
+          : 24,
       sheetElevation: 0,
       panelElevation: 0,
       sideSheetElevation: 0,
@@ -843,7 +853,7 @@ class KitTokens extends ThemeExtension<KitTokens> {
       handleHeight: 22,
       muted: r.text2,
       detailsSurface: r.isDark ? r.surface1 : r.ground,
-      detailsRadius: 14,
+      detailsRadius: lucent ? 12 : 14,
       markSize: 44,
       markIconSize: 22,
       markTintAlpha: .16,
@@ -858,32 +868,67 @@ class KitTokens extends ThemeExtension<KitTokens> {
       typedName: role(KitTextRole.mono, r.text1),
       accent: r.accent,
       minTarget: 48,
-      smallIconSize: 20,
-      panelCornerRadius: 18,
-      cardRadius: design != null ? 18 : 22,
-      buttonRadius: design != null ? 28 : 14,
-      buttonHeight: 52,
-      iconTileSize: 28,
-      iconTileRadius: design != null ? 10 : 9,
-      codeRadius: 14,
-      composerRadius: design != null ? 28 : 26,
-      composerRadiusWide: design != null ? 28 : 18,
-      rowHeight: design != null ? 54 : 56,
+      smallIconSize: lucent ? 18 : 20,
+      panelCornerRadius: lucent ? 26 : 18,
+      panelInner: lucent ? 14 : panelPadding,
+      cardRadius: lucent
+          ? 26
+          : paper
+          ? 18
+          : 22,
+      buttonRadius: lucent
+          ? 27
+          : paper
+          ? 28
+          : 14,
+      buttonHeight: lucent ? 54 : 52,
+      iconTileSize: lucent ? 32 : 28,
+      iconTileRadius: paper ? 10 : 9,
+      codeRadius: lucent ? 16 : 14,
+      composerRadius: paper ? 28 : 26,
+      composerRadiusWide: lucent
+          ? 26
+          : paper
+          ? 28
+          : 18,
+      rowHeight: paper ? 54 : 56,
       rowHeightTwoLine: 64,
-      gutter: design != null ? 20 : 16,
-      sectionGap: design != null ? 32 : 24,
+      gutter: paper ? 20 : 16,
+      sectionGap: lucent
+          ? 28
+          : paper
+          ? 32
+          : 24,
       labelGap: 8,
       navHeight: 60,
-      navRadius: 22,
+      navRadius: lucent ? 30 : 22,
       rowTitle: role(KitTextRole.rowTitle, r.text1),
       rowSupporting: role(KitTextRole.secondary, r.text2),
-      rowValue: role(KitTextRole.secondary, r.text3),
+      rowValue: lucent
+          ? role(
+              KitTextRole.label,
+              r.text2,
+            ).copyWith(fontWeight: FontWeight.w400)
+          : role(KitTextRole.secondary, r.text3),
       sectionLabel: role(KitTextRole.label, r.text2),
       cardCaption: role(KitTextRole.caption, r.attention),
       cardTitle: role(KitTextRole.headline, r.text1),
-      bubbleCorner: design != null ? 18 : bubbleRadius,
-      bubbleTailCorner: design != null ? 18 : bubbleTailRadius,
-      fieldCorner: design != null ? 18 : fieldRadius,
+      bubbleCorner: lucent
+          ? 22
+          : paper
+          ? 18
+          : bubbleRadius,
+      bubbleTailCorner: lucent
+          ? 22
+          : paper
+          ? 18
+          : bubbleTailRadius,
+      fieldCorner: lucent
+          ? 16
+          : paper
+          ? 18
+          : fieldRadius,
+      popoverCorner: lucent ? 22 : popoverRadius,
     );
   }
 

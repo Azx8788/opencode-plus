@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../app_theme.dart';
+import '../application_theme_design.dart';
 import 'glass/kit_glass.dart';
 import 'kit_screen.dart';
 import 'kit_bidi.dart';
@@ -387,6 +388,7 @@ class KitTopBar extends StatelessWidget {
 
     Widget exitButton(IconData icon, String label) => KitIconButton(
       key: exitKey,
+      round: ApplicationThemeDesign.isLucent(context),
       icon: icon,
       tooltip: label,
       onPressed: leave,
@@ -513,6 +515,17 @@ class KitTopBar extends StatelessWidget {
         );
       },
     );
+    if (ApplicationThemeDesign.isLucent(context)) {
+      return Padding(
+        padding: EdgeInsetsDirectional.only(
+          start: resolved == KitTopBarExit.back ? 14 : 4,
+          end: 14,
+          top: tokens.space2,
+          bottom: tokens.space1,
+        ),
+        child: bar,
+      );
+    }
     if (toolbar) {
       // On PC the bar is the pane's toolbar: flat on the ground with a
       // hairline below. It paints no ground of its own: the page's live
@@ -886,7 +899,7 @@ class _KitTopBarActions extends StatelessWidget {
     );
   }
 
-  static Widget _icon(KitAction action) {
+  static Widget _icon(BuildContext context, KitAction action) {
     final copyText = action.copyText;
     if (copyText != null) {
       return KitIconButton.copy(
@@ -899,6 +912,7 @@ class _KitTopBarActions extends StatelessWidget {
     }
     return KitIconButton(
       key: action.key,
+      round: ApplicationThemeDesign.isLucent(context),
       icon: action.icon!,
       tooltip: action.label,
       onPressed: action.onPressed,
@@ -1014,7 +1028,7 @@ class _KitTopBarActions extends StatelessWidget {
           KitPresence(
             key: ValueKey('kit-top-bar-presence:${action.label}'),
             show: action.visible,
-            child: Padding(padding: gap(action), child: _icon(action)),
+            child: Padding(padding: gap(action), child: _icon(context, action)),
           ),
       if (accessory != null)
         KitPresence(
@@ -1026,6 +1040,7 @@ class _KitTopBarActions extends StatelessWidget {
         Builder(
           builder: (anchor) => KitIconButton(
             key: menuKey,
+            round: ApplicationThemeDesign.isLucent(context),
             icon: AppIconography.more,
             tooltip: menuLabel ?? l10n.kitMore,
             onPressed: () => showKitMenu(
@@ -1197,7 +1212,9 @@ class KitShellControls extends StatelessWidget {
             SizedBox(width: tokens.space2),
             Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: tokens.space4,
+              spacing: ApplicationThemeDesign.isLucent(context)
+                  ? tokens.space1
+                  : tokens.space4,
               children: tools,
             ),
           ],

@@ -44,9 +44,7 @@ extension _ConnectionControllerWidgets on ConnectionController {
         ApplicationThemeBrightness.light => Brightness.light,
         ApplicationThemeBrightness.dark => Brightness.dark,
       };
-      final roles = brightness == Brightness.dark
-          ? ClaudeTheme.dark
-          : ClaudeTheme.light;
+      final roles = applicationThemeRoles(application.theme, brightness);
       return {
         'background': roles.ground.toARGB32(),
         'text': roles.text1.toARGB32(),

@@ -7,8 +7,9 @@ import '../../../state/app_preferences.dart';
 import '../../../state/application_theme.dart';
 import '../../app_theme.dart';
 import '../../application_theme_design.dart';
+import '../../application_themes.dart';
+import '../../kit/glass/lucent.dart';
 import '../../kit/kit.dart';
-import '../../theme_claude.dart';
 
 class ApplicationThemeWords {
   const ApplicationThemeWords(this.zh);
@@ -18,14 +19,17 @@ class ApplicationThemeWords {
       );
   final bool zh;
   String get title => zh ? '应用主题' : 'App theme';
-  String get name => zh ? 'Claude主题' : 'Claude theme';
+  String name(ApplicationThemeId id) => switch (id) {
+    ApplicationThemeId.claude => zh ? 'Claude 主题' : 'Claude theme',
+    ApplicationThemeId.lucent => zh ? '澄光' : 'Lucent',
+  };
   String get appearance => zh ? '外观' : 'Appearance';
   String get paused => zh ? '已暂停' : 'Paused';
   String get off => zh ? '未启用' : 'Not in use';
   String get useAppearance => zh ? '切换到外观' : 'Use Appearance';
-  String get held => zh
-      ? '正在使用Claude主题。外观、玻璃效果和应用字体已暂停，原设置已保留。明暗、字号和动画请在应用主题中调整。'
-      : 'Claude theme is active. Appearance, glass effects and app fonts are paused; your choices are kept. Adjust brightness, text size and motion in App theme.';
+  String held(ApplicationThemeId id) => zh
+      ? '正在使用「${name(id)}」。外观和应用字体已暂停，原设置已保留。请在应用主题中调整明暗、字号和动画。'
+      : '${name(id)} is active. Appearance and app fonts are paused. Your choices are saved. Adjust brightness, text size and motion in App theme.';
 }
 
 /// An explicit choice of visual owner. Each profile keeps its own comfort
@@ -66,6 +70,13 @@ class _ApplicationThemeScreenState extends State<ApplicationThemeScreen> {
       final copy = AppLocalizations.of(context);
       final kit = KitTokens.of(context);
       final gap = SizedBox(height: kit.sectionGap);
+      final brightness = switch (value.brightness) {
+        ApplicationThemeBrightness.system => MediaQuery.platformBrightnessOf(
+          context,
+        ),
+        ApplicationThemeBrightness.light => Brightness.light,
+        ApplicationThemeBrightness.dark => Brightness.dark,
+      };
       return KitScreen(
         topBar: KitTopBar(title: words.title),
         width: KitScreenWidth.reading,
@@ -75,51 +86,62 @@ class _ApplicationThemeScreenState extends State<ApplicationThemeScreen> {
           children: [
             KitText(
               words.zh
-                  ? '选择一套完整的界面。'
-                  : 'A considered look, from page to reply.',
-              role: KitTextRole.title,
-            ),
-            SizedBox(height: kit.space3),
-            KitText(
-              words.zh
-                  ? '应用主题与外观二选一，分别保存。主题的字体、配色和版式统一生效。'
-                  : 'App theme and Appearance are separate choices. A theme owns its typography, palette and layout.',
+                  ? '选择主题后，外观和应用字体会暂停。切回外观即可恢复原设置。'
+                  : 'A theme pauses your custom appearance and fonts. Choose Appearance to restore them.',
               role: KitTextRole.secondary,
-            ),
-            gap,
-            _ThemePreview(
-              brightness: switch (value.brightness) {
-                ApplicationThemeBrightness.system =>
-                  MediaQuery.platformBrightnessOf(context),
-                ApplicationThemeBrightness.light => Brightness.light,
-                ApplicationThemeBrightness.dark => Brightness.dark,
-              },
             ),
             SizedBox(height: kit.space4),
             IgnorePointer(
               ignoring: _saving,
-              child: KitChoiceList<VisualMode>.single(
-                semanticsLabel: words.title,
-                selected: value.mode,
-                onSelected: (mode) =>
-                    unawaited(_save(value.copyWith(mode: mode))),
-                choices: [
-                  KitChoice(
-                    key: const ValueKey('visual-mode-appearance'),
-                    value: VisualMode.appearance,
-                    title: words.appearance,
-                    supporting: words.zh
-                        ? '使用自定义外观与应用字体'
-                        : 'Use your custom appearance and app font',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  KitRowGroup(
+                    margin: EdgeInsets.zero,
+                    children: [
+                      KitRow(
+                        key: const ValueKey('visual-mode-appearance'),
+                        leading: KitRow.icon(
+                          context,
+                          AppIconography.appearance,
+                        ),
+                        title: words.appearance,
+                        supporting: TextSpan(
+                          text: words.zh
+                              ? '自定义配色、布局与字体'
+                              : 'Your colours, layout and fonts',
+                        ),
+                        supportingMaxLines: 3,
+                        trailing: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 12),
+                          child: _SelectionMark(selected: !value.enabled),
+                        ),
+                        selected: !value.enabled,
+                        onTap: () => unawaited(
+                          _save(value.copyWith(mode: VisualMode.appearance)),
+                        ),
+                      ),
+                    ],
                   ),
-                  KitChoice(
-                    key: const ValueKey('visual-mode-theme'),
-                    value: VisualMode.applicationTheme,
-                    title: words.name,
-                    supporting: words.zh
-                        ? '暖象牙纸面 · 宋体标题与回答 · 墨色操作'
-                        : 'Ivory paper · Serif titles and answers · Ink actions',
-                  ),
+                  for (final id in [
+                    ApplicationThemeId.lucent,
+                    ApplicationThemeId.claude,
+                  ]) ...[
+                    SizedBox(height: kit.space3),
+                    _ThemePreview(
+                      id: id,
+                      brightness: brightness,
+                      selected: value.enabled && value.theme == id,
+                      onTap: () => unawaited(
+                        _save(
+                          value.copyWith(
+                            mode: VisualMode.applicationTheme,
+                            theme: id,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -129,10 +151,7 @@ class _ApplicationThemeScreenState extends State<ApplicationThemeScreen> {
                 tone: AppStatusTone.failure,
               ),
             if (value.enabled) ...[
-              gap,
-              KitText(words.held, role: KitTextRole.secondary),
-              gap,
-              KitSectionLabel(words.zh ? '明暗' : 'Brightness'),
+              KitSectionLabel.inline(words.zh ? '明暗' : 'Brightness'),
               _choices<ApplicationThemeBrightness>(
                 keyName: 'theme-brightness',
                 label: words.zh ? '明暗' : 'Brightness',
@@ -146,14 +165,7 @@ class _ApplicationThemeScreenState extends State<ApplicationThemeScreen> {
                 },
                 onSelected: (v) => _save(value.copyWith(brightness: v)),
               ),
-              KitText(
-                words.zh
-                    ? '浅色遵循参考规范，深色为暖灰适配。'
-                    : 'Light follows the reference; dark is a warm-charcoal adaptation.',
-                role: KitTextRole.secondary,
-              ),
-              gap,
-              KitSectionLabel(copy.textSizeTitle),
+              KitSectionLabel.inline(copy.textSizeTitle),
               _choices<KitTextSize>(
                 keyName: 'theme-text-size',
                 label: copy.textSizeTitle,
@@ -167,8 +179,7 @@ class _ApplicationThemeScreenState extends State<ApplicationThemeScreen> {
                 },
                 onSelected: (v) => _save(value.copyWith(textSize: v)),
               ),
-              gap,
-              KitSectionLabel(words.zh ? '动画' : 'Motion'),
+              KitSectionLabel.inline(words.zh ? '动画' : 'Motion'),
               _choices<KitMotionLevel>(
                 keyName: 'theme-motion',
                 label: words.zh ? '动画' : 'Motion',
@@ -197,12 +208,16 @@ class _ApplicationThemeScreenState extends State<ApplicationThemeScreen> {
                 ],
               ),
               gap,
-              KitText(
-                words.zh
-                    ? '字体随主题固定：中文标题与回答使用内置 Noto Serif SC，按钮与标签使用无衬线，代码使用等宽字体。系统文字缩放与减少动画仍然生效。'
-                    : 'Typography belongs to the theme: bundled Noto Serif SC for titles and answers, sans for controls, mono for code. System text scaling and reduced motion still apply.',
-                role: KitTextRole.secondary,
-              ),
+              KitText(switch (value.theme) {
+                ApplicationThemeId.lucent =>
+                  words.zh
+                      ? '澄光使用内置 Noto Sans SC，代码使用等宽字体。系统文字缩放和减少动画仍然生效。'
+                      : 'Lucent uses bundled Noto Sans SC and monospace code. System text scaling and reduced motion still apply.',
+                ApplicationThemeId.claude =>
+                  words.zh
+                      ? '标题与回答使用内置 Noto Serif SC，代码使用等宽字体。系统文字缩放和减少动画仍然生效。'
+                      : 'Titles and answers use bundled Noto Serif SC, code stays monospace. System text scaling and reduced motion still apply.',
+              }, role: KitTextRole.secondary),
             ],
           ],
         ),
@@ -219,89 +234,146 @@ class _ApplicationThemeScreenState extends State<ApplicationThemeScreen> {
     required Future<void> Function(T) onSelected,
   }) => IgnorePointer(
     ignoring: _saving,
-    child: KitChoiceList<T>.single(
+    child: KitSegmented<T>(
       semanticsLabel: label,
       selected: selected,
-      choices: [
+      segments: [
         for (final v in values)
-          KitChoice(
+          KitSegment(
             key: ValueKey('$keyName-${v.name}'),
             value: v,
-            title: labelOf(v),
+            label: labelOf(v),
           ),
       ],
-      onSelected: (v) => unawaited(onSelected(v)),
+      onChanged: (v) => unawaited(onSelected(v)),
     ),
   );
 }
 
+class _SelectionMark extends StatelessWidget {
+  const _SelectionMark({required this.selected});
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = KitTokens.of(context).roles;
+    return SizedBox.square(
+      dimension: 24,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: selected ? r.accent : null,
+          border: selected ? null : Border.all(color: r.text3),
+        ),
+        child: selected
+            ? Icon(AppIconography.check, size: 16, color: r.onAccent)
+            : null,
+      ),
+    );
+  }
+}
+
 class _ThemePreview extends StatelessWidget {
-  const _ThemePreview({required this.brightness});
+  const _ThemePreview({
+    required this.id,
+    required this.brightness,
+    required this.selected,
+    required this.onTap,
+  });
+  final ApplicationThemeId id;
   final Brightness brightness;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final words = ApplicationThemeWords.of(context);
-    final theme = ClaudeTheme.build(brightness);
+    final theme = buildApplicationTheme(id, brightness);
     final r = ThemeRoles.resolve(theme);
+    final tokens = theme.extension<KitTokens>()!;
+    final lucent = id == ApplicationThemeId.lucent;
+    final radius = BorderRadius.circular(tokens.cardRadius);
+    final description = lucent
+        ? (words.zh ? '冷灰底色 · 无衬线' : 'Cool grey · Sans')
+        : (words.zh ? '暖象牙纸面 · 宋体' : 'Ivory paper · Serif');
     return Theme(
       data: theme,
       child: KitEffectsScope(
         effects: const ApplicationThemeSettings().effects,
-        child: Container(
-          key: const ValueKey('claude-theme-preview'),
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: r.ground,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: r.hairline),
+        child: KitTappable(
+          tappableKey: ValueKey(
+            lucent ? 'visual-mode-lucent' : 'visual-mode-theme',
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          label: '${words.name(id)}, $description',
+          selected: selected,
+          onTap: onTap,
+          shape: KitShape.card,
+          child: ExcludeSemantics(
+            child: Container(
+              key: ValueKey('${id.name}-theme-preview'),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(color: r.ground, borderRadius: radius),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(
+                  color: selected ? r.accent : r.hairline,
+                  width: selected ? 1.5 : 1,
+                ),
+              ),
+              child: Stack(
                 children: [
-                  // A plain square, not a brand mark or a radial spark.
-                  Container(
-                    width: 7,
-                    height: 7,
-                    color: ApplicationThemeDesign.clay,
-                  ),
-                  const SizedBox(width: 8),
-                  const Flexible(
-                    child: KitText('OpenCode Plus', role: KitTextRole.caption),
+                  if (lucent) const Positioned.fill(child: LucentAir()),
+                  Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: KitText(
+                                words.name(id),
+                                role: KitTextRole.title,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _SelectionMark(selected: selected),
+                          ],
+                        ),
+                        KitText(description, role: KitTextRole.caption),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: lucent ? r.surface1 : r.surface3,
+                              borderRadius: BorderRadius.circular(
+                                tokens.bubbleCorner,
+                              ),
+                            ),
+                            child: KitText(
+                              words.zh ? '下一步做什么？' : 'What’s next?',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ApplicationThemeProse(
+                          child: KitText(
+                            words.zh
+                                ? '先看看刚改过的文件。'
+                                : 'Let’s review the changed files.',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 22),
-              KitText(
-                words.zh ? '把想法，\n慢慢写成作品。' : 'Make room\nfor your next idea.',
-                role: KitTextRole.largeTitle,
-              ),
-              const SizedBox(height: 22),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: r.surface3,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: KitText(words.zh ? '从哪里开始？' : 'Where shall we start?'),
-                ),
-              ),
-              const SizedBox(height: 16),
-              ApplicationThemeProse(
-                child: KitText(
-                  words.zh
-                      ? '从一个小问题开始。一起梳理思路，再把下一步写清楚。'
-                      : 'Start with one small question. We can untangle the idea, then write the next step together.',
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -357,7 +429,7 @@ class _ApplicationThemeHeldScreenState
       body: ListView(
         padding: KitScreen.padding(context),
         children: [
-          KitText(words.held),
+          KitText(words.held(widget.preferences.value.applicationTheme.theme)),
           SizedBox(height: tokens.sectionGap),
           KitButton.primary(
             key: const ValueKey('restore-appearance'),

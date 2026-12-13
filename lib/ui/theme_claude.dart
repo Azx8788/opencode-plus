@@ -1,16 +1,10 @@
 import 'package:flutter/material.dart';
 
-import 'app_theme.dart';
-import 'application_theme_design.dart';
+import 'theme_roles.dart';
 
 /// Inspired by the supplied paper/ink design language. This theme contains no
 /// brand mark, spark, illustration, or source product content.
 abstract final class ClaudeTheme {
-  static ThemeData build(Brightness brightness) => AppTheme.fromRoles(
-    brightness == Brightness.light ? light : dark,
-    design: const ApplicationThemeDesign(),
-  );
-
   static const light = ThemeRoles(
     brightness: Brightness.light,
     ground: Color(0xFFFAF9F5),

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../app_iconography.dart';
+import '../application_theme_design.dart';
+import 'glass/lucent.dart';
 import 'kit_bidi.dart';
 import 'kit_copy.dart';
 import 'kit_ink_layer.dart';
@@ -285,6 +287,7 @@ class _KitIconButtonState extends State<KitIconButton>
     final active = !widget.working && (_isCopy || widget.onPressed != null);
     final tooltipText = widget.tooltip ?? l10n.kitCopy;
     final still = KitMotion.reduced(context);
+    final lens = widget.round && ApplicationThemeDesign.isLucent(context);
 
     final Color glyphColor;
     if (!active && !_isCopy) {
@@ -332,7 +335,7 @@ class _KitIconButtonState extends State<KitIconButton>
           builder: (context, color, _) => Icon(
             key: const ValueKey('kit-icon-button-icon'),
             widget.icon,
-            size: widget.size,
+            size: lens ? 20 : widget.size,
             color: color,
           ),
         ),
@@ -409,6 +412,23 @@ class _KitIconButtonState extends State<KitIconButton>
     // the press layer's clip, so its shadow is whole.
     Widget surface(Widget child) => !widget.round
         ? child
+        : lens
+        ? Stack(
+            children: [
+              Positioned.fill(
+                left: 2,
+                top: 2,
+                right: 2,
+                bottom: 2,
+                child: LucentLens(
+                  pressed: _press.shown,
+                  radius: BorderRadius.circular(22),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+              child,
+            ],
+          )
         : kitSurfaceBox(
             key: const ValueKey('kit-icon-button-round'),
             style: KitSurfaceLook.styleOf(context),

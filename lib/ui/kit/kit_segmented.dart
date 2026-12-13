@@ -4,6 +4,7 @@ import 'package:intl/intl.dart' show NumberFormat;
 
 import '../app_iconography.dart';
 import '../application_theme_design.dart';
+import 'glass/lucent.dart';
 import 'kit_choice_list.dart';
 import 'kit_divider.dart';
 import 'kit_ink_layer.dart';
@@ -651,7 +652,12 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
     // Paper's inverted ink).
     final quiet = style == KitSurfaceStyle.solid;
     final paper = ApplicationThemeDesign.active(context);
-    final step = paper || roles.isDark ? roles.surface3 : roles.surface2;
+    final lucent = ApplicationThemeDesign.isLucent(context);
+    final step = lucent
+        ? roles.accent.withValues(alpha: .92)
+        : paper || roles.isDark
+        ? roles.surface3
+        : roles.surface2;
     final indicatorRadius = BorderRadius.circular(tokens.buttonRadius - inset);
     final indicator = kitSurfaceBox(
       style: style,
@@ -674,7 +680,7 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
       child: const SizedBox.expand(),
     );
     final trackRadius = BorderRadius.circular(tokens.buttonRadius);
-    return SizedBox(
+    final track = SizedBox(
       // The track is taller by its hairline on each side so a segment never
       // shrinks under [KitTokens.minTarget] (A11Y-3); the segments sit inside
       // that hairline in every style.
@@ -685,9 +691,13 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
         decoration: KitSurfaceLook.decorate(
           context,
           solid: BoxDecoration(
-            color: paper ? roles.ground : roles.surface1,
+            color: lucent
+                ? Colors.transparent
+                : paper
+                ? roles.ground
+                : roles.surface1,
             borderRadius: trackRadius,
-            border: paper
+            border: paper || lucent
                 ? null
                 : Border.all(
                     color: roles.hairline,
@@ -774,6 +784,7 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
         ),
       ),
     );
+    return lucent ? LucentLens(radius: trackRadius, child: track) : track;
   }
 
   /// The tall track's height: the icon, a small gap and one line of the
@@ -820,8 +831,10 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
     );
     final iconSize = tokens.iconSize(context, tokens.smallIconSize);
     // Solid's chosen segment is a neutral step: text1 words, accent check.
-    final quiet = KitSurfaceLook.styleOf(context) == KitSurfaceStyle.solid;
-    final tone = !enabled
+    final lucent = ApplicationThemeDesign.isLucent(context);
+    final quiet =
+        !lucent && KitSurfaceLook.styleOf(context) == KitSurfaceStyle.solid;
+    final tone = !enabled && !(lucent && isSelected)
         ? KitTextTone.tertiary
         : isSelected
         ? (quiet ? KitTextTone.primary : KitTextTone.onAccent)
@@ -834,7 +847,7 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
       color: roles.accent,
       selected: true,
     );
-    final Color color = !enabled
+    final Color color = !enabled && !(lucent && isSelected)
         ? roles.text3
         : isSelected
         ? chosenInk
@@ -877,7 +890,7 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
             children: [
               // fitLabels: the words stay centred; only the chosen one
               // shows its check (each width already has room for it).
-              if (!_part.fitLabels || isSelected)
+              if ((!lucent && !_part.fitLabels) || isSelected)
                 AnimatedOpacity(
                   opacity: isSelected ? 1 : 0,
                   duration: reduced ? Duration.zero : KitMotion.quick,
@@ -887,7 +900,7 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
                     child: Icon(
                       AppIconography.check,
                       size: iconSize,
-                      color: !enabled
+                      color: !enabled && !lucent
                           ? roles.text3
                           : quiet
                           ? roles.accent
@@ -906,11 +919,12 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
                   segment.label,
                   maxLines: 1,
                   softWrap: false,
-                  style: KitText.styleOf(
-                    context,
-                    KitTextRole.label,
-                    tone: tone,
-                  ),
+                  style: KitText.styleOf(context, KitTextRole.label, tone: tone)
+                      .copyWith(
+                        fontWeight: isSelected && lucent
+                            ? FontWeight.w600
+                            : null,
+                      ),
                 ),
               ),
               if (count != null) ...[

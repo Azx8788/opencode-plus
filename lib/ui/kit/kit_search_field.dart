@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/app_localizations_en.dart';
 import '../app_iconography.dart';
+import '../application_theme_design.dart';
+import 'glass/lucent.dart';
 import 'kit_bidi.dart';
 import 'kit_buttons.dart';
 import 'kit_chip.dart';
@@ -448,15 +450,18 @@ class _KitSearchFieldState extends State<KitSearchField> {
     // The prominent field is a pill: a stadium, or the style's square once
     // Corners › Sharp squares the pills (hook H4).
     final radius = BorderRadius.circular(
-      widget.prominent
+      widget.prominent || ApplicationThemeDesign.isLucent(context)
           ? math.min(tokens.pillRadius, tokens.buttonHeight / 2)
           : tokens.fieldCorner,
     );
+    final lucent = ApplicationThemeDesign.isLucent(context);
     final own = kitFieldFrame(
       context,
-      fill: roles.surface1,
+      fill: lucent ? Colors.transparent : roles.surface1,
       edge: focused
           ? roles.accent
+          : lucent
+          ? Colors.transparent
           : _hovered && widget.enabled
           ? roles.text3
           : widget.prominent
@@ -475,7 +480,7 @@ class _KitSearchFieldState extends State<KitSearchField> {
       borderRadius: radius,
       selected: focused,
     );
-    final frame = MouseRegion(
+    final surface = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: kitFieldRing(
@@ -494,6 +499,7 @@ class _KitSearchFieldState extends State<KitSearchField> {
       ),
     );
 
+    final frame = lucent ? LucentLens(radius: radius, child: surface) : surface;
     final count = widget.resultCount;
     final countLine = hasQuery && count != null
         ? KitText(

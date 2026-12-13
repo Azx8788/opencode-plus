@@ -305,7 +305,9 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: scheme.brightness,
       colorScheme: scheme,
-      fontFamily: fontFamily ?? sansFamily,
+      fontFamily: design?.lucent == true
+          ? ApplicationThemeDesign.sans
+          : fontFamily ?? sansFamily,
       fontFamilyFallback: fontFamily == null ? null : const [sansFamily],
       scaffoldBackgroundColor: r.ground,
       canvasColor: r.ground,

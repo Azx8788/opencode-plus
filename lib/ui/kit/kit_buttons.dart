@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../app_theme.dart';
+import '../application_theme_design.dart';
+import 'glass/lucent.dart';
 import 'kit_bidi.dart';
 import 'kit_copy.dart';
 import 'kit_icon_button.dart';
@@ -540,6 +542,9 @@ class KitButton extends StatelessWidget {
     // button's own fill turns clear. A tertiary button has no surface; its
     // style is its words and their underline.
     final surfaceStyle = KitSurfaceLook.styleOf(context);
+    final lucent =
+        ApplicationThemeDesign.isLucent(context) &&
+        role != KitButtonRole.tertiary;
     final plain = KitSurfaceLook.isPlain(context);
     final surfaced = !plain && role != KitButtonRole.tertiary;
     final Color ownFill = !enabled
@@ -647,7 +652,7 @@ class KitButton extends StatelessWidget {
               shape: shape,
               elevation: 0,
               // Each slot keeps its own meaning; only the one in use eases.
-              backgroundColor: surfaced
+              backgroundColor: surfaced || lucent
                   ? Colors.transparent
                   : enabled
                   ? easedFill ?? primaryFill
@@ -694,7 +699,9 @@ class KitButton extends StatelessWidget {
             minimumSize: minimum,
             shape: shape,
             elevation: 0,
-            backgroundColor: surfaced ? Colors.transparent : roles.surface3,
+            backgroundColor: surfaced || lucent
+                ? Colors.transparent
+                : roles.surface3,
             // Hook H3: a style may say the words' colour on its surface.
             foregroundColor: KitSurfaceLook.wordsOn(
               context,
@@ -745,6 +752,14 @@ class KitButton extends StatelessWidget {
                 icon: leading,
                 label: labelWidget,
               );
+    }
+    if (lucent) {
+      result = LucentLens(
+        radius: BorderRadius.circular(tokens.buttonRadius),
+        ink: enabled && role == KitButtonRole.primary,
+        pressed: press.shown,
+        child: result,
+      );
     }
     // Honest while in flight: the button looks enabled but ignores taps,
     // so a screen reader hears it as not pressable now, not as an enabled

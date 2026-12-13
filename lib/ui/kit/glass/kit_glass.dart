@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../application_theme_design.dart';
+import 'lucent.dart';
 import '../kit_frost.dart';
 import '../kit_surface_look.dart';
 import '../kit_tokens.dart';
@@ -114,6 +116,12 @@ class KitGlass extends StatelessWidget {
     double alpha = 1,
   }) {
     final radius = borderRadius ?? BorderRadius.circular(tokens.navRadius);
+    if (ApplicationThemeDesign.isLucent(context)) {
+      return LucentLens(
+        radius: radius,
+        child: RepaintBoundary(child: content),
+      );
+    }
     final solid = BoxDecoration(
       color: alpha >= 1
           ? tokens.roles.surface2

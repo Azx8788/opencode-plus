@@ -2,6 +2,14 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 0.3.50+59 — 2026-12-13
+
+  * **Lucent (澄光)** is available under Settings → This app → App theme.
+    Try the new light and dark palettes, offline Chinese sans type, floating
+    controls and grouped settings. Switching themes keeps your text size,
+    motion and haptics. Return to Appearance to restore your personal style
+    and fonts.
+
 ## 0.3.49+58 — 2026-12-13
 
   * **Refreshing a provider's models now replaces its list.** Fetching models

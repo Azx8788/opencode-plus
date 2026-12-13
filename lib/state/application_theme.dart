@@ -8,7 +8,7 @@ import 'effects.dart';
 /// Switching owners never rewrites the inactive profile (including fonts).
 enum VisualMode { appearance, applicationTheme }
 
-enum ApplicationThemeId { claude }
+enum ApplicationThemeId { claude, lucent }
 
 enum ApplicationThemeBrightness { system, light, dark }
 
@@ -76,29 +76,33 @@ class ApplicationThemeSettings {
       if (data is! Map<String, dynamic>) {
         return const ApplicationThemeSettings();
       }
-      T choice<T extends Enum>(String key, List<T> values, T fallback) =>
-          values.where((v) => v.name == data[key]).firstOrNull ?? fallback;
-      // A future or unrecognised theme must not silently enable a different one.
-      final known = ApplicationThemeId.values.any(
-        (theme) => theme.name == data['theme'],
+      T? choice<T extends Enum>(String key, List<T> values) =>
+          values.where((v) => v.name == data[key]).firstOrNull;
+      // A profile is atomic. Never activate a partial or unrecognised record.
+      final mode = choice('mode', VisualMode.values);
+      final theme = choice('theme', ApplicationThemeId.values);
+      final brightness = choice(
+        'brightness',
+        ApplicationThemeBrightness.values,
       );
+      final textSize = choice('textSize', KitTextSize.values);
+      final motion = choice('motion', KitMotionLevel.values);
+      final haptics = data['haptics'];
+      if (mode == null ||
+          theme == null ||
+          brightness == null ||
+          textSize == null ||
+          motion == null ||
+          haptics is! bool) {
+        return const ApplicationThemeSettings();
+      }
       return ApplicationThemeSettings(
-        mode: known
-            ? choice('mode', VisualMode.values, VisualMode.appearance)
-            : VisualMode.appearance,
-        theme: choice(
-          'theme',
-          ApplicationThemeId.values,
-          ApplicationThemeId.claude,
-        ),
-        brightness: choice(
-          'brightness',
-          ApplicationThemeBrightness.values,
-          ApplicationThemeBrightness.light,
-        ),
-        textSize: choice('textSize', KitTextSize.values, KitTextSize.normal),
-        motion: choice('motion', KitMotionLevel.values, KitMotionLevel.calm),
-        haptics: data['haptics'] is bool ? data['haptics'] as bool : true,
+        mode: mode,
+        theme: theme,
+        brightness: brightness,
+        textSize: textSize,
+        motion: motion,
+        haptics: haptics,
       );
     } on FormatException {
       return const ApplicationThemeSettings();

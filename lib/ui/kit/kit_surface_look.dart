@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../application_theme_design.dart';
 import '../theme_roles.dart';
 import 'kit_effects.dart';
 import 'kit_motion.dart';
@@ -125,6 +126,7 @@ abstract final class KitSurfaceLook {
   /// ([KitStyleTokens.flatLists]: Solid): a row group, a choice list and
   /// the big choices paint no panel of their own, and a row's icon no tile.
   static bool flatLists(BuildContext context) =>
+      !ApplicationThemeDesign.isLucent(context) &&
       kitStyleSpec(styleOf(context)).tokens.flatLists;
 
   /// A panel with nothing of its own (no fill, edge or shadow): what a
