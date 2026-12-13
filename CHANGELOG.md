@@ -2,6 +2,16 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 0.3.48+57 — 2026-12-13
+
+  * **Switch a conversation's model from Telegram.** `/model` lists the enabled
+    chat models from the configured providers, marks the current one, and
+    switches by number, name or `provider/model` id; `/model reset` follows the
+    app default again. The choice is kept per profile and used by the next
+    prompt, `/status` names the model in effect, and the command menu and
+    `/help` advertise `/model`. Channels without a model picker keep `/model`
+    as an ordinary prompt.
+
 ## 0.3.47+56 — 2026-12-13
 
   * **A complete Claude-inspired app theme.** Settings → This app → App theme
