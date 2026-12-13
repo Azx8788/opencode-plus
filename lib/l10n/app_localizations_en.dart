@@ -37248,7 +37248,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get providerDetailModelsHint =>
-      'The server reads the endpoint\'s own model list with the configuration above, then tick what to keep. Unticked models are turned off in the config.';
+      'The server reads the endpoint\'s own model list with the configuration above. A read replaces the stored list: models it no longer returns are removed, and unticked ones are turned off in the config.';
 
   @override
   String get providerModelsConfigFirst => 'Fill in the API Base Url first.';
@@ -37540,9 +37540,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String providerModelsKeptPrevious(int count) {
-    return 'Kept the last list: $count models.';
-  }
+  String get providerModelsCleared =>
+      'The stored model list was removed. Fetch again when the endpoint answers.';
 
   @override
   String get commonSave => 'Save';

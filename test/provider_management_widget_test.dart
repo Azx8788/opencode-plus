@@ -34,6 +34,13 @@ class _Linux extends BuiltinLinux {
   final writes = <String>[];
   bool failConfigWrite = false;
 
+  /// What the server-side model read answers. The script is decoded the way
+  /// the real one is called: action `describe` first, then one or more `get`.
+  int providerModelStatus = 200;
+  String providerModelBody = '{"data":[]}';
+  bool failProviderModelRun = false;
+  int providerModelReads = 0;
+
   _Linux() {
     files['.oc-opencode2/config/opencode/opencode.json'] = jsonEncode({
       'providers': {
@@ -55,6 +62,35 @@ class _Linux extends BuiltinLinux {
       final path = RegExp(r"f='([^']*)'").firstMatch(script)?.group(1);
       final value = path == null ? null : files[path.replaceFirst('/root/', '')];
       return BuiltinLinuxRunResult(exitCode: 0, output: value == null ? 'MISSING:' : 'KEY:${base64Encode(utf8.encode(value))}');
+    }
+    if (script.contains('OC_PROVIDER_MODELS')) {
+      if (failProviderModelRun) {
+        throw const BuiltinLinuxException('Fixture model read failed');
+      }
+      final encoded = RegExp(r"python3 - '([^']+)'").firstMatch(script)?.group(1);
+      final payload = encoded == null
+          ? const <String, Object?>{}
+          : jsonDecode(utf8.decode(base64Decode(encoded))) as Map<String, Object?>;
+      final Object answer;
+      if (payload['action'] == 'describe') {
+        answer = {
+          'ok': true,
+          'baseUrl': 'https://fixture.test/v1',
+          'hasKey': true,
+          'keySource': 'config',
+        };
+      } else {
+        providerModelReads++;
+        answer = {
+          'ok': true,
+          'status': providerModelStatus,
+          'body': providerModelBody,
+        };
+      }
+      return BuiltinLinuxRunResult(
+        exitCode: 0,
+        output: 'RESULT:${base64Encode(utf8.encode(jsonEncode(answer)))}',
+      );
     }
     if (script.contains('base64')) {
       return BuiltinLinuxRunResult(exitCode: 0, output: 'JSON:${base64Encode(utf8.encode(files['.oc-opencode2/config/opencode/opencode.json']!))}');
@@ -103,6 +139,28 @@ void main() {
     final record = readCustomProviders(document.cast<String, Object?>(), ProviderConfigFormat.v2).records.single;
     await tester.pumpWidget(MaterialApp(home: CustomProviderScreen(controller: controller, linux: linux, editing: record)));
     await tester.pumpAndSettle();
+  }
+
+  /// Two models before the refresh, one of them carrying fields the form
+  /// itself does not edit: a refresh must keep those on the model it keeps.
+  void seedGatewayModels() {
+    final document = jsonDecode(linux.files['.oc-opencode2/config/opencode/opencode.json']!) as Map;
+    final provider = document['providers']['gateway'] as Map;
+    provider['models'] = {
+      'old-model': {'name': 'Old model'},
+      'keep-model': {
+        'name': 'Keep model',
+        'variants': [
+          {'id': 'max', 'settings': {'reasoningEffort': 'max'}},
+        ],
+      },
+    };
+    linux.files['.oc-opencode2/config/opencode/opencode.json'] = jsonEncode(document);
+  }
+
+  Map<String, Object?> storedModels() {
+    final document = jsonDecode(linux.files['.oc-opencode2/config/opencode/opencode.json']!) as Map;
+    return (document['providers']['gateway']['models'] as Map).cast<String, Object?>();
   }
 
   Future<void> reveal(
@@ -396,5 +454,72 @@ void main() {
     final latest = await ring.load(profileID: 'phone', providerID: 'gateway',
         currentPath: '/root/.secrets/opencode-plus/gateway/work.key');
     expect(latest.keys.singleWhere((key) => key.id == 'backup').name, 'Renamed backup');
+  });
+
+  testWidgets('a fetched model list replaces the stored list', (tester) async {
+    seedGatewayModels();
+    controller.catalog = const CatalogSnapshot(
+      providers: [CatalogProvider(id: 'gateway', name: 'Gateway', enabled: true)],
+      agents: [],
+      models: [
+        CatalogModel(id: 'old-model', providerID: 'gateway', name: 'Old model',
+            enabled: true, status: 'active', contextLimit: 200000, outputLimit: 32000,
+            reasoning: false, attachments: false, tools: true, variants: []),
+        CatalogModel(id: 'keep-model', providerID: 'gateway', name: 'Keep model',
+            enabled: true, status: 'active', contextLimit: 200000, outputLimit: 32000,
+            reasoning: false, attachments: false, tools: true, variants: []),
+      ],
+    );
+    linux.providerModelBody = jsonEncode({
+      'data': [
+        {'id': 'keep-model'},
+        {'id': 'new-model'},
+      ],
+    });
+    await openEditor(tester);
+    await tester.tap(find.byKey(const ValueKey('custom-provider-tab-models')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('custom-provider-fetch')));
+    await tester.pumpAndSettle();
+
+    final models = storedModels();
+    expect(models.keys, unorderedEquals(['keep-model', 'new-model']));
+    // The model that survived the read keeps the fields the form does not edit.
+    expect((models['keep-model'] as Map)['variants'], isNotEmpty);
+    expect(linux.providerModelReads, 1);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('custom-provider-model-new-model')),
+      240,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('provider-models-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+      maxScrolls: 40,
+    );
+    expect(find.byKey(const ValueKey('custom-provider-model-new-model')), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-provider-model-old-model')), findsNothing);
+  });
+
+  testWidgets('a failed model read removes the stored models instead of keeping them', (tester) async {
+    seedGatewayModels();
+    linux.providerModelStatus = 401;
+    await openEditor(tester);
+    await tester.tap(find.byKey(const ValueKey('custom-provider-tab-models')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('custom-provider-fetch')));
+    await tester.pumpAndSettle();
+
+    expect(storedModels(), isEmpty);
+    expect(find.byKey(const ValueKey('custom-provider-fetch-failed')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('custom-provider-fetch-cleared')),
+      240,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('provider-models-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+      maxScrolls: 40,
+    );
+    expect(find.byKey(const ValueKey('custom-provider-fetch-cleared')), findsOneWidget);
   });
 }

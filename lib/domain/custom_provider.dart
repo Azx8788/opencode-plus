@@ -279,6 +279,7 @@ class CustomProviderDraft {
     this.timeoutMs = 600000,
     String? keyFile,
     this.keyPlaceholder,
+    this.replaceModels = false,
   }) : id = normalizeProviderId(id),
        baseUrl = normalizeBaseUrl(baseUrl, protocol),
        models = normalizeModels(models),
@@ -307,6 +308,16 @@ class CustomProviderDraft {
   final List<String> disabledModelIDs;
 
   final int timeoutMs;
+
+  /// True when [models] and [disabledModelIDs] are the endpoint's complete
+  /// list, read from the endpoint itself.
+  ///
+  /// A normal edit merges the form's fields onto the latest config and keeps
+  /// every model it did not touch, because the form does not own per-model
+  /// variants, aliases or reasoning controls. A model read is different: the
+  /// endpoint just said what it serves, so a model it no longer lists is
+  /// stale and must leave the config instead of staying enabled forever.
+  final bool replaceModels;
 
   /// Where an existing entry keeps its key. Null for a new provider, which
   /// uses the standard location. An entry read back from the config may
@@ -495,6 +506,7 @@ class CustomProviderDraft {
       timeoutMs: timeoutMs,
       keyFile: _keyFile,
       keyPlaceholder: keyPlaceholder,
+      replaceModels: replaceModels,
     );
   }
 
@@ -737,7 +749,12 @@ class CustomProviderDraft {
     // only the key changed. Merge the form-owned fields onto the latest file.
     final previous = providers[id];
     providers[id] = replace && previous is Map
-        ? _mergeProviderEdit(previous, entry, format)
+        ? _mergeProviderEdit(
+            previous,
+            entry,
+            format,
+            replaceModels: replaceModels,
+          )
         : entry;
     merged[rootKey] = providers;
     return merged;
@@ -751,8 +768,9 @@ class CustomProviderDraft {
   static Map<String, Object?> _mergeProviderEdit(
     Map previous,
     Map<String, Object?> edited,
-    ProviderConfigFormat format,
-  ) {
+    ProviderConfigFormat format, {
+    required bool replaceModels,
+  }) {
     final result = <String, Object?>{
       ...previous.cast<String, Object?>(),
       ...edited,
@@ -773,7 +791,13 @@ class CustomProviderDraft {
     final oldModels = previous['models'];
     final newModels = edited['models'] as Map;
     final models = <String, Object?>{
-      if (oldModels is Map) ...oldModels.cast<String, Object?>(),
+      // A model read is the endpoint's complete answer: old model keys it no
+      // longer names are dropped. The entries that remain keep their variants,
+      // aliases and other fields the form does not edit.
+      if (oldModels is Map)
+        for (final item in oldModels.entries)
+          if (!replaceModels || newModels.containsKey(item.key))
+            '${item.key}': item.value,
     };
     for (final item in newModels.entries) {
       final before = models[item.key];

@@ -10011,7 +10011,7 @@
   "@providerHeadersEmpty": {
     "description": "Empty custom headers state"
   },
-  "providerDetailModelsHint": "服务端用上面的配置读取供应商自己的模型列表，然后勾选要保留的模型。未勾选的模型会在配置里被关闭。",
+  "providerDetailModelsHint": "服务端用上面的配置读取供应商自己的模型列表。每次读取都会替换已保存的列表：不再返回的模型会被删除，未勾选的模型会在配置里被关闭。",
   "@providerDetailModelsHint": {
     "description": "Models tab explanation"
   },
@@ -10307,7 +10307,7 @@
   "providerModelsFetchServerDown": "服务端无法执行这次请求：{message}",
   "providerModelsFetchNotConfigured": "这个供应商还没有写进服务端配置。",
   "providerModelsRetrying": "{seconds} 秒后重试（第 {attempt} 次，共 3 次）…",
-  "providerModelsKeptPrevious": "已保留上次获取的列表：{count} 个模型。",
+  "providerModelsCleared": "已删除之前保存的模型列表。等端点恢复响应后重新获取。",
   "commonSave": "保存",
   "providerModelsContextTitle": "上下文大小",
   "providerModelsContextField": "Token 数",

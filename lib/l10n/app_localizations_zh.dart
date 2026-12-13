@@ -35174,7 +35174,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get providerDetailModelsHint =>
-      '服务端用上面的配置读取供应商自己的模型列表，然后勾选要保留的模型。未勾选的模型会在配置里被关闭。';
+      '服务端用上面的配置读取供应商自己的模型列表。每次读取都会替换已保存的列表：不再返回的模型会被删除，未勾选的模型会在配置里被关闭。';
 
   @override
   String get providerModelsConfigFirst => '先填好 API Base Url。';
@@ -35440,9 +35440,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String providerModelsKeptPrevious(int count) {
-    return '已保留上次获取的列表：$count 个模型。';
-  }
+  String get providerModelsCleared => '已删除之前保存的模型列表。等端点恢复响应后重新获取。';
 
   @override
   String get commonSave => '保存';

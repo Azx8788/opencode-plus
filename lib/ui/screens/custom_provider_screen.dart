@@ -140,6 +140,14 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   List<CustomProviderModel> _listed = const [];
   final Set<String> _selected = {};
 
+  /// True once a model read has finished, successfully or not. From then on
+  /// the list on screen is the endpoint's complete answer, not a view of an
+  /// older config: a save drops the models the endpoint no longer lists.
+  /// Before the first read the form only knows what the config and the
+  /// catalogue told it, so an ordinary edit still preserves whatever else the
+  /// entry holds.
+  bool _modelsRead = false;
+
   /// The context window each model was given, by model id.
   ///
   /// Kept beside the list rather than inside it because it survives a re-read:
@@ -150,6 +158,11 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   String _query = '';
   bool _fetching = false;
   String? _fetchError;
+
+  /// True when a failed read also removed the models the provider had stored.
+  /// The list on screen is empty either way; this says the config matches it
+  /// rather than waiting for a save that cannot happen without a model.
+  bool _staleModelsRemoved = false;
 
   /// Set while a transient failure is being retried: which attempt is next and
   /// how long the wait is. Without it the button just looks stuck.
@@ -594,8 +607,15 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     // the catalogue.
     final known = <String>{
       for (final model in _listed) model.id,
-      for (final model in widget.controller.catalog?.models ?? const [])
-        if (model.providerID == id) model.id,
+      // After a model read, a custom provider's catalogue is exactly the list
+      // that was just read. Old catalogue entries under this id are the stale
+      // models being removed, so counting them as "known but unticked" would
+      // write them back as disabled instead of deleting them. A shipped
+      // provider is different: its catalogue merges models the config never
+      // held, and those can only be turned off, not removed.
+      if (!_modelsRead || _template != null)
+        for (final model in widget.controller.catalog?.models ?? const [])
+          if (model.providerID == id) model.id,
     };
     return CustomProviderDraft(
       name: _name.text,
@@ -633,6 +653,9 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         for (final row in _headers)
           CustomProviderHeader(name: row.name.text, value: row.value.text),
       ],
+      // The read is authoritative: whatever the endpoint left out goes away
+      // instead of lingering as an enabled model in the config.
+      replaceModels: _modelsRead,
     );
   }
 
@@ -720,8 +743,13 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   /// The order is the whole point. The server asks the endpoint with the
   /// address, key and headers in its own config and with its own identity, so
   /// the entry is written and reloaded first; the phone never opens a
-  /// connection to a provider. An entry with no models is a valid config, so
-  /// the ticked list is written afterwards by Save.
+  /// connection to a provider.
+  ///
+  /// The read replaces the provider's models, it does not add to them: a list
+  /// the endpoint no longer serves would otherwise stay enabled forever. That
+  /// includes a read that failed — the old list is no longer evidence of what
+  /// the provider offers — so the entry is written again with its models
+  /// removed and the next read can rebuild it.
   Future<void> _fetchModels() async {
     if (_fetching || _saving) return;
     final l10n = _l10nOf(context);
@@ -739,6 +767,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       _fetchInfo = null;
       _fetchNote = null;
       _adoptedRoot = null;
+      _staleModelsRemoved = false;
       _fetchTrace = const [];
     });
     final resolved = _resolved;
@@ -782,7 +811,9 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       if (!mounted) return;
       final adopted = _adoptListedRoot(listing.url);
       setState(() {
+        final listedBefore = {for (final model in _listed) model.id};
         _listed = listing.models;
+        _modelsRead = true;
         // What the endpoint says its models hold, for the ones the person has
         // not given a number of their own. A gateway that states it saves
         // typing; one that does not leaves the field empty on purpose.
@@ -791,34 +822,63 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
             _contexts[model.id] = model.contextLimit;
           }
         }
-        _fetching = false;
-        _fetchNote = null;
+        // The read is the new list, so the ticks follow it: ids the endpoint
+        // no longer names go away, and a model it just introduced is on — a
+        // refresh is how a new model becomes usable. A model that was already
+        // there keeps the tick or untick the person gave it.
+        final offered = {for (final model in listing.models) model.id};
+        _selected.removeWhere((id) => !offered.contains(id));
+        _selected.addAll(offered.difference(listedBefore));
         _adoptedRoot = adopted;
         _fetchInfo = _l10nOf(
           context,
         ).providerModelsFrom(listing.url.toString(), listing.models.length);
-        // A first fetch selects everything: the common case is "all of this
-        // gateway", and unticking a few is less work than ticking many.
-        if (_selected.isEmpty) {
-          _selected.addAll(listing.models.map((model) => model.id));
-        }
       });
+      await _finishFetch();
     } on ProviderModelFetchFailure catch (error) {
       if (!mounted) return;
-      setState(() {
-        _fetchError = _describeFailure(error);
-        _fetchTrace = error.trace;
-        _fetchNote = null;
-        _fetching = false;
-      });
+      await _discardStoredModels(_describeFailure(error), trace: error.trace);
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _fetchError = '$error';
-        _fetchNote = null;
-        _fetching = false;
-      });
+      await _discardStoredModels('$error');
     }
+  }
+
+  /// Writes the list the read just produced, so the old entries leave the
+  /// config even if the person closes the form without pressing Save.
+  Future<void> _finishFetch() async {
+    final applied = await _writeConfig(requireModels: false);
+    if (!mounted) return;
+    setState(() {
+      _fetching = false;
+      _fetchNote = null;
+      _staleModelsRemoved = applied && _listed.isEmpty;
+    });
+    if (applied && _reloaded) unawaited(widget.controller.refreshCatalog());
+  }
+
+  /// A read that failed still ends the old list's authority.
+  ///
+  /// The provider may have changed what it serves, and ids that no longer
+  /// exist are exactly the ones that fail when used. Keeping them because the
+  /// read happened to fail is how a picker ends up full of models that all
+  /// refuse. The provider entry stays; only its model list is removed, so
+  /// fetching again is enough to rebuild it.
+  Future<void> _discardStoredModels(
+    String reason, {
+    List<String> trace = const [],
+  }) async {
+    setState(() {
+      _listed = const [];
+      _selected.clear();
+      _modelsRead = true;
+      _fetchError = reason;
+      _fetchTrace = trace;
+      _fetchNote = null;
+      _fetchInfo = null;
+      _adoptedRoot = null;
+    });
+    await _finishFetch();
   }
 
   /// The failure in the form's language, not the domain's English fallback.
@@ -1868,13 +1928,22 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   Widget _tabs(BuildContext context, AppLocalizations l10n) =>
       KitSegmented<_Tab>(
         segments: [
-          KitSegment(value: _Tab.config, label: l10n.providerTabConfig),
+          KitSegment(
+            value: _Tab.config,
+            label: l10n.providerTabConfig,
+            key: const ValueKey('custom-provider-tab-config'),
+          ),
           KitSegment(
             value: _Tab.models,
             label: l10n.providerTabModels,
             count: _selected.isEmpty ? null : _selected.length,
+            key: const ValueKey('custom-provider-tab-models'),
           ),
-          KitSegment(value: _Tab.advanced, label: l10n.providerTabAdvanced),
+          KitSegment(
+            value: _Tab.advanced,
+            label: l10n.providerTabAdvanced,
+            key: const ValueKey('custom-provider-tab-advanced'),
+          ),
         ],
         selected: _tab,
         semanticsLabel: l10n.providerAddTitle,
@@ -2327,11 +2396,11 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
           message: '${l10n.providerAddFetchFailed}: $_fetchError',
           retry: KitAction(label: l10n.commonRetry, onPressed: _fetchModels),
         ),
-        if (_listed.isNotEmpty) ...[
+        if (_staleModelsRemoved) ...[
           SizedBox(height: _space(context) / 2),
           Text(
-            l10n.providerModelsKeptPrevious(_listed.length),
-            key: const ValueKey('custom-provider-fetch-kept'),
+            l10n.providerModelsCleared,
+            key: const ValueKey('custom-provider-fetch-cleared'),
             style: KitText.styleOf(context, KitTextRole.caption),
           ),
         ],

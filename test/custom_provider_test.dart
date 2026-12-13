@@ -349,6 +349,77 @@ void main() {
       expect(entry['npm'], '@ai-sdk/openai-compatible');
       expect((entry['options'] as Map)['baseURL'], 'https://api.example.com/v1');
     });
+
+    test('a fetched list removes the models the endpoint stopped serving', () {
+      final existing = <String, Object?>{
+        'providers': {
+          'my-gateway': {
+            'package': 'aisdk:@ai-sdk/openai-compatible',
+            'name': 'My Gateway',
+            'settings': {'baseURL': 'https://api.example.com/v1'},
+            'models': {
+              'old-model': {
+                'name': 'Old',
+                'variants': [
+                  {'id': 'max', 'settings': {'reasoningEffort': 'max'}},
+                ],
+              },
+              'keep-model': {
+                'name': 'Keep',
+                'variants': [
+                  {'id': 'fast', 'settings': {'reasoningEffort': 'low'}},
+                ],
+              },
+            },
+          },
+        },
+      };
+      final document = CustomProviderDraft(
+        name: 'My Gateway',
+        id: 'my-gateway',
+        protocol: ProviderProtocol.chatCompletions,
+        baseUrl: 'https://api.example.com/v1',
+        models: const [
+          CustomProviderModel(id: 'keep-model'),
+          CustomProviderModel(id: 'new-model'),
+        ],
+        replaceModels: true,
+      ).mergeInto(existing, ProviderConfigFormat.v2, replace: true);
+      final models =
+          ((document['providers'] as Map)['my-gateway'] as Map)['models']
+              as Map;
+      expect(models.containsKey('old-model'), isFalse);
+      expect(models.keys, unorderedEquals(['keep-model', 'new-model']));
+      // The kept model still carries the fields the form does not edit.
+      expect((models['keep-model'] as Map)['variants'], [
+        {'id': 'fast', 'settings': {'reasoningEffort': 'low'}},
+      ]);
+    });
+
+    test('an ordinary edit still keeps models outside the fetched set', () {
+      final existing = <String, Object?>{
+        'providers': {
+          'my-gateway': {
+            'package': 'aisdk:@ai-sdk/openai-compatible',
+            'name': 'My Gateway',
+            'settings': {'baseURL': 'https://api.example.com/v1'},
+            'models': {
+              'old-model': {'name': 'Old'},
+              'keep-model': {'name': 'Keep'},
+            },
+          },
+        },
+      };
+      final document = draft().mergeInto(
+        existing,
+        ProviderConfigFormat.v2,
+        replace: true,
+      );
+      final models =
+          ((document['providers'] as Map)['my-gateway'] as Map)['models']
+              as Map;
+      expect(models.keys, unorderedEquals(['old-model', 'keep-model', 'deepseek-v3.2']));
+    });
   });
 
   group('validation', () {

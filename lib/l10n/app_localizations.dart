@@ -58661,7 +58661,7 @@ abstract class AppLocalizations {
   /// Models tab explanation
   ///
   /// In en, this message translates to:
-  /// **'The server reads the endpoint\'s own model list with the configuration above, then tick what to keep. Unticked models are turned off in the config.'**
+  /// **'The server reads the endpoint\'s own model list with the configuration above. A read replaces the stored list: models it no longer returns are removed, and unticked ones are turned off in the config.'**
   String get providerDetailModelsHint;
 
   /// Models tab when no address
@@ -59126,11 +59126,11 @@ abstract class AppLocalizations {
   /// **'Retrying in {seconds}s (attempt {attempt} of 3)…'**
   String providerModelsRetrying(int attempt, int seconds);
 
-  /// Every retry failed, so the previous list stays
+  /// Every retry failed, so the stored models were removed
   ///
   /// In en, this message translates to:
-  /// **'Kept the last list: {count} models.'**
-  String providerModelsKeptPrevious(int count);
+  /// **'The stored model list was removed. Fetch again when the endpoint answers.'**
+  String get providerModelsCleared;
 
   /// Generic confirm label for a small input dialog
   ///

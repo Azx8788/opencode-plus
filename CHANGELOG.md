@@ -2,6 +2,16 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 0.3.49+58 — 2026-12-13
+
+  * **Refreshing a provider's models now replaces its list.** Fetching models
+    writes the endpoint's answer back to the provider, so ids it no longer
+    returns are removed instead of staying enabled and failing when used. A
+    read that fails also clears the stored list — a provider that changed what
+    it serves must not keep advertising stale models — while the provider entry
+    stays in place, so fetching again rebuilds it. Models that survive keep
+    their variants, context windows and other settings the form does not edit.
+
 ## 0.3.48+57 — 2026-12-13
 
   * **Switch a conversation's model from Telegram.** `/model` lists the enabled
