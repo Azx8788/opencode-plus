@@ -12,10 +12,11 @@ import 'builtin/project_export.dart';
 import 'builtin/project_export_controller.dart';
 import 'l10n/app_localizations.dart';
 import 'state/app_locale.dart' show resolveAppLocales;
+import 'state/app_preferences.dart';
+import 'state/effects.dart';
 import 'state/profiles.dart' show AppAppearance, ProfileStore, ThemePackId;
-import 'ui/app_theme.dart';
+import 'ui/app_visuals.dart';
 import 'ui/screens/manage_space_screen.dart';
-import 'ui/theme_packs.dart' show effectiveThemePack;
 
 void runManageSpaceApp() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,13 +27,17 @@ Future<void> _start() async {
   var appearance = AppAppearance.dark;
   var themePack = ThemePackId.opencode;
   String? fontFamily;
+  AppPreferencesSnapshot? preferences;
   try {
     // Only the plain display preferences; no secure storage is touched.
     final store = ProfileStore(prefs: await SharedPreferences.getInstance());
     appearance = store.appearance;
     themePack = store.themePack;
-    await store.appFonts.ready;
-    fontFamily = store.appFonts.value.family;
+    preferences = store.appPreferences.value;
+    if (!preferences.applicationTheme.enabled) {
+      await store.appFonts.ready;
+      fontFamily = store.appFonts.value.family;
+    }
   } on Object {
     // Unreadable preferences: the app's defaults (dark, OpenCode).
   }
@@ -44,6 +49,7 @@ Future<void> _start() async {
       appearance: appearance,
       themePack: themePack,
       fontFamily: fontFamily,
+      preferences: preferences,
     ),
   );
 }
@@ -56,6 +62,7 @@ class ManageSpaceApp extends StatelessWidget {
     this.appearance = AppAppearance.dark,
     this.themePack = ThemePackId.opencode,
     this.fontFamily,
+    this.preferences,
   });
 
   final ProjectExportController controller;
@@ -66,22 +73,33 @@ class ManageSpaceApp extends StatelessWidget {
   final AppAppearance appearance;
   final ThemePackId themePack;
   final String? fontFamily;
+  final AppPreferencesSnapshot? preferences;
 
   @override
   Widget build(BuildContext context) {
-    final pack = effectiveThemePack(themePack);
+    final visuals = AppVisuals.resolve(
+      preferences ??
+          AppPreferencesSnapshot(
+            appearance: appearance,
+            themePack: themePack,
+            locale: null,
+            effects: KitEffects.defaults,
+            reasoningExpanded: false,
+            timestampsVisible: false,
+          ),
+      fontFamily,
+    );
     return MaterialApp(
       title: 'OpenCode Plus',
       debugShowCheckedModeBanner: false,
-      themeMode: switch (appearance) {
-        AppAppearance.system => ThemeMode.system,
-        AppAppearance.light => ThemeMode.light,
-        AppAppearance.dark || AppAppearance.saver => ThemeMode.dark,
-      },
-      theme: AppTheme.light(pack, null, fontFamily),
-      darkTheme: appearance == AppAppearance.saver
-          ? AppTheme.saver(pack, null, fontFamily)
-          : AppTheme.dark(pack, null, fontFamily),
+      themeMode: visuals.mode,
+      theme: visuals.light,
+      darkTheme: visuals.dark,
+      locale: preferences?.locale,
+      builder: (context, child) => AppVisualScope(
+        visuals: visuals,
+        child: child ?? const SizedBox.shrink(),
+      ),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       localeListResolutionCallback: resolveAppLocales,

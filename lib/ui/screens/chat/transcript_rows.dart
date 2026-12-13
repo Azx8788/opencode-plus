@@ -578,14 +578,16 @@ class _AssistantMessagePart extends StatelessWidget {
               constraints: const BoxConstraints(
                 maxWidth: KitLayout.readingWidth,
               ),
-              child: MarkdownText(
-                part.text,
-                compactCode: true,
-                selectable: !desktopInteractions,
-                onChoice: (option) => _insertChoice(context, option),
-                // The caret after the words still being written; gone the
-                // moment the server says this part is done.
-                streaming: streaming && !part.ended,
+              child: ApplicationThemeProse(
+                child: MarkdownText(
+                  part.text,
+                  compactCode: true,
+                  selectable: !desktopInteractions,
+                  onChoice: (option) => _insertChoice(context, option),
+                  // The caret after the words still being written; gone the
+                  // moment the server says this part is done.
+                  streaming: streaming && !part.ended,
+                ),
               ),
             ),
           ),

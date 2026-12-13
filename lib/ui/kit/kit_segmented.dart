@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../app_iconography.dart';
+import '../application_theme_design.dart';
 import 'kit_choice_list.dart';
 import 'kit_divider.dart';
 import 'kit_ink_layer.dart';
@@ -649,7 +650,8 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
     // other style draws a chosen control in mint its own way (Soft's well,
     // Paper's inverted ink).
     final quiet = style == KitSurfaceStyle.solid;
-    final step = roles.isDark ? roles.surface3 : roles.surface2;
+    final paper = ApplicationThemeDesign.active(context);
+    final step = paper || roles.isDark ? roles.surface3 : roles.surface2;
     final indicatorRadius = BorderRadius.circular(tokens.buttonRadius - inset);
     final indicator = kitSurfaceBox(
       style: style,
@@ -658,7 +660,7 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
         solid: BoxDecoration(
           color: quiet ? step : roles.accent,
           borderRadius: indicatorRadius,
-          border: quiet
+          border: quiet && !paper
               ? Border.all(
                   color: roles.hairline,
                   width: KitTokens.hairlineWidth(context),
@@ -683,12 +685,14 @@ class _SegmentedGroupState<T> extends State<_SegmentedGroup<T>> {
         decoration: KitSurfaceLook.decorate(
           context,
           solid: BoxDecoration(
-            color: roles.surface1,
+            color: paper ? roles.ground : roles.surface1,
             borderRadius: trackRadius,
-            border: Border.all(
-              color: roles.hairline,
-              width: KitTokens.hairlineWidth(context),
-            ),
+            border: paper
+                ? null
+                : Border.all(
+                    color: roles.hairline,
+                    width: KitTokens.hairlineWidth(context),
+                  ),
           ),
           role: KitSurfaceRole.track,
           borderRadius: trackRadius,

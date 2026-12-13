@@ -120,7 +120,15 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
       }
     }
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => mounted
+      (_) =>
+          mounted &&
+              !widget
+                  .controller
+                  .store
+                  .appPreferences
+                  .value
+                  .applicationTheme
+                  .enabled
           ? offerMakeItYours(
               context,
               widget.controller,
@@ -1393,8 +1401,15 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
         controller.appearanceAccent,
         controller.textSize,
         harvestedDynamicPack,
+        controller.store.appPreferences,
       ]),
       builder: (context, _) {
+        if (controller.store.appPreferences.value.applicationTheme.enabled) {
+          return ApplicationThemeHeldScreen(
+            preferences: controller.store.appPreferences,
+            title: copy.e7AppearanceTitle,
+          );
+        }
         // The stored choices: what the questions show and change.
         final effects = controller.effects.value;
         final saver = _saver;

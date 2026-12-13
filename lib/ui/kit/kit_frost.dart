@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../state/effects.dart';
 import '../../state/glass_choice.dart';
+import '../application_theme_design.dart';
 import 'kit_motion.dart';
 import 'kit_tokens.dart';
 import 'style/kit_style.dart' show KitStyles;
@@ -190,6 +191,7 @@ class KitFrost extends StatefulWidget {
   /// caller rebuilds when it changes, e.g. under a ValueListenableBuilder)
   /// and the context's effects, motion, contrast and style.
   static KitFrostStrength? strengthOf(BuildContext context) {
+    if (ApplicationThemeDesign.active(context)) return null;
     final effects = KitEffects.of(context);
     return strengthFor(
       choice: GlassChoiceStore.choice.value,

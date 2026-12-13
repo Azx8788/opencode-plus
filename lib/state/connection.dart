@@ -8,6 +8,8 @@ import '../background/widget_action_runner.dart'
     show widgetProfileFingerprint, widgetRunMarker;
 import '../domain/team_project_gateway.dart';
 import '../ui/theme_packs.dart' show effectiveThemePack;
+import '../ui/theme_claude.dart';
+import 'application_theme.dart';
 import '../builtin/agents/gen_ui_search_publish.dart';
 import '../domain/server_answer.dart';
 import '../domain/product_failure.dart';

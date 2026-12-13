@@ -3,7 +3,6 @@ import 'scheduling/platform.dart';
 import 'scheduling/store.dart';
 import 'scheduling/agent_connection.dart';
 import 'scheduling/open_route.dart';
-import 'ui/kit/style/kit_style_theme.dart';
 import 'ui/screens/scheduling/schedule_routes.dart';
 export 'background/widget_action_entrypoint.dart' show widgetActionMain;
 import 'ui/search/search_index.dart';
@@ -71,6 +70,7 @@ import 'state/profiles.dart';
 import 'update/desktop_release_check.dart';
 import 'update/shorebird_update_notice.dart';
 import 'ui/app_theme.dart';
+import 'ui/app_visuals.dart';
 import 'ui/screens/chats/chats_host.dart' show ConnectionChatsHost;
 import 'ui/screens/project_hub_screen.dart' show ProjectHub, openProjectFiles;
 import 'ui/search/go_to_commands.dart';
@@ -461,24 +461,21 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<AppAppearance>(
       valueListenable: _controller.appearance,
-      builder: (context, appearance, _) => ListenableBuilder(
+      builder: (context, _, _) => ListenableBuilder(
         listenable: Listenable.merge([
           _controller.themePack,
           _controller.appearanceAccent,
           _controller.appLocale,
           _controller.store.appFonts,
+          _controller.store.appPreferences,
           harvestedDynamicPack,
         ]),
         builder: (context, _) {
-          final pack = effectiveThemePack(_controller.themePack.value);
-          // Settings › Appearance › Accent, and Saver: applied here and in
-          // the effects scope below, so every page reads them as plain
-          // roles and effects while the stored choices stay as they are.
-          final accent = appearanceAccentById(
-            _controller.appearanceAccent.value,
+          final visuals = AppVisuals.resolve(
+            _controller.store.appPreferences.value,
+            _controller.store.appFonts.value.family,
           );
-          final saver = appearance == AppAppearance.saver;
-          final fontFamily = _controller.store.appFonts.value.family;
+          KitHaptics.enabled = visuals.effects.haptics;
           return MaterialApp(
             navigatorKey: _navigatorKey,
             navigatorObservers: [_routeTracker, _routeTiming],
@@ -486,77 +483,55 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
               // Global text-scale safety net: only the extreme top end is
               // capped (KitText.appScaler).
               return ProductErrorLocale(
-                child: Theme(
-                  data: AppTheme.forLocale(
-                    Theme.of(context),
-                    Localizations.localeOf(context),
-                  ),
-                  child: KitText.appScale(
-                    size: _controller.textSize,
-                    max: AppTheme.maxTextScale,
-                    // The app's own line joins the conditions every screen's
-                    // status slot reads; the update notices below add theirs.
-                    child: AppConnectionStatusScope(
-                      controller: _controller,
-                      navigatorKey: _navigatorKey,
-                      child: ValueListenableBuilder<KitStatus?>(
-                        valueListenable: _notice,
-                        builder: (context, notice, notices) =>
-                            UpdateStatusScope(status: notice, child: notices!),
-                        child: ShorebirdUpdateNotice(
-                          service: _updateService,
-                          currentProfileId: () => _controller.profile?.id,
-                          allowsAutomaticUpdate: (id) =>
-                              AutomationPolicyController.forProfile(
-                                _controller.store.prefs,
-                                id,
-                              ).value.allows(AutomationBehavior.applyCodePush),
-                          onDownloaded:
-                              ({
-                                required profileId,
-                                required eventId,
-                                required at,
-                              }) async {
-                                await _controller.recordServerAct(
-                                  profileId: profileId,
-                                  kind: AutomaticActKind.update,
-                                  eventId: eventId,
-                                  at: at,
-                                );
-                              },
-                          child: DesktopReleaseNotice(
+                child: AppVisualScope(
+                  visuals: visuals,
+                  // The app's own line joins the conditions every screen's
+                  // status slot reads; the update notices below add theirs.
+                  child: AppConnectionStatusScope(
+                    controller: _controller,
+                    navigatorKey: _navigatorKey,
+                    child: ValueListenableBuilder<KitStatus?>(
+                      valueListenable: _notice,
+                      builder: (context, notice, notices) =>
+                          UpdateStatusScope(status: notice, child: notices!),
+                      child: ShorebirdUpdateNotice(
+                        service: _updateService,
+                        currentProfileId: () => _controller.profile?.id,
+                        allowsAutomaticUpdate: (id) =>
+                            AutomationPolicyController.forProfile(
+                              _controller.store.prefs,
+                              id,
+                            ).value.allows(AutomationBehavior.applyCodePush),
+                        onDownloaded:
+                            ({
+                              required profileId,
+                              required eventId,
+                              required at,
+                            }) async {
+                              await _controller.recordServerAct(
+                                profileId: profileId,
+                                kind: AutomaticActKind.update,
+                                eventId: eventId,
+                                at: at,
+                              );
+                            },
+                        child: DesktopReleaseNotice(
+                          navigatorKey: _navigatorKey,
+                          // Desktop only. On Android this returns its child
+                          // untouched, so the touch product gains no key handling.
+                          child: AppShortcuts(
                             navigatorKey: _navigatorKey,
-                            // Desktop only. On Android this returns its child
-                            // untouched, so the touch product gains no key handling.
-                            child: AppShortcuts(
-                              navigatorKey: _navigatorKey,
-                              signals: _shortcutSignals,
-                              handlers: AppShortcutHandlers(
-                                onNewSession: () =>
-                                    unawaited(_startNewSession()),
-                                onOpenSettings: _openSettings,
-                                paletteCommands: _shellCommands,
-                              ),
-                              // Settings › Appearance › Effects, above the
-                              // navigator so every route and its transitions read
-                              // the same choices. Calls without a context (a send
-                              // from a controller) obey Vibration via the flag.
-                              child: ValueListenableBuilder<KitEffects>(
-                                valueListenable: _controller.effects,
-                                builder: (context, effects, navigator) {
-                                  KitHaptics.enabled = effects.haptics;
-                                  return KitEffectsScope(
-                                    effects: saver
-                                        ? effects.underSaver
-                                        : effects,
-                                    // The Style's own ground (design schools,
-                                    // hook H6); Solid keeps the theme as is.
-                                    child: kitStyleTheme(child: navigator!),
-                                  );
-                                },
-                                child: child ?? const SizedBox.shrink(),
-                              ),
+                            signals: _shortcutSignals,
+                            handlers: AppShortcutHandlers(
+                              onNewSession: () => unawaited(_startNewSession()),
+                              onOpenSettings: _openSettings,
+                              paletteCommands: _shellCommands,
                             ),
+                            // Settings › Appearance › Effects, above the
+                            // navigator so every route and its transitions read
+                            // the same choices. Calls without a context (a send
+                            // from a controller) obey Vibration via the flag.
+                            child: child ?? const SizedBox.shrink(),
                           ),
                         ),
                       ),
@@ -573,15 +548,9 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
             localeListResolutionCallback: resolveAppLocales,
             locale: _controller.appLocale.value,
             debugShowCheckedModeBanner: false,
-            themeMode: switch (appearance) {
-              AppAppearance.system => ThemeMode.system,
-              AppAppearance.light => ThemeMode.light,
-              AppAppearance.dark || AppAppearance.saver => ThemeMode.dark,
-            },
-            theme: AppTheme.light(pack, accent?.light, fontFamily),
-            darkTheme: saver
-                ? AppTheme.saver(pack, accent?.dark, fontFamily)
-                : AppTheme.dark(pack, accent?.dark, fontFamily),
+            themeMode: visuals.mode,
+            theme: visuals.light,
+            darkTheme: visuals.dark,
             initialRoute: '/',
             routes: {
               '/': (_) => _Root(say: _say),

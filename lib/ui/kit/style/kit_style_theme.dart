@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_font_theme.dart';
+import '../../application_theme_design.dart';
 import '../../theme_roles.dart';
 import '../kit_effects.dart';
 import '../kit_tokens.dart';
@@ -48,6 +49,7 @@ class _KitStyleTheme extends StatelessWidget {
   /// a host nested under another (a Saver or high-contrast scope under the
   /// chosen Soft) keeps none of the outer style's roles.
   static ThemeData restyled(ThemeData theme, KitSurfaceStyle style) {
+    if (theme.extension<ApplicationThemeDesign>() != null) return theme;
     final source = _sourceOf[ThemeRoles.resolve(theme)] ?? theme;
     final spec = kitStyleSpec(style);
     final roles = ThemeRoles.resolve(source);

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../app_iconography.dart';
+import '../application_theme_design.dart';
 import 'kit_arrival.dart';
 import 'kit_bidi.dart';
 import 'kit_buttons.dart';
@@ -1274,6 +1275,9 @@ class KitRowGroup extends StatelessWidget {
     ];
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(tokens.panelCornerRadius),
+      side: ApplicationThemeDesign.active(context)
+          ? BorderSide(color: tokens.roles.hairline)
+          : BorderSide.none,
     );
     final margin =
         this.margin ??
@@ -1289,7 +1293,10 @@ class KitRowGroup extends StatelessWidget {
     // panel, and reach out the same way.
     // In a sheet the rows reach on out over its rails ([KitReach]), so
     // their words start on the sheet title's line, not a row inset in.
-    final flat = KitSurfaceLook.flatLists(context);
+    // Settings groups get one white paper panel; ordinary feed rows stay flat.
+    final flat =
+        !ApplicationThemeDesign.active(context) &&
+        KitSurfaceLook.flatLists(context);
     final panel = flat
         ? KitSurfaceLook.bare
         : KitSurfaceLook.decorate(context, solid: _fill(tokens.roles.surface1));

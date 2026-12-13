@@ -29,6 +29,7 @@ const settingsGroupRowIds = <SettingsGroup, List<String>>{
     'settings-category-notifications',
     'settings-category-background',
     'settings-category-appearance',
+    'settings-application-theme',
     'settings-app-fonts',
     'settings-category-language',
     'settings-category-privacy',
@@ -329,9 +330,22 @@ class _SettingsGroupBodyState extends State<_SettingsGroupBody> {
         ),
         row(
           'settings-category-appearance',
-          value: appearanceLabel(controller.appearance.value, context),
+          value: controller.store.appPreferences.value.applicationTheme.enabled
+              ? ApplicationThemeWords.of(context).paused
+              : appearanceLabel(controller.appearance.value, context),
         ),
-        row('settings-app-fonts'),
+        row(
+          'settings-application-theme',
+          value: controller.store.appPreferences.value.applicationTheme.enabled
+              ? ApplicationThemeWords.of(context).name
+              : ApplicationThemeWords.of(context).off,
+        ),
+        row(
+          'settings-app-fonts',
+          value: controller.store.appPreferences.value.applicationTheme.enabled
+              ? ApplicationThemeWords.of(context).paused
+              : null,
+        ),
         row(
           'settings-category-language',
           builder: (_) => LanguageSettingsRow(controller: controller),

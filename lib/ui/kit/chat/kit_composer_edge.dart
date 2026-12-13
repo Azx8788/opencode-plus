@@ -130,7 +130,9 @@ class _ComposerFrameState extends State<_ComposerFrame>
   @override
   Widget build(BuildContext context) {
     final effects = KitEffects.of(context);
-    final on = widget.activityGlow ?? effects.activityGlow;
+    final on =
+        !ApplicationThemeDesign.active(context) &&
+        (widget.activityGlow ?? effects.activityGlow);
     final level = effects.motion;
     final allowed =
         on && level != KitMotionLevel.off && !KitMotion.reduced(context);

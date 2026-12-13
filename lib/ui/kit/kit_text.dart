@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/effects.dart' show KitTextSize;
 import '../app_font_theme.dart';
+import '../application_theme_design.dart';
 import '../theme_roles.dart';
 import 'kit_layout.dart';
 import 'kit_max_width.dart';
@@ -377,6 +378,17 @@ class KitText extends StatelessWidget {
     final appFont = AppFontTheme.familyOf(theme);
     // Arabic (the system face) keeps zero tracking for connected shaping.
     final arabic = face?.fontFamily == 'sans-serif';
+    final design = theme.extension<ApplicationThemeDesign>();
+    if (design != null) {
+      return design
+          .styleFor(
+            role,
+            pageTitle: pageTitle,
+            prose: ApplicationThemeProse.of(context),
+            arabic: arabic,
+          )
+          .copyWith(color: toneColor(roles, tone ?? defaultTone(role)));
+    }
     var style = styleFor(role);
     if (role != KitTextRole.mono || appFont != null) {
       style = style.copyWith(
@@ -568,9 +580,13 @@ class KitText extends StatelessWidget {
   /// screens not yet on [KitText] read at the secondary role's 14/20; a
   /// button's text is [KitTextRole.button], set by the button themes.
   /// Every colour is the opaque `text1`.
-  static TextTheme textTheme(TextTheme base, ThemeRoles roles) {
+  static TextTheme textTheme(
+    TextTheme base,
+    ThemeRoles roles, {
+    ApplicationThemeDesign? design,
+  }) {
     TextStyle? role(TextStyle? slot, KitTextRole role) => slot
-        ?.merge(styleFor(role))
+        ?.merge(design?.styleFor(role) ?? styleFor(role))
         .copyWith(color: roles.text1, decorationColor: roles.text1);
     return base.copyWith(
       displayLarge: role(base.displayLarge, KitTextRole.largeTitle),
@@ -1084,7 +1100,7 @@ class _AppTextScale extends StatelessWidget {
       child: child,
       builder: (context, textSize, child) => TweenAnimationBuilder<double>(
         tween: Tween<double>(end: textSize.factor),
-        duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+        duration: KitMotion.reduced(context)
             ? Duration.zero
             : KitMotion.standard,
         curve: KitMotion.enter,

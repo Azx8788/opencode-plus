@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../theme_roles.dart';
+import '../../application_theme_design.dart';
 import '../kit_effects.dart';
 import '../kit_shape.dart' show KitSurfaceLevel;
 import '../kit_surface_look.dart' show KitSurfaceDecoration, KitSurfaceRole;
@@ -392,6 +393,7 @@ abstract final class KitStyles {
   /// The style in force here: [KitEffects.surfaceStyle], made Solid when
   /// the platform asks for high contrast unless the style keeps itself.
   static KitSurfaceStyle styleOf(BuildContext context) {
+    if (ApplicationThemeDesign.active(context)) return KitSurfaceStyle.solid;
     final style = KitEffects.of(context).surfaceStyle;
     final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
     return effectiveStyle(style, highContrast: highContrast);
@@ -421,6 +423,7 @@ abstract final class KitStyles {
 
   /// The Fine-tune knobs in force here.
   static KitKnobs knobsOf(BuildContext context) {
+    if (ApplicationThemeDesign.active(context)) return const KitKnobs();
     final effects = KitEffects.of(context);
     return knobsFor(
       style: effects.surfaceStyle,

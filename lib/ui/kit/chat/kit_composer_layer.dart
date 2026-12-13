@@ -530,7 +530,9 @@ class _KitComposerLayerState extends State<_KitComposerLayer> {
               bottom: 0,
               child: ColoredBox(
                 key: const ValueKey('kit-composer-band'),
-                color: Colors.transparent,
+                color: ApplicationThemeDesign.active(context)
+                    ? tokens.roles.ground
+                    : Colors.transparent,
                 child: Padding(
                   padding: EdgeInsetsDirectional.only(bottom: inherited),
                   child: _SizeReporter(

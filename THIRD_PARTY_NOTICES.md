@@ -24,6 +24,14 @@ table says so with a dash rather than inventing an owner.
 
 ## Bundled components
 
+### Noto Serif SC
+
+The complete Noto Serif SC variable font is bundled for the application theme's
+Chinese titles and answers. It is distributed under SIL Open Font License 1.1,
+with the full license at `LICENSES/OFL-NotoSerifSC.txt`. Source: Google Fonts,
+`ofl/notoserifsc/NotoSerifSC[wght].ttf` at commit
+`8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5`, copied without modification.
+
 ### Phone project engine
 
 The ARM64 phone engine, confinement launcher and isolated boundary probe are

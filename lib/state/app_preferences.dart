@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/settings_scope.dart';
 import 'app_locale.dart';
+import 'application_theme.dart';
 import 'effects.dart';
 import 'profiles.dart' show AppAppearance, ThemePackId;
 import 'read_state_consent.dart';
@@ -18,6 +19,7 @@ class AppPreferencesSnapshot {
     required this.effects,
     this.textSize = KitTextSize.normal,
     this.accent,
+    this.applicationTheme = const ApplicationThemeSettings(),
     required this.reasoningExpanded,
     required this.timestampsVisible,
   });
@@ -27,6 +29,7 @@ class AppPreferencesSnapshot {
   final Locale? locale;
   final KitEffects effects;
   final KitTextSize textSize;
+  final ApplicationThemeSettings applicationTheme;
 
   /// The Accent swatch chosen in Settings > Appearance (an id from
   /// `appearanceAccents` in lib/ui/theme_roles.dart); null matches the theme.
@@ -43,6 +46,7 @@ class AppPreferencesSnapshot {
       effects == other.effects &&
       textSize == other.textSize &&
       accent == other.accent &&
+      applicationTheme == other.applicationTheme &&
       reasoningExpanded == other.reasoningExpanded &&
       timestampsVisible == other.timestampsVisible;
 
@@ -54,6 +58,7 @@ class AppPreferencesSnapshot {
     effects,
     textSize,
     accent,
+    applicationTheme,
     reasoningExpanded,
     timestampsVisible,
   );
@@ -147,6 +152,9 @@ class AppPreferencesStore extends ChangeNotifier {
     return AppPreferencesSnapshot(
       appearance: _enum(_appearance, AppAppearance.values, AppAppearance.dark),
       themePack: _enum(_themePack, ThemePackId.values, ThemePackId.opencode),
+      applicationTheme: ApplicationThemeSettings.decode(
+        _stored(ApplicationThemeSettings.preferenceKey),
+      ),
       locale:
           language is String &&
               AppLocaleStore.supportedLanguages.contains(language)
@@ -277,6 +285,11 @@ class AppPreferencesStore extends ChangeNotifier {
 
   Future<void> setThemePack(ThemePackId value) =>
       _enqueue(() => _commit({_themePack: value.name}));
+
+  /// One acknowledged write switches the rendering owner atomically.
+  Future<void> setApplicationTheme(ApplicationThemeSettings value) => _enqueue(
+    () => _commit({ApplicationThemeSettings.preferenceKey: value.encode()}),
+  );
 
   Future<void> setLocale(Locale? value) {
     if (value != null &&

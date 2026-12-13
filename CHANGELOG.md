@@ -2,6 +2,21 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 0.3.47+56 — 2026-12-13
+
+  * **A complete Claude-inspired app theme.** Settings → This app → App theme
+    offers Claude主题: warm ivory paper, ink actions, bundled Chinese serif
+    titles and answers, quiet groups and a capsule composer. Includes a
+    warm-charcoal dark adaptation. No Claude logo or source product content.
+  * **One visual owner at a time.** App theme and Appearance keep separate
+    settings. The theme pauses colour packs, accents, surface styles, corners,
+    spacing, backgrounds, glow, glass and imported fonts; switching back restores
+    the saved Appearance. Theme brightness, text size, motion and haptics have
+    their own controls, with system accessibility preferences still respected.
+  * **The same boundary in every app entrypoint.** Manage storage and widget
+    overlays follow the selected theme too. Regression checks cover isolation,
+    restart, failed saves, real transcript fonts and phone layouts.
+
 ## 0.3.46+55 — 2026-12-12
 
   * **Reuse a configured provider for the QQ channel manager.** Pick an

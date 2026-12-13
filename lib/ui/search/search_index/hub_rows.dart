@@ -316,9 +316,7 @@ extension _IndexHubRows on _IndexBuild {
             !scope.controller.isIsolated &&
             !scope.controller.isAgentBackend &&
             !scope.controller.isSideBackend,
-        open: _screen(
-          (scope) => ChannelsScreen(controller: scope.controller),
-        ),
+        open: _screen((scope) => ChannelsScreen(controller: scope.controller)),
       ),
       SearchEntry(
         id: 'settings-telegram-bot',
@@ -403,6 +401,20 @@ extension _IndexHubRows on _IndexBuild {
         ),
       ),
       SearchEntry(
+        id: 'settings-application-theme',
+        kind: SearchEntryKind.hubRow,
+        group: SettingsGroup.thisApp,
+        icon: AppIconography.appearance,
+        title: ApplicationThemeWords(l10n.localeName.startsWith('zh')).title,
+        keywords: 'Claude 应用主题 主题 宋体 象牙 app theme serif ivory',
+        pages: const ['application-theme-settings'],
+        open: _screen(
+          (scope) => ApplicationThemeScreen(
+            preferences: scope.controller.store.appPreferences,
+          ),
+        ),
+      ),
+      SearchEntry(
         id: 'settings-app-fonts',
         kind: SearchEntryKind.hubRow,
         group: SettingsGroup.thisApp,
@@ -411,7 +423,10 @@ extension _IndexHubRows on _IndexBuild {
         keywords: l10n.appFontSearch,
         pages: const ['app-font-settings'],
         open: _screen(
-          (scope) => AppFontScreen(store: scope.controller.store.appFonts),
+          (scope) => AppFontScreen(
+            store: scope.controller.store.appFonts,
+            preferences: scope.controller.store.appPreferences,
+          ),
         ),
       ),
       SearchEntry(

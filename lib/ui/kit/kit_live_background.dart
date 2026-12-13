@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme_roles.dart';
+import '../application_theme_design.dart';
 import 'kit_effects.dart';
 import 'kit_motion.dart';
 import 'kit_text_halo.dart';
@@ -203,11 +204,12 @@ class _KitLiveBackgroundState extends State<KitLiveBackground>
   void _sync() {
     final effects = KitEffects.of(context);
     final hidden =
-        widget.strength == null &&
-        kitStyleSpec(
-              KitStyles.styleOf(context),
-            ).tokens.live.cap(effects.liveIntensity.strength) <=
-            0;
+        ApplicationThemeDesign.active(context) ||
+        (widget.strength == null &&
+            kitStyleSpec(
+                  KitStyles.styleOf(context),
+                ).tokens.live.cap(effects.liveIntensity.strength) <=
+                0);
     final should =
         (effects.liveBackground || widget.ignoreSetting) &&
         !hidden &&
@@ -262,6 +264,7 @@ class _KitLiveBackgroundState extends State<KitLiveBackground>
     final strength =
         widget.strength ?? policy.cap(effects.liveIntensity.strength);
     final paint =
+        !ApplicationThemeDesign.active(context) &&
         (effects.liveBackground || widget.ignoreSetting) &&
         _ready &&
         strength > 0 &&

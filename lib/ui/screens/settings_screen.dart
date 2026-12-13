@@ -46,6 +46,7 @@ import '../widgets/product_states.dart';
 import '../widgets/safety_confirms.dart';
 import 'app_diagnostics_screen.dart' show reportProblemErrorCount;
 import 'settings/ai_setup_screen.dart';
+import 'settings/application_theme_screen.dart';
 import 'settings/glass_choice_control.dart';
 import 'settings/server_plugins_section.dart';
 import 'automation_settings_screen.dart' show AutomationSettingsSection;

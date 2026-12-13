@@ -108,6 +108,7 @@ import '../../domain/office_text.dart';
 import '../agent_error_words.dart';
 import '../send_failure_words.dart';
 import '../app_theme.dart';
+import '../application_theme_design.dart';
 import '../desktop/desktop_interaction.dart';
 import '../desktop/file_drop.dart';
 import '../desktop/shortcuts.dart';

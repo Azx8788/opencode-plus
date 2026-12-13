@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_font_theme.dart';
+import 'application_theme_design.dart';
 import 'app_iconography.dart';
 import 'kit/kit_text.dart';
 import 'kit/kit_tokens.dart';
@@ -69,8 +70,8 @@ abstract final class AppIcons {
 ///
 /// Keeping component defaults here prevents individual screens from drifting
 /// back to stock Material styling as the product grows. Colour comes from a
-/// theme ([ThemePack] → [ThemeRoles]); type, shape and spacing never change
-/// between themes.
+/// theme ([ThemePack] → [ThemeRoles]); a complete application theme can also
+/// supply its typography and geometry through [ApplicationThemeDesign].
 abstract final class AppTheme {
   /// Bundled Geist: every word of the interface (§2).
   static const sansFamily = 'AppSans';
@@ -140,7 +141,12 @@ abstract final class AppTheme {
       // The kit's styles follow the face.
       extensions: [
         ...theme.extensions.values,
-        KitTokens.fromRoles(rolesOf(theme), text, appFontFamily: selected),
+        KitTokens.fromRoles(
+          rolesOf(theme),
+          text,
+          appFontFamily: selected,
+          design: theme.extension<ApplicationThemeDesign>(),
+        ),
       ],
     );
   }
@@ -267,12 +273,14 @@ abstract final class AppTheme {
     ThemeRoles roles, {
     ColorScheme? base,
     String? fontFamily,
+    ApplicationThemeDesign? design,
   }) {
     final dark = roles.isDark;
     return _build(
       roles: roles,
       scheme: schemeFromRoles(roles, base: base),
       fontFamily: fontFamily,
+      design: design,
       overlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
@@ -289,6 +297,7 @@ abstract final class AppTheme {
     required ThemeRoles roles,
     required ColorScheme scheme,
     required String? fontFamily,
+    ApplicationThemeDesign? design,
     required SystemUiOverlayStyle overlayStyle,
   }) {
     final r = roles;
@@ -317,21 +326,34 @@ abstract final class AppTheme {
         },
       ),
     );
-    final text = KitText.textTheme(base.textTheme, r);
+    final text = KitText.textTheme(base.textTheme, r, design: design);
     // A button's style replaces the ambient text style, so it carries the
     // face itself.
-    final button = text.labelLarge!.merge(KitText.styleFor(KitTextRole.button));
-    final kit = KitTokens.fromRoles(r, text, appFontFamily: fontFamily);
+    final button = text.labelLarge!.merge(
+      design?.styleFor(KitTextRole.button) ??
+          KitText.styleFor(KitTextRole.button),
+    );
+    final kit = KitTokens.fromRoles(
+      r,
+      text,
+      appFontFamily: fontFamily,
+      design: design,
+    );
 
     final theme = base.copyWith(
       extensions: [
         AppSemanticColors(success: r.success),
         AppFontTheme(fontFamily),
+        ?design,
         r,
         kit,
       ],
       textTheme: text,
-      primaryTextTheme: KitText.textTheme(base.primaryTextTheme, r),
+      primaryTextTheme: KitText.textTheme(
+        base.primaryTextTheme,
+        r,
+        design: design,
+      ),
       iconTheme: IconThemeData(color: r.text1, size: 22),
       appBarTheme: AppBarThemeData(
         backgroundColor: r.ground,
@@ -343,7 +365,8 @@ abstract final class AppTheme {
         toolbarHeight: 64,
         // The top bar's title is the headline role (LOOK-17: no 20/26).
         titleTextStyle: text.titleMedium?.merge(
-          KitText.styleFor(KitTextRole.headline),
+          design?.styleFor(KitTextRole.headline, pageTitle: true) ??
+              KitText.styleFor(KitTextRole.headline),
         ),
         systemOverlayStyle: overlayStyle,
       ),
@@ -451,10 +474,9 @@ abstract final class AppTheme {
         // M3's 32dp toward a >=40dp visual target. Pills (§4: 999).
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         backgroundColor: r.surface3,
-        selectedColor: Color.alphaBlend(
-          r.accent.withValues(alpha: .18),
-          r.surface3,
-        ),
+        selectedColor: design != null
+            ? r.surface3
+            : Color.alphaBlend(r.accent.withValues(alpha: .18), r.surface3),
         side: BorderSide.none,
         labelStyle: text.labelLarge?.copyWith(color: r.text1),
         secondaryLabelStyle: text.labelLarge?.copyWith(color: r.text1),

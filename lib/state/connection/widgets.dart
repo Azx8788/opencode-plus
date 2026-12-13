@@ -36,6 +36,24 @@ extension _ConnectionControllerWidgets on ConnectionController {
   }
 
   Map<String, int> get _widgetAppTheme {
+    final application = store.appPreferences.value.applicationTheme;
+    if (application.enabled) {
+      final brightness = switch (application.brightness) {
+        ApplicationThemeBrightness.system =>
+          PlatformDispatcher.instance.platformBrightness,
+        ApplicationThemeBrightness.light => Brightness.light,
+        ApplicationThemeBrightness.dark => Brightness.dark,
+      };
+      final roles = brightness == Brightness.dark
+          ? ClaudeTheme.dark
+          : ClaudeTheme.light;
+      return {
+        'background': roles.ground.toARGB32(),
+        'text': roles.text1.toARGB32(),
+        'muted': roles.text2.toARGB32(),
+        'accent': roles.accent.toARGB32(),
+      };
+    }
     final palette = effectiveThemePack(themePack.value).palette(
       switch (appearance.value) {
         AppAppearance.dark || AppAppearance.saver => Brightness.dark,

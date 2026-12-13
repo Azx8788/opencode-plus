@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../state/app_fonts.dart';
+import '../../../state/app_preferences.dart';
+import 'application_theme_screen.dart';
 import '../../app_theme.dart' show AppStatusTone;
 import '../../kit/kit.dart';
 
@@ -25,9 +27,11 @@ class AppFontScreen extends StatefulWidget {
     super.key,
     required this.store,
     this.pickFonts = _pickFonts,
+    this.preferences,
   });
 
   final AppFontStore store;
+  final AppPreferencesStore? preferences;
   final Future<List<AppFontFile>> Function() pickFonts;
 
   @override
@@ -138,6 +142,22 @@ class _AppFontScreenState extends State<AppFontScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final preferences = widget.preferences;
+    if (preferences != null) {
+      return ListenableBuilder(
+        listenable: preferences,
+        builder: (context, _) => preferences.value.applicationTheme.enabled
+            ? ApplicationThemeHeldScreen(
+                preferences: preferences,
+                title: AppLocalizations.of(context).appFontTitle,
+              )
+            : _editor(context),
+      );
+    }
+    return _editor(context);
+  }
+
+  Widget _editor(BuildContext context) {
     final copy = AppLocalizations.of(context);
     final tokens = KitTokens.of(context);
     return KitScreen(

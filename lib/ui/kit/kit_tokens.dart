@@ -4,6 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 
 import '../app_font_theme.dart';
+import '../application_theme_design.dart';
 import '../app_iconography.dart';
 import '../app_theme.dart' show AppStatusTone;
 import '../theme_roles.dart';
@@ -626,6 +627,7 @@ class KitTokens extends ThemeExtension<KitTokens> {
   static KitTokens of(BuildContext context) {
     final theme = Theme.of(context);
     final base = theme.extension<KitTokens>() ?? KitTokens.fallback(theme);
+    if (theme.extension<ApplicationThemeDesign>() != null) return base;
     final knobs = KitStyles.knobsOf(context);
     final spec = kitStyleSpec(KitStyles.styleOf(context)).tokens;
     if (knobs.corners == KitCorners.round &&
@@ -785,6 +787,7 @@ class KitTokens extends ThemeExtension<KitTokens> {
     ThemeRoles.resolve(theme),
     theme.textTheme,
     appFontFamily: AppFontTheme.familyOf(theme),
+    design: theme.extension<ApplicationThemeDesign>(),
   );
 
   /// The visual language's tokens in the colours of [r], with [text] (the
@@ -793,6 +796,7 @@ class KitTokens extends ThemeExtension<KitTokens> {
     ThemeRoles r,
     TextTheme text, {
     String? appFontFamily,
+    ApplicationThemeDesign? design,
   }) {
     // The theme's face (Geist, or the system face under an Arabic locale,
     // where tracking stays zero for connected shaping) with the role's
@@ -800,6 +804,9 @@ class KitTokens extends ThemeExtension<KitTokens> {
     final face = text.bodyLarge;
     final system = face?.fontFamily == 'sans-serif';
     TextStyle role(KitTextRole role, Color color) {
+      if (design != null) {
+        return design.styleFor(role, arabic: system).copyWith(color: color);
+      }
       final style = KitText.styleFor(role);
       if (role == KitTextRole.mono && appFontFamily == null) {
         return style.copyWith(color: color);
@@ -825,8 +832,8 @@ class KitTokens extends ThemeExtension<KitTokens> {
       panelSurface: r.surface2,
       sideSheetSurface: r.surface2,
       scrim: r.scrim,
-      sheetRadius: 30,
-      panelRadius: 24,
+      sheetRadius: design != null ? 18 : 30,
+      panelRadius: design != null ? 18 : 24,
       sheetElevation: 0,
       panelElevation: 0,
       sideSheetElevation: 0,
@@ -853,18 +860,18 @@ class KitTokens extends ThemeExtension<KitTokens> {
       minTarget: 48,
       smallIconSize: 20,
       panelCornerRadius: 18,
-      cardRadius: 22,
-      buttonRadius: 14,
+      cardRadius: design != null ? 18 : 22,
+      buttonRadius: design != null ? 28 : 14,
       buttonHeight: 52,
       iconTileSize: 28,
-      iconTileRadius: 9,
+      iconTileRadius: design != null ? 10 : 9,
       codeRadius: 14,
-      composerRadius: 26,
-      composerRadiusWide: 18,
-      rowHeight: 56,
+      composerRadius: design != null ? 28 : 26,
+      composerRadiusWide: design != null ? 28 : 18,
+      rowHeight: design != null ? 54 : 56,
       rowHeightTwoLine: 64,
-      gutter: 16,
-      sectionGap: 24,
+      gutter: design != null ? 20 : 16,
+      sectionGap: design != null ? 32 : 24,
       labelGap: 8,
       navHeight: 60,
       navRadius: 22,
@@ -874,6 +881,9 @@ class KitTokens extends ThemeExtension<KitTokens> {
       sectionLabel: role(KitTextRole.label, r.text2),
       cardCaption: role(KitTextRole.caption, r.attention),
       cardTitle: role(KitTextRole.headline, r.text1),
+      bubbleCorner: design != null ? 18 : bubbleRadius,
+      bubbleTailCorner: design != null ? 18 : bubbleTailRadius,
+      fieldCorner: design != null ? 18 : fieldRadius,
     );
   }
 

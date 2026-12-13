@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../app_iconography.dart';
+import '../../application_theme_design.dart';
 import '../../theme_roles.dart' show ThemeRoles;
 import '../kit_bidi.dart';
 import '../kit_buttons.dart';
@@ -298,7 +299,10 @@ class KitMessage extends StatelessWidget {
     KitMessageKind.prompt => _Prompt(message: this),
     KitMessageKind.reply => KeyedSubtree(
       key: bodyKey,
-      child: Align(alignment: AlignmentDirectional.topStart, child: body),
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ApplicationThemeProse(child: body!),
+      ),
     ),
     KitMessageKind.thought => _Thought(message: this),
     KitMessageKind.notice => _Notice(message: this),
@@ -340,7 +344,9 @@ Decoration kitPromptBubbleDecoration(BuildContext context, {bool edge = true}) {
   return KitSurfaceLook.decorate(
     context,
     solid: BoxDecoration(
-      color: kitPromptBubbleFill(roles),
+      color: ApplicationThemeDesign.active(context)
+          ? roles.surface3
+          : kitPromptBubbleFill(roles),
       borderRadius: radius,
       border: edge
           ? Border.all(
@@ -384,7 +390,11 @@ class _Prompt extends StatelessWidget {
         // 85 % of the column (owner decision 04A); replies stay full width.
         final maxWidth = message.bubbleWidth == KitBubbleWidth.full
             ? math.max(0.0, width - KitLayout.bubbleStartInset)
-            : (width * KitLayout.bubbleMaxShare).floorToDouble();
+            : (width *
+                      (ApplicationThemeDesign.active(context)
+                          ? .75
+                          : KitLayout.bubbleMaxShare))
+                  .floorToDouble();
         return Align(
           alignment: AlignmentDirectional.centerEnd,
           child: ConstrainedBox(
