@@ -72,6 +72,7 @@ import 'update/shorebird_update_notice.dart';
 import 'ui/app_theme.dart';
 import 'ui/app_visuals.dart';
 import 'ui/screens/chats/chats_host.dart' show ConnectionChatsHost;
+import 'ui/screens/chats/session_history_screen.dart';
 import 'ui/screens/project_hub_screen.dart' show ProjectHub, openProjectFiles;
 import 'ui/search/go_to_commands.dart';
 import 'ui/capability_flows.dart';
@@ -555,6 +556,7 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
             routes: {
               '/': (_) => _Root(say: _say),
               '/servers': (_) => const ServersScreen(),
+              '/history': (_) => const SessionHistoryScreen(),
               '/home': (_) => const HomeScreen(),
               '/guide': (_) => GuideScreen(embedded: false),
               '/about': (_) => const AboutScreen(),
@@ -584,6 +586,7 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
                   landOnRequestID: chat.landOnRequestID,
                   landOnFailure: chat.landOnFailure,
                   menuAction: chat.menuAction,
+                  temporary: chat.temporary,
                 );
                 return KitPageRoute<void>(
                   settings: settings,

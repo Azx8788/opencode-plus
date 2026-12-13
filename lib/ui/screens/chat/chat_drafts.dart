@@ -59,6 +59,12 @@ extension _ChatDrafts on _ChatScreenState {
   /// after sends so the persisted draft always mirrors the composer.
   Future<bool> _persistDraft() async {
     _draftSaveTimer?.cancel();
+    // A temporary chat keeps nothing: no words, no attachments on this
+    // device, so its conversation can go with no trace left behind.
+    if (widget.temporary) {
+      if (mounted) _draftSettled.value = true;
+      return true;
+    }
     // Conversation review is transient. Only an explicit Send publishes text;
     // lifecycle, debounce and route persistence must not save an utterance.
     if (_conn.isIsolated || _voiceConversation || _watching) {

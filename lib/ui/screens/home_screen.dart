@@ -480,7 +480,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       // destination, so the pane has no bar at all: it starts with the
       // destination's own header (Chats' title, visual language
       // Desktop.png), never a title repeating the sidebar (slice-R14).
-      topBar: sidebar ? null : KitTopBar.shell(controls: controls),
+      topBar: sidebar
+          ? null
+          : KitTopBar.shell(
+              controls: controls,
+              // The full-screen history: every conversation with its search
+              // and filters, one tap from the list it summarises.
+              actions: [
+                if (activeTab == _chatsTab)
+                  KitAction(
+                    key: const ValueKey('home-history'),
+                    icon: AppIconography.history,
+                    label: l10n.historyTitle,
+                    onPressed: () => unawaited(
+                      Navigator.of(context).pushNamed('/history'),
+                    ),
+                  ),
+              ],
+            ),
       page: sidebar,
       bodySays: pillSaysConnection
           ? const {KitStatusKind.connection}

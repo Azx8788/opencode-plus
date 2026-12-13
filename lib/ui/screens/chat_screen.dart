@@ -80,6 +80,7 @@ import '../../state/free_model_notice.dart'
 import '../../state/session_tail_cache.dart' show SessionTailPreview;
 import '../../state/profiles.dart' show ServerBackend, ServerProfile;
 import '../../state/task_trace.dart';
+import '../../state/temporary_chats.dart';
 import 'chat/task_timeline_screen.dart';
 import '../../state/context_usage.dart';
 import '../../state/conversation_nudges.dart';
@@ -345,6 +346,10 @@ class ChatScreen extends StatefulWidget {
   /// needs the open conversation; run once, after the first history.
   final SessionMenuAction? menuAction;
 
+  /// A temporary chat: no draft is saved and the conversation is deleted when
+  /// the page closes, so nothing of it stays behind.
+  final bool temporary;
+
   const ChatScreen({
     super.key,
     required this.sessionID,
@@ -361,6 +366,7 @@ class ChatScreen extends StatefulWidget {
     this.landOnRequestID,
     this.landOnFailure = false,
     this.menuAction,
+    this.temporary = false,
   });
 
   @override
@@ -408,6 +414,9 @@ class _ChatScreenState extends State<ChatScreen>
   // would make every tool-output preview load its file again.
   late final _toolOutputLoader = _loadToolOutputFile;
   List<MessageWithParts> _messages = [];
+
+  /// A temporary chat's "open" is in flight: one tap starts one chat.
+  bool _tempStarting = false;
   bool _loading = true;
 
   /// The model this conversation ran on before the current one, with its
@@ -490,6 +499,7 @@ class _ChatScreenState extends State<ChatScreen>
     _openedMicros = PerfTrace.nowMicros;
     _composer.text = widget.initialText;
     _conn = _readConn();
+    if (widget.temporary) TemporaryChats.began(widget.sessionID);
     if (!_conn.isIsolated &&
         !_conn.isAgentBackend &&
         !_conn.isSideBackend &&
@@ -516,8 +526,12 @@ class _ChatScreenState extends State<ChatScreen>
       rememberLastUsedProject(_conn, _conn.directory);
     }
     _offlineFlushRevision = _conn.offlineFlushRevision;
-    // A watched session is someone else's: no draft of the person's.
-    if (!_conn.isIsolated && !_watching && widget.initialText.isEmpty) {
+    // A watched session is someone else's: no draft of the person's. A
+    // temporary chat keeps none either: it leaves nothing behind.
+    if (!_conn.isIsolated &&
+        !_watching &&
+        !widget.temporary &&
+        widget.initialText.isEmpty) {
       final draft = _conn.sessionDraft(widget.sessionID);
       if (draft != null && !_waitsAsUnconfirmed(draft)) {
         _composer.text = draft;
@@ -526,7 +540,8 @@ class _ChatScreenState extends State<ChatScreen>
     }
     _lastDraftText = _composer.text;
     _lastDraftAttachments = List.of(_attachments);
-    _draftTrackingEnabled = !_conn.isIsolated && !_watching;
+    _draftTrackingEnabled =
+        !_conn.isIsolated && !_watching && !widget.temporary;
     if (!_conn.isIsolated &&
         !_watching &&
         widget.initialText.isEmpty &&
@@ -858,6 +873,7 @@ class _ChatScreenState extends State<ChatScreen>
     if (!_conn.isIsolated) _conn.promptPhotos.removeListener(_onPhotosChanged);
     _stopWatchPolling();
     _endDraftTracking();
+    if (widget.temporary) unawaited(_discardTemporaryChat());
     _listenToComposer(false);
     _stopMentionSearch();
     WidgetsBinding.instance.removeObserver(this);

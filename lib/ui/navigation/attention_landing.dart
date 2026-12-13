@@ -26,6 +26,7 @@ Widget chatLandingPage({
   bool discardIfUntouched = false,
   bool focusComposer = false,
   SessionMenuAction? menuAction,
+  bool temporary = false,
 }) {
   final chat = ChatScreen(
     sessionID: sessionID,
@@ -34,6 +35,7 @@ Widget chatLandingPage({
     landOnRequestID: landOnRequestID,
     landOnFailure: landOnFailure,
     menuAction: menuAction,
+    temporary: temporary,
   );
   return ConversationBackendScope(
     sessionID: sessionID,

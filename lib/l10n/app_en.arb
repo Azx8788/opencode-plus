@@ -45277,5 +45277,18 @@
   "claudeGatewaySonnetModel": "Sonnet model ID",
   "claudeGatewayHaikuModel": "Haiku model ID",
   "claudeGatewayAttribution": "Disable attribution header",
-  "claudeGatewayAttributionHint": "Sets CLAUDE_CODE_ATTRIBUTION_HEADER=0 for sites that cache the full request. Off by default."
+  "claudeGatewayAttributionHint": "Sets CLAUDE_CODE_ATTRIBUTION_HEADER=0 for sites that cache the full request. Off by default.",
+  "historyTitle": "History",
+  "historyAll": "All",
+  "historySearchLabel": "Search conversation titles",
+  "historyFilterTitle": "Filter history",
+  "historyTimeLabel": "Time",
+  "historyTimeAll": "All time",
+  "historyTimeWeek": "Last 7 days",
+  "historyTimeMonth": "Last 30 days",
+  "historyProjectLabel": "Project",
+  "historyPinned": "Pinned",
+  "historySwitchAgent": "Switch agent",
+  "historyTempChat": "Temporary chat",
+  "historyTempChatNoProject": "Open a project before starting a temporary chat."
 }
