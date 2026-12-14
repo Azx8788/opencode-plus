@@ -45289,6 +45289,11 @@
   "historyProjectLabel": "Project",
   "historyPinned": "Pinned",
   "historySwitchAgent": "Switch agent",
+  "chatLaunchStarting": "Preparing a new conversation…",
+  "chatLaunchNoProjectTitle": "No project to start in yet",
+  "chatLaunchNoProjectBody": "Open a project on this server first. Every conversation starts in one.",
+  "chatLaunchOpenProject": "Open a project",
+  "chatLaunchFailedTitle": "The conversation couldn't start",
   "historyTempChat": "Temporary chat",
   "historyTempChatNoProject": "Open a project before starting a temporary chat."
 }

@@ -414,7 +414,11 @@ extension _ChatTopBar on _ChatScreenState {
   /// The full-screen history page above this chat: every conversation, its
   /// search and filters, and the way into another one.
   Future<void> _openHistory() async {
-    await Navigator.of(context).pushNamed('/history');
+    // This conversation's id goes with the page, so its own row is the one
+    // the history marks as open.
+    await Navigator.of(
+      context,
+    ).pushNamed('/history', arguments: widget.sessionID);
     if (mounted) _setChatState(() {});
   }
 

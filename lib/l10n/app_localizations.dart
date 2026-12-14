@@ -59569,6 +59569,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sets CLAUDE_CODE_ATTRIBUTION_HEADER=0 for sites that cache the full request. Off by default.'**
   String get claudeGatewayAttributionHint;
+
+  /// No description provided for @historyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get historyTitle;
+
+  /// No description provided for @historyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get historyAll;
+
+  /// No description provided for @historySearchLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Search conversation titles'**
+  String get historySearchLabel;
+
+  /// No description provided for @historyFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter history'**
+  String get historyFilterTitle;
+
+  /// No description provided for @historyTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get historyTimeLabel;
+
+  /// No description provided for @historyTimeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All time'**
+  String get historyTimeAll;
+
+  /// No description provided for @historyTimeWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get historyTimeWeek;
+
+  /// No description provided for @historyTimeMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 30 days'**
+  String get historyTimeMonth;
+
+  /// No description provided for @historyProjectLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Project'**
+  String get historyProjectLabel;
+
+  /// No description provided for @historyPinned.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get historyPinned;
+
+  /// No description provided for @historySwitchAgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch agent'**
+  String get historySwitchAgent;
+
+  /// No description provided for @chatLaunchStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing a new conversation…'**
+  String get chatLaunchStarting;
+
+  /// No description provided for @chatLaunchNoProjectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No project to start in yet'**
+  String get chatLaunchNoProjectTitle;
+
+  /// No description provided for @chatLaunchNoProjectBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a project on this server first. Every conversation starts in one.'**
+  String get chatLaunchNoProjectBody;
+
+  /// No description provided for @chatLaunchOpenProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a project'**
+  String get chatLaunchOpenProject;
+
+  /// No description provided for @chatLaunchFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation couldn\'t start'**
+  String get chatLaunchFailedTitle;
+
+  /// No description provided for @historyTempChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporary chat'**
+  String get historyTempChat;
+
+  /// No description provided for @historyTempChatNoProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a project before starting a temporary chat.'**
+  String get historyTempChatNoProject;
 }
 
 class _AppLocalizationsDelegate

@@ -57,6 +57,15 @@ class _TopRouteTracker extends NavigatorObserver {
   }
 }
 
+/// The app's home for this window: the conversation on a phone (the
+/// mock-up's order), the shell with its destinations from a tablet up. Every
+/// door that lands on `/home` — a server chosen, a phone set up, a server
+/// removed — comes through here, so none of them opens a list on a phone.
+Widget appHomeForWindow(BuildContext context) =>
+    KitNav.layoutOf(context) == KitNavLayout.none
+    ? const ChatLaunchScreen()
+    : const HomeScreen();
+
 /// Decides the start destination from persisted state.
 class _Root extends ConsumerStatefulWidget {
   const _Root({required this.say});
@@ -448,7 +457,10 @@ class _RootState extends ConsumerState<_Root> {
       );
     }
     if (conn.hasConnectedServer) {
-      return const HomeScreen();
+      // The conversation is the app's front door (the mock-up's order): a
+      // new chat opens at once, and the history is one tap away behind its
+      // hamburger. A server with no project yet says so on that page.
+      return appHomeForWindow(context);
     }
     if (conn.profile!.requiresPasswordReentry ||
         conn.profile!.requiresCodexTokenReentry) {
@@ -460,18 +472,12 @@ class _RootState extends ConsumerState<_Root> {
     final inApp = _builtin.recognises(profile);
     final startFailure = _builtin.failureFor(profile);
     final l10n = lookupAppLocalizations(Localizations.localeOf(context));
-    // Cached opening shell (docs/qa/codex-speed-2026-09-28 item 1): the
-    // titles this server listed last time, read-only under the honest
-    // connection state. Nothing here marks the server connected, fills the
-    // live session map or enables a live action.
+    // The titles this server listed last time are not shown while it
+    // answers: the app opens into a conversation now, so a list of
+    // yesterday's rows would be a page the person never asked for and is
+    // about to leave (mock-up order, 2026-12-13). The card alone says what
+    // the connection is doing.
     final status = conn.connectionStatus;
-    final cached = conn.cachedSessionInventory;
-    // Conversations with agents on this phone were saved separately: the
-    // opening list shows them too, so the list never grows a second wave.
-    final agents = conn.savedAgentSessionPreviews;
-    final sessions = [...?cached?.sessions, ...agents]
-      ..sort((a, b) => b.updated.compareTo(a.updated));
-    final opening = sessions.isNotEmpty;
     // While the launch start is pending, an early refused connect or a
     // first failed try is not the answer yet: the page keeps connecting.
     final pending = _autoStartPending && looksLikeInAppServer(profile);
@@ -496,7 +502,7 @@ class _RootState extends ConsumerState<_Root> {
             status.since != null;
     final inAppStartFailed = !pending && startFailure != null;
     final card = SavedServerConnectionCard(
-      size: opening ? KitStateSize.inline : KitStateSize.page,
+      size: KitStateSize.page,
       profileName: serverDisplayName(profile, l10n, among: conn.store.profiles),
       usesConnectionToken: conn.usesConnectionToken,
       requiresTokenReentry: profile.requiresCodexTokenReentry,
@@ -572,33 +578,6 @@ class _RootState extends ConsumerState<_Root> {
         _retrying = false;
       },
     );
-    if (opening) {
-      // Last time's titles: the home itself, read-only under the honest
-      // connection state, so its bar, title, filters and rows are already
-      // where they stay once the server answers; the root then builds this
-      // same HomeScreen without the opening and nothing moves (jitter J2,
-      // 2026-10-29). The pill says Starting or Connecting; the card comes
-      // above the rows only when the server needs the person.
-      final needsPerson =
-          error != null ||
-          notAnswering ||
-          inAppStartFailed ||
-          profile.requiresCodexTokenReentry;
-      return HomeScreen(
-        opening: HomeOpening(
-          rows: sessions,
-          status: needsPerson
-              ? l10n.e7WorkspaceOffline
-              : inApp && _builtin.starting
-              ? l10n.phoneServerCardStarting
-              : l10n.e7WorkspaceConnecting,
-          tone: needsPerson ? AppStatusTone.failure : AppStatusTone.progress,
-          onServer: () =>
-              navigator.pushNamedAndRemoveUntil('/servers', (_) => false),
-          notice: needsPerson ? card : null,
-        ),
-      );
-    }
     // A KitScreen, so the app's line (a share waiting for this server)
     // shows above the card (map page root-connecting). The card is this
     // server's connection state, with its own Try again and Details, so the

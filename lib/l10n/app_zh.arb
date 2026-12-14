@@ -10399,6 +10399,11 @@
   "historyProjectLabel": "项目",
   "historyPinned": "置顶",
   "historySwitchAgent": "切换 agent",
+  "chatLaunchStarting": "正在准备新对话…",
+  "chatLaunchNoProjectTitle": "还没有可用的项目",
+  "chatLaunchNoProjectBody": "先在这个服务器上打开一个项目，对话会从那里开始。",
+  "chatLaunchOpenProject": "打开项目",
+  "chatLaunchFailedTitle": "无法开始新对话",
   "historyTempChat": "临时聊天",
   "historyTempChatNoProject": "先打开一个项目，再开始临时聊天。"
 }

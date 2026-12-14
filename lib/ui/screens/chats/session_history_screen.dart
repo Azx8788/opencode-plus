@@ -11,7 +11,9 @@ import '../../../state/connection.dart';
 import '../../../state/temporary_chats.dart';
 import '../../app_theme.dart';
 import '../../kit/kit.dart';
+import '../../navigation/chat_route.dart';
 import '../../widgets/product_states.dart' show productErrorText;
+import '../../widgets/phone_server_card.dart' show serverDisplayName;
 import '../../widgets/server_switcher_sheet.dart';
 import '../../widgets/session_title.dart';
 import '../session_destination_sheet.dart';
@@ -47,15 +49,34 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
   static final _noChanges = ValueNotifier<int>(0);
 
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   String _query = '';
   _HistoryTime _time = _HistoryTime.all;
   String? _project;
   String? _openingID;
   String? _notice;
 
+  /// The conversation this page was opened from (the chat's hamburger): its
+  /// row is the one marked as open. Null when another door opened the page.
+  String? _currentSessionID;
+
+  /// The search field is not part of the page until it is asked for: the
+  /// mock-up's bar has one magnifier, not a permanent box.
+  bool _searchOpen = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final arguments = ModalRoute.of(context)?.settings.arguments;
+    if (arguments is String && arguments.isNotEmpty) {
+      _currentSessionID = arguments;
+    }
+  }
+
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -83,79 +104,221 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
         .where((item) => _matchesQuery(item))
         .toList();
 
+    // Newest first everywhere; pins lead (they are listed before the rest,
+    // with a pin mark, not under a heading).
     final pinned = <ChatFeedItem>[];
-    final todays = <ChatFeedItem>[];
-    final earlier = <ChatFeedItem>[];
     for (final item in items) {
-      if (_isPinned(conn, item)) {
-        pinned.add(item);
-      } else if (_isToday(item, now)) {
-        todays.add(item);
-      } else {
-        earlier.add(item);
-      }
+      if (_isPinned(conn, item)) pinned.add(item);
     }
     int newestFirst(ChatFeedItem a, ChatFeedItem b) =>
         b.lastActivity.compareTo(a.lastActivity);
+    items.sort(newestFirst);
     pinned.sort(newestFirst);
-    todays.sort(newestFirst);
-    earlier.sort(newestFirst);
 
     return KitScreen(
+      // No bar: the mock-up's history is its own page — a large title that
+      // switches the agent, three buttons at its side, and one text tab
+      // under it. A KitTopBar on a phone shows one action and folds the rest
+      // into its overflow, so the three could not stand side by side there.
+      page: true,
       width: KitScreenWidth.reading,
-      topBar: KitTopBar(
-        title: l10n.historyTitle,
-        subtitle: conn.profile?.name,
-        exit: KitTopBarExit.close,
-        onTitleTap: () => unawaited(_switchAgent(conn)),
-        titleTapLabel: l10n.historySwitchAgent,
-        titleKey: const ValueKey('history-title'),
-        actions: [
-          KitAction(
-            key: const ValueKey('history-filters'),
-            icon: AppIconography.filter,
-            label: l10n.kitSearchFilter,
-            onPressed: () => unawaited(_showFilters(projects)),
-          ),
-        ],
-      ),
-      search: KitSearchField(
-        label: l10n.historySearchLabel,
-        controller: _search,
-        onChanged: (value) =>
-            setState(() => _query = value.trim().toLowerCase()),
-        resultCount: _query.isEmpty ? null : items.length,
-        fieldKey: const ValueKey('history-search'),
-      ),
       header: [
-        if (projects.isNotEmpty)
-          KitFilterChips(
-            chips: [
-              KitFilterChip(
-                key: const ValueKey('history-tab-all'),
-                label: l10n.historyAll,
-                selected: _project == null,
-                onPressed: () => setState(() => _project = null),
-              ),
-              for (final project in projects)
-                KitFilterChip(
-                  key: ValueKey('history-tab-${project.directory}'),
-                  label: KitBidi.auto(project.name),
-                  selected: _project == project.directory,
-                  onPressed: () =>
-                      setState(() => _project = project.directory),
-                ),
-            ],
-          ),
+        _header(context, conn, l10n, projects),
+        if (_searchOpen) _searchRow(context, l10n, items.length),
+        if (projects.isNotEmpty) _projectTabs(context, l10n, projects),
       ],
       loading: snapshot.loading && items.isEmpty,
       loadingLabel: l10n.historyTitle,
       body: KitRefresh(
         onRefresh: host.source.refreshChatFeed,
-        child: _list(context, host, conn, l10n, items, pinned, todays, earlier),
+        child: _list(context, host, conn, l10n, items, pinned),
       ),
       bottom: _bottomBar(context, host, conn, l10n),
     );
+  }
+
+  /// The mock-up's header: the agent this history belongs to (a tap switches
+  /// it), and the three buttons the drawing circles — search, close, filter —
+  /// all visible at once.
+  Widget _header(
+    BuildContext context,
+    ConnectionController conn,
+    AppLocalizations l10n,
+    List<ProjectSummary> projects,
+  ) {
+    final tokens = KitTokens.of(context);
+    final name = conn.profile == null
+        ? l10n.historyTitle
+        : serverDisplayName(conn.profile, l10n, among: conn.store.profiles);
+    final filtering = _time != _HistoryTime.all || _project != null;
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        tokens.gutter,
+        tokens.space2,
+        tokens.gutter,
+        0,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KitTappable(
+                tappableKey: const ValueKey('history-title'),
+                label: l10n.historySwitchAgent,
+                shape: KitShape.button,
+                surface: KitSurfaceLevel.ground,
+                onTap: () => unawaited(_switchAgent(conn)),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: tokens.minTarget),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: KitText(
+                          KitBidi.auto(name),
+                          role: KitTextRole.largeTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      SizedBox(width: tokens.space1),
+                      KitIcon(
+                        AppIconography.chevronDown,
+                        size: KitIconSize.small,
+                        tone: KitTextTone.secondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          KitIconButton(
+            key: const ValueKey('history-search-toggle'),
+            icon: AppIconography.search,
+            tooltip: l10n.historySearchLabel,
+            // Marked while the field is up, so the same button both opens
+            // and folds it; the field has its own clear.
+            selected: _searchOpen,
+            onPressed: _toggleSearch,
+          ),
+          KitIconButton(
+            key: const ValueKey('history-close'),
+            icon: AppIconography.close,
+            tooltip: l10n.kitTopBarClose,
+            onPressed: () => unawaited(Navigator.of(context).maybePop()),
+          ),
+          KitIconButton(
+            key: const ValueKey('history-filters'),
+            icon: AppIconography.filter,
+            tooltip: l10n.kitSearchFilter,
+            selected: filtering,
+            onPressed: () => unawaited(_showFilters(projects)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _searchRow(BuildContext context, AppLocalizations l10n, int count) {
+    final tokens = KitTokens.of(context);
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        tokens.gutter,
+        tokens.space2,
+        tokens.gutter,
+        0,
+      ),
+      child: KitSearchField(
+        label: l10n.historySearchLabel,
+        controller: _search,
+        focusNode: _searchFocus,
+        autofocus: true,
+        onChanged: (value) =>
+            setState(() => _query = value.trim().toLowerCase()),
+        resultCount: _query.isEmpty ? null : count,
+        fieldKey: const ValueKey('history-search'),
+      ),
+    );
+  }
+
+  /// The project tabs as words, not pills (the mock-up's `全部`): the
+  /// projects this server has conversations in, `全部` first.
+  Widget _projectTabs(
+    BuildContext context,
+    AppLocalizations l10n,
+    List<ProjectSummary> projects,
+  ) {
+    final tokens = KitTokens.of(context);
+    return SizedBox(
+      height: tokens.minTarget,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsetsDirectional.symmetric(horizontal: tokens.gutter),
+        children: [
+          _tab(
+            context,
+            key: const ValueKey('history-tab-all'),
+            label: l10n.historyAll,
+            selected: _project == null,
+            onTap: () => setState(() => _project = null),
+          ),
+          for (final project in projects)
+            _tab(
+              context,
+              key: ValueKey('history-tab-${project.directory}'),
+              label: KitBidi.auto(project.name),
+              selected: _project == project.directory,
+              onTap: () => setState(() => _project = project.directory),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tab(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final tokens = KitTokens.of(context);
+    return KitTappable(
+      tappableKey: key,
+      label: label,
+      shape: KitShape.button,
+      surface: KitSurfaceLevel.ground,
+      selected: selected,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsetsDirectional.symmetric(
+          horizontal: tokens.space3,
+          vertical: tokens.space2,
+        ),
+        child: Center(
+          child: KitText(
+            label,
+            role: KitTextRole.label,
+            tone: selected ? KitTextTone.primary : KitTextTone.tertiary,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searchOpen = !_searchOpen;
+      if (!_searchOpen) {
+        _search.clear();
+        _query = '';
+        _searchFocus.unfocus();
+      }
+    });
   }
 
   Widget _list(
@@ -165,8 +328,6 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
     AppLocalizations l10n,
     List<ChatFeedItem> items,
     List<ChatFeedItem> pinned,
-    List<ChatFeedItem> todays,
-    List<ChatFeedItem> earlier,
   ) {
     final tokens = KitTokens.of(context);
     if (items.isEmpty) {
@@ -197,30 +358,16 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
       );
     }
     final now = clock.now();
-    Widget rowFor(ChatFeedItem item) => _row(context, host, conn, item, now);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: KitScreen.endPadding(context)),
       children: [
         if (_notice != null) _noticeRow(context, l10n),
-        if (pinned.isNotEmpty)
-          KitRowGroup(
-            key: const ValueKey('history-group-pinned'),
-            label: l10n.historyPinned,
-            children: [for (final item in pinned) rowFor(item)],
-          ),
-        if (todays.isNotEmpty)
-          KitRowGroup(
-            key: const ValueKey('history-group-today'),
-            label: l10n.chatsHomeToday,
-            children: [for (final item in todays) rowFor(item)],
-          ),
-        if (earlier.isNotEmpty)
-          KitRowGroup(
-            key: const ValueKey('history-group-earlier'),
-            label: l10n.chatsHomeEarlier,
-            children: [for (final item in earlier) rowFor(item)],
-          ),
+        // One plain list, pins first (the mock-up's page has no headings
+        // between the rows); a pinned row says so with a pin beside its time.
+        for (final item in pinned) _row(context, host, conn, item, now),
+        for (final item in items)
+          if (!_isPinned(conn, item)) _row(context, host, conn, item, now),
         SizedBox(height: tokens.space3),
       ],
     );
@@ -253,40 +400,8 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
     DateTime now,
   ) {
     final l10n = AppLocalizations.of(context);
+    final tokens = KitTokens.of(context);
     final opening = _openingID == item.sessionID;
-    final (String? state, KitFeedStateTone tone) = opening
-        ? (l10n.chatsHomeOpening, KitFeedStateTone.running)
-        : switch (item.status) {
-            ChatStatus.needsYou => (
-              l10n.chatsHomeNeedsYou,
-              KitFeedStateTone.needsYou,
-            ),
-            ChatStatus.running => (
-              l10n.chatsHomeRowWorking,
-              KitFeedStateTone.running,
-            ),
-            ChatStatus.failed => (
-              l10n.chatsHomeFailed,
-              KitFeedStateTone.quiet,
-            ),
-            _ when item.finishedUnseen && item.stoppedByPerson => (
-              l10n.chatsHomeStopped,
-              KitFeedStateTone.quiet,
-            ),
-            _ when item.finishedUnseen => (
-              l10n.chatsHomeDone,
-              KitFeedStateTone.done,
-            ),
-            _ => (null, KitFeedStateTone.quiet),
-          };
-    final facts = <String>[
-      if (item.projectName.isNotEmpty) KitBidi.auto(item.projectName),
-      relativeAgeLabel(
-        now.difference(item.lastActivity),
-        at: item.lastActivity,
-        l10n: l10n,
-      ),
-    ];
     final title = presentedSessionTitleText(item.title, l10n: l10n);
     final owner = conn.connectionForRow(item);
     final pinned = _isPinned(conn, item);
@@ -295,41 +410,45 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
         owner != null &&
         identical(owner, conn) &&
         conn.capabilities.projectManagement;
+    // The mock-up's row is its title and when it last moved: no icon, no
+    // second line, no heading above it. What waits on the person stays, as
+    // one small mark on the title itself, and a pin says why a row leads.
+    final mark = opening || item.status == ChatStatus.running
+        ? const KitTaskMark(state: KitTaskState.working)
+        : item.status == ChatStatus.needsYou
+        ? KitNeedsYou.mark(
+            key: ValueKey('history-needs-you-${item.sessionID}'),
+          )
+        : null;
     final row = KitRow(
       key: ValueKey('history-row-${item.sessionID}'),
-      leading: item.status == ChatStatus.needsYou
-          ? KitNeedsYou.mark(
-              key: ValueKey('history-needs-you-${item.sessionID}'),
-            )
-          : item.status == ChatStatus.running
-          ? const KitTaskMark(state: KitTaskState.working)
-          : KitRow.icon(context, AppIconography.chat),
       title: title,
       titleMaxLines: 2,
-      supporting: state == null && facts.isEmpty
-          ? null
-          : TextSpan(
-              children: [
-                if (state != null)
-                  TextSpan(
-                    text: state,
-                    style: KitText.styleOf(
-                      context,
-                      KitTextRole.label,
-                      tone: tone == KitFeedStateTone.needsYou
-                          ? KitTextTone.attention
-                          : KitTextTone.primary,
-                    ),
-                  ),
-                if (facts.isNotEmpty)
-                  TextSpan(
-                    text: state == null
-                        ? facts.join(' · ')
-                        : ' · ${facts.join(' · ')}',
-                  ),
-              ],
+      titleMark: mark,
+      // The conversation this page was opened from: the one that is open.
+      selected: item.sessionID == _currentSessionID,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (pinned) ...[
+            KitIcon(
+              AppIconography.pin,
+              size: KitIconSize.small,
+              tone: KitTextTone.tertiary,
             ),
-      supportingMaxLines: 2,
+            SizedBox(width: tokens.space1),
+          ],
+          KitText(
+            relativeAgeLabel(
+              now.difference(item.lastActivity),
+              at: item.lastActivity,
+              l10n: l10n,
+            ),
+            role: KitTextRole.caption,
+            tone: KitTextTone.tertiary,
+          ),
+        ],
+      ),
       onTap: opening ? null : () => unawaited(_open(host, item)),
       menuLabel: l10n.globalSessionsActions,
       menu: [
@@ -406,34 +525,27 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
     ConnectionController conn,
     AppLocalizations l10n,
   ) {
-    final tokens = KitTokens.of(context);
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        tokens.gutter,
-        tokens.space2,
-        tokens.gutter,
-        tokens.space3,
-      ),
-      child: Row(
-        children: [
-          KitIconButton(
-            key: const ValueKey('history-settings'),
-            icon: AppIconography.settingsGear,
-            tooltip: l10n.librarySettingsTitle,
-            round: true,
-            onPressed: () => unawaited(_openSettings(conn)),
-          ),
-          SizedBox(width: tokens.space2),
-          Expanded(
-            child: KitButton.primary(
-              key: const ValueKey('history-new-chat'),
-              label: l10n.chatsHomeNewChat,
-              icon: AppIconography.add,
-              onPressed: () => unawaited(_newChat(host, conn)),
-            ),
-          ),
-        ],
-      ),
+    return Row(
+      children: [
+        // Settings keeps the corner the mock-up puts it in, and the one
+        // accent place on the page is the way into a new conversation.
+        KitIconButton(
+          key: const ValueKey('history-settings'),
+          icon: AppIconography.settingsGear,
+          tooltip: l10n.librarySettingsTitle,
+          round: true,
+          motion: KitIconMotion.turn,
+          onPressed: () => unawaited(_openSettings(conn)),
+        ),
+        const Spacer(),
+        KitButton.primary(
+          key: const ValueKey('history-new-chat'),
+          label: l10n.chatsHomeNewChat,
+          icon: AppIconography.add,
+          expand: false,
+          onPressed: () => unawaited(_newChat(host, conn)),
+        ),
+      ],
     );
   }
 
@@ -592,7 +704,12 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
     try {
       final sessionID = await host.source.startChatIn(directory);
       if (!mounted) return;
-      await Navigator.of(context).pushNamed('/chat/$sessionID');
+      // The conversation replaces this page: Back from a new chat goes to
+      // what was under the history, never back into the list it came from.
+      await Navigator.of(context).pushReplacementNamed(
+        '/chat/$sessionID',
+        arguments: const ChatRouteArguments.newlyCreated(),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() => _notice = productErrorText(error, l10n: l10n));

@@ -94,10 +94,10 @@ import 'ui/widgets/phone_server_card.dart'
     show serverDisplayName, runPhoneServerAction, PhoneServerAction;
 import 'ui/screens/guide_screen.dart';
 import 'ui/screens/about_screen.dart';
-import 'ui/screens/home_opening.dart';
 import 'ui/screens/home_screen.dart';
 import 'ui/screens/servers_screen.dart';
 import 'ui/screens/chat_screen.dart';
+import 'ui/screens/chat/chat_launch_screen.dart';
 import 'ui/screens/team/project_destination.dart';
 import 'ui/screens/team_conversation/team_conversation.dart'
     show TeamConversation;
@@ -557,7 +557,7 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
               '/': (_) => _Root(say: _say),
               '/servers': (_) => const ServersScreen(),
               '/history': (_) => const SessionHistoryScreen(),
-              '/home': (_) => const HomeScreen(),
+              '/home': appHomeForWindow,
               '/guide': (_) => GuideScreen(embedded: false),
               '/about': (_) => const AboutScreen(),
               // This phone (in the app or in Termux) exists only on

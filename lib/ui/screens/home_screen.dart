@@ -484,19 +484,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ? null
           : KitTopBar.shell(
               controls: controls,
-              // The full-screen history: every conversation with its search
-              // and filters, one tap from the list it summarises.
-              actions: [
-                if (activeTab == _chatsTab)
-                  KitAction(
-                    key: const ValueKey('home-history'),
-                    icon: AppIconography.history,
-                    label: l10n.historyTitle,
-                    onPressed: () => unawaited(
-                      Navigator.of(context).pushNamed('/history'),
-                    ),
-                  ),
-              ],
+              // No second history door here: the conversation's own bar
+              // holds the one that opens it, and on a phone this shell is
+              // not the app's front door at all (the mock-up's order).
             ),
       page: sidebar,
       bodySays: pillSaysConnection

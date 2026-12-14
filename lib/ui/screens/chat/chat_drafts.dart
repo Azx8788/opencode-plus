@@ -3,6 +3,10 @@ part of '../chat_screen.dart';
 // The composer's draft: saving it as the session's draft, recovering its
 // attachments, and the leave flow that asks before an unsaved draft is lost.
 
+/// How long the "press back again to exit" line stays up (the shell's own
+/// window, home_screen).
+const _backExitWindow = Duration(seconds: 2);
+
 mixin _ChatDraftFields {
   bool _draftTrackingEnabled = false;
   bool _restoringDraftAttachments = false;
@@ -18,6 +22,12 @@ mixin _ChatDraftFields {
   int _draftWriteGeneration = 0;
   SessionDraftFailure? _draftSaveFailure;
   bool _allowRoutePop = false;
+
+  /// When the "press back again to exit" line was last shown: the shell's
+  /// own guard (home_screen), used here because the conversation is now the
+  /// app's front door — Back on it leaves the app.
+  DateTime? _backExitAt;
+  Timer? _backExitTimer;
 
   /// True while what the composer holds is what is saved as this
   /// conversation's draft. Back then leaves at once, with the predictive
@@ -355,6 +365,13 @@ extension _ChatDrafts on _ChatScreenState {
 
   Future<void> _leaveChat() async {
     if (_leavingProvisionalSession) return;
+    final navigator = Navigator.of(context);
+    // The app's front door: this conversation has no page beneath it (the
+    // app opens into a chat now, not a list). Back leaves the app — and only
+    // on the second press inside [_backExitWindow], so one stray press never
+    // closes a conversation the person is reading. The first press still
+    // saves the draft and says what a second one does.
+    final frontDoor = widget.showAppBar && !navigator.canPop();
     final textBeforeSave = _composer.text;
     final attachmentsBeforeSave = List.of(_attachments);
     final saved = await _persistDraft();
@@ -367,34 +384,41 @@ extension _ChatDrafts on _ChatScreenState {
         !listEquals(attachmentsBeforeSave, _attachments)) {
       return;
     }
+    if (frontDoor) {
+      final now = DateTime.now();
+      final last = _backExitAt;
+      if (last != null && now.difference(last) < _backExitWindow) {
+        _leavingProvisionalSession = true;
+        // Checked and deleted on the way out: never before.
+        unawaited(_discardUntouchedMobileSession());
+        await SystemNavigator.pop();
+        return;
+      }
+      _backExitTimer?.cancel();
+      _backExitTimer = Timer(_backExitWindow, () {
+        if (!mounted) return;
+        _setChatState(() => _backExitAt = null);
+      });
+      _setChatState(() => _backExitAt = now);
+      return;
+    }
     _leavingProvisionalSession = true;
     // Checked and deleted on the way out: Back never waits on the server.
     unawaited(_discardUntouchedMobileSession());
     _setChatState(() => _allowRoutePop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final navigator = Navigator.of(context);
-      // A chat with nothing beneath it (opened from a notification or a
-      // launcher door) has nowhere to pop to: Back would do nothing and the
-      // person would be stuck. It leaves for home, the Conversations list,
-      // exactly as a chat opened from that list does. Only an app that
-      // declares that route can take it; a chat hosted alone stays put.
-      final routes = context
-          .findAncestorWidgetOfExactType<MaterialApp>()
-          ?.routes;
-      if (widget.showAppBar &&
-          !navigator.canPop() &&
-          (routes?.containsKey('/home') ?? false)) {
-        unawaited(navigator.pushNamedAndRemoveUntil('/home', (_) => false));
-        return;
-      }
+      // Nothing beneath: a chat hosted alone (a test, an embedded page) has
+      // nowhere to go and stays put rather than landing on a page the app
+      // did not author.
       unawaited(navigator.maybePop());
     });
   }
 
   /// Whether Back may pop the page at once: nothing typed or attached that
   /// is not saved yet, nothing being recovered, and a page beneath to go
-  /// back to (a chat with nothing beneath leaves for home in [_leaveChat]).
+  /// back to (a chat with nothing beneath is the app's front door and leaves
+  /// the app in [_leaveChat]).
   bool _backLeavesAtOnce(BuildContext context, {required bool settled}) =>
       settled &&
       _draftSaveFailure == null &&
@@ -425,6 +449,7 @@ extension _ChatDrafts on _ChatScreenState {
   /// The page is going: the last save (unless Back already wrote it).
   void _endDraftTracking() {
     _draftTrackingEnabled = false;
+    _backExitTimer?.cancel();
     if (!_leftByPop) _persistDraft();
     _draftSettled.dispose();
   }
