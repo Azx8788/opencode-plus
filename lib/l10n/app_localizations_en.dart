@@ -37846,6 +37846,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatLaunchFailedTitle => 'The conversation couldn\'t start';
 
   @override
+  String get chatLaunchSlowTitle => 'Still preparing the conversation';
+
+  @override
+  String get chatLaunchSlowBody =>
+      'The server is taking longer than usual. You can keep waiting, or open the conversations you already have.';
+
+  @override
+  String get chatLaunchOpenHistory => 'See conversations';
+
+  @override
   String get historyTempChat => 'Temporary chat';
 
   @override

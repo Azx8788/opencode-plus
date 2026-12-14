@@ -45294,6 +45294,9 @@
   "chatLaunchNoProjectBody": "Open a project on this server first. Every conversation starts in one.",
   "chatLaunchOpenProject": "Open a project",
   "chatLaunchFailedTitle": "The conversation couldn't start",
+  "chatLaunchSlowTitle": "Still preparing the conversation",
+  "chatLaunchSlowBody": "The server is taking longer than usual. You can keep waiting, or open the conversations you already have.",
+  "chatLaunchOpenHistory": "See conversations",
   "historyTempChat": "Temporary chat",
   "historyTempChatNoProject": "Open a project before starting a temporary chat."
 }

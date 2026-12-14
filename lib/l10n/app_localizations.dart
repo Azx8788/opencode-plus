@@ -59666,6 +59666,24 @@ abstract class AppLocalizations {
   /// **'The conversation couldn\'t start'**
   String get chatLaunchFailedTitle;
 
+  /// No description provided for @chatLaunchSlowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Still preparing the conversation'**
+  String get chatLaunchSlowTitle;
+
+  /// No description provided for @chatLaunchSlowBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The server is taking longer than usual. You can keep waiting, or open the conversations you already have.'**
+  String get chatLaunchSlowBody;
+
+  /// No description provided for @chatLaunchOpenHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'See conversations'**
+  String get chatLaunchOpenHistory;
+
   /// No description provided for @historyTempChat.
   ///
   /// In en, this message translates to:

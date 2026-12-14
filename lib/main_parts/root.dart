@@ -456,10 +456,15 @@ class _RootState extends ConsumerState<_Root> {
         conn.profile!,
       );
     }
-    if (conn.hasConnectedServer) {
+    if (conn.hasConnectedServer || chatLaunchIsStarting(conn.profile!.id)) {
       // The conversation is the app's front door (the mock-up's order): a
       // new chat opens at once, and the history is one tap away behind its
       // hamburger. A server with no project yet says so on that page.
+      //
+      // Also while that start is still running: it re-opens the project,
+      // which takes the connection down for a moment, and swapping to the
+      // connecting card there would restart the whole page — one more
+      // conversation on every swap.
       return appHomeForWindow(context);
     }
     if (conn.profile!.requiresPasswordReentry ||

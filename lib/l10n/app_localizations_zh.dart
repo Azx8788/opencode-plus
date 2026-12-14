@@ -35734,6 +35734,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatLaunchFailedTitle => '无法开始新对话';
 
   @override
+  String get chatLaunchSlowTitle => '还在准备新对话';
+
+  @override
+  String get chatLaunchSlowBody => '服务器比平时慢一些。可以继续等，或先看看已有的对话。';
+
+  @override
+  String get chatLaunchOpenHistory => '看看对话';
+
+  @override
   String get historyTempChat => '临时聊天';
 
   @override
