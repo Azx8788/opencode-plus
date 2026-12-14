@@ -267,9 +267,12 @@ class _ChatLaunchScreenState extends ConsumerState<ChatLaunchScreen> {
               .catchError((Object error) {
                 if (!mounted) return;
                 // The route could not be opened (a page it needs is gone):
-                // say so and let the person pick another way forward.
+                // say so and let the person pick another way forward. The
+                // conversation id goes, so the page stops trying to open it
+                // on every frame.
                 setState(() {
                   _leaving = false;
+                  _sessionID = null;
                   _error = error;
                 });
               }),
@@ -277,6 +280,7 @@ class _ChatLaunchScreenState extends ConsumerState<ChatLaunchScreen> {
       } catch (error) {
         setState(() {
           _leaving = false;
+          _sessionID = null;
           _error = error;
         });
       }
