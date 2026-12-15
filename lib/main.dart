@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'background/live_background.dart';
+import 'backup/backup_staging.dart';
 import 'builtin/app_exit_recovery.dart';
 import 'builtin/builtin_server.dart';
 import 'builtin/linux_manager/linux_reset_flow.dart';
@@ -139,6 +140,7 @@ Future<void> main() async {
   // as time since launch.
   PerfTrace.markOnce('app.main');
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) unawaited(backupStaging.cleanup);
   // The on-device log opens in the background; lines logged before the folder
   // is ready are buffered and written when it is.
   unawaited(AppLog.start());

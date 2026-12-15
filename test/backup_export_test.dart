@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opencode_mobile/backup/app_backup.dart';
 import 'package:opencode_mobile/backup/backup_chat_reader.dart';
 import 'package:opencode_mobile/backup/backup_controller.dart';
+import 'package:opencode_mobile/backup/backup_staging.dart';
 import 'package:opencode_mobile/builtin/project_export.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 void main() {
   group('the window', () {
@@ -298,20 +301,23 @@ void main() {
   });
 
   group('one backup', () {
+    late Directory root;
     late Directory staging;
+    late PathProviderPlatform previous;
 
     setUp(() async {
-      staging = await Directory.systemTemp.createTemp('backup-flow-');
+      root = await Directory.systemTemp.createTemp('backup-flow-');
+      previous = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _AndroidPaths(root);
+      staging = await BackupStaging().create();
     });
 
     tearDown(() async {
-      if (staging.existsSync()) await staging.delete(recursive: true);
+      PathProviderPlatform.instance = previous;
+      await root.delete(recursive: true);
     });
 
-    BackupController controller(
-      _FakePlatform platform, {
-      String? destination,
-    }) => BackupController(
+    BackupController controller(_FakePlatform platform) => BackupController(
       platform: platform,
       readSettings: () async => {'oc.theme': 'dark'},
       readSecrets: () async => {'oc.token': 'secret'},
@@ -337,7 +343,10 @@ void main() {
 
         expect(backup.phase, BackupPhase.done);
         expect(backup.result?.ok, isTrue);
-        expect(backup.result?.files, greaterThan(0));
+        expect(backup.result?.files, backup.bundle!.entries.length);
+        expect(backup.result?.bytes, backup.bundle!.bytes);
+        expect(backup.result?.files, 5);
+        expect(staging.parent.path, '${root.path}/files/.oc-backup-staging');
         expect(platform.exportedPlan, isNotNull);
         expect(platform.exportedPlan, contains('config/settings.json'));
         expect(platform.exportedPlan, contains('config/secrets.json'));
@@ -345,6 +354,98 @@ void main() {
         expect(staging.existsSync(), isFalse);
       },
     );
+
+    test(
+      'startup removes abandoned jobs without touching live jobs or links',
+      () async {
+        await File('${staging.path}/secrets.json').writeAsString('{}');
+        final other = await Directory('${root.path}/files/other').create();
+        await Link('${staging.parent.path}/export-link').create(other.path);
+        final nextLaunch = BackupStaging();
+        final cleanup = nextLaunch.cleanup;
+        final first = await nextLaunch.create();
+        await cleanup;
+        final second = await nextLaunch.create();
+        expect(await staging.exists(), isFalse);
+        expect(await other.exists(), isTrue);
+        expect(first.path, isNot(second.path));
+        expect(await first.exists(), isTrue);
+        expect(await second.exists(), isTrue);
+      },
+    );
+
+    test('a linked workspace is neither swept nor used for staging', () async {
+      final workspace = staging.parent;
+      final moved = await workspace.rename('${root.path}/other');
+      await Link(workspace.path).create(moved.path);
+      final nextLaunch = BackupStaging();
+      await nextLaunch.cleanup;
+      await expectLater(
+        nextLaunch.create(),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(moved.listSync(), hasLength(1));
+    });
+
+    test(
+      'a write failure after credentials were staged clears the job',
+      () async {
+        await Directory('${staging.path}/manifest.json').create();
+        final platform = _FakePlatform(
+          destination: 'content://target/backup.zip',
+        );
+        final backup = controller(platform);
+        await backup.export();
+        expect(backup.result?.failure, ProjectExportFailure.source);
+        expect(platform.suggestedName, isNull);
+        expect(staging.existsSync(), isFalse);
+      },
+    );
+
+    for (final count in [0, 4, 6]) {
+      test('rejects native success with $count of 5 entries', () async {
+        final backup = controller(
+          _FakePlatform(
+            destination: 'content://target/backup.zip',
+            reportedFiles: count,
+          ),
+        );
+        await backup.export();
+        expect(backup.phase, BackupPhase.failed);
+        expect(backup.result?.failure, ProjectExportFailure.source);
+        expect(staging.existsSync(), isFalse);
+      });
+    }
+
+    test(
+      'rejects a truncated backup even when the entry count matches',
+      () async {
+        final backup = controller(
+          _FakePlatform(
+            destination: 'content://target/backup.zip',
+            reportedBytes: 1,
+          ),
+        );
+        await backup.export();
+        expect(backup.phase, BackupPhase.failed);
+        expect(backup.result?.failure, ProjectExportFailure.source);
+        expect(staging.existsSync(), isFalse);
+      },
+    );
+
+    test('a plan cannot silently omit an unrepresentable entry', () async {
+      await expectLater(
+        writeExportPlan(staging, const [
+          ProjectExportEntry(name: 'ok', source: '/files/ok', bytes: 1),
+          ProjectExportEntry(name: 'a\nb', source: '/files/a\nb', bytes: 1),
+        ]),
+        throwsFormatException,
+      );
+      await expectLater(
+        writeExportPlan(staging, const []),
+        throwsFormatException,
+      );
+    });
 
     test('backing out of the picker leaves nothing behind', () async {
       final platform = _FakePlatform(destination: null);
@@ -377,17 +478,39 @@ void main() {
       );
       await backup.export();
 
+      expect(backup.result?.files, 3);
       expect(platform.suggestedName, 'opencode-plus-backup-2026-11-23-7d.zip');
       expect(platform.exportedPlan, isNot(contains('config/secrets.json')));
     });
   });
 }
 
+class _AndroidPaths extends PathProviderPlatform {
+  _AndroidPaths(this.root);
+
+  final Directory root;
+
+  @override
+  Future<String> getApplicationSupportPath() async =>
+      (await Directory('${root.path}/files').create()).path;
+
+  @override
+  Future<String> getTemporaryPath() async =>
+      (await Directory('${root.path}/cache').create()).path;
+}
+
 class _FakePlatform implements ProjectExportPlatform {
-  _FakePlatform({this.destination, this.failure});
+  _FakePlatform({
+    this.destination,
+    this.failure,
+    this.reportedFiles,
+    this.reportedBytes,
+  });
 
   final String? destination;
   final ProjectExportFailure? failure;
+  final int? reportedFiles;
+  final int? reportedBytes;
 
   String? suggestedName;
   String? exportedPlan;
@@ -403,22 +526,36 @@ class _FakePlatform implements ProjectExportPlatform {
   Future<ProjectExportResult> export({
     required String destination,
     required String planPath,
+    required int expectedFiles,
+    int? expectedBytes,
     required void Function(int bytesDone) onProgress,
   }) async {
     exportCalls++;
     exportedPlan = File(planPath).readAsStringSync();
+    final root = (await getApplicationSupportDirectory())
+        .resolveSymbolicLinksSync();
+    var files = 0;
     var bytes = 0;
-    for (final line in exportedPlan!.split('\n')) {
-      if (line.trim().isEmpty) continue;
-      final source = line.split('\t').last;
-      final file = File(source);
-      if (file.existsSync()) bytes += file.lengthSync();
+    for (final line in const LineSplitter().convert(exportedPlan!)) {
+      final file = File(line.split('\t').last);
+      if (!file.resolveSymbolicLinksSync().startsWith('$root/') ||
+          FileSystemEntity.typeSync(file.path, followLinks: false) !=
+              FileSystemEntityType.file) {
+        return const ProjectExportResult.failed(ProjectExportFailure.source);
+      }
+      files++;
+      bytes += file.lengthSync();
     }
+    expect(expectedFiles, files);
+    expect(expectedBytes, bytes);
     onProgress(bytes);
     if (failure != null) {
       return ProjectExportResult.failed(failure!, 'fake');
     }
-    return ProjectExportResult.done(bytes: bytes, files: 4);
+    return ProjectExportResult.done(
+      bytes: reportedBytes ?? bytes,
+      files: reportedFiles ?? files,
+    );
   }
 
   @override

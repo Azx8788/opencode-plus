@@ -14,6 +14,7 @@ import '../builtin/project_export.dart'
         writeExportPlan;
 import 'app_backup.dart';
 import 'backup_chat_reader.dart';
+import 'backup_staging.dart';
 
 enum BackupPhase { idle, collecting, staging, picking, writing, done, failed }
 
@@ -157,11 +158,11 @@ class BackupController extends ChangeNotifier {
 
     phase = BackupPhase.staging;
     _changed();
-    final Directory staging;
+    Directory? staging;
+    var failure = ProjectExportFailure.source;
     try {
       staging = await stagingDirectory();
-      await staging.create(recursive: true);
-      bundle = await writeBackup(
+      final staged = await writeBackup(
         staging: staging,
         options: chosen,
         settings: settings,
@@ -171,57 +172,52 @@ class BackupController extends ChangeNotifier {
         appVersion: appVersion,
         server: serverLabel,
       );
-      bytesTotal = bundle!.bytes;
-    } on Object catch (error) {
-      _fail(ProjectExportFailure.source, 'staging: $error');
-      return;
-    }
+      bundle = staged;
+      bytesTotal = staged.bytes;
+      final expectedFiles = staged.entries.length;
+      final plan = await writeExportPlan(staging, staged.entries);
+      if (_stopRequested) {
+        _finishStopped();
+        return;
+      }
 
-    phase = BackupPhase.picking;
-    _changed();
-    final String? destination;
-    try {
-      destination = await platform.pickDestination(
+      phase = BackupPhase.picking;
+      failure = ProjectExportFailure.destination;
+      _changed();
+      final destination = await platform.pickDestination(
         suggestedBackupName(at, chosen),
       );
-    } on Object {
-      _cleanup(staging);
-      _fail(ProjectExportFailure.destination, 'picker');
-      return;
-    }
-    if (destination == null) {
-      _cleanup(staging);
-      phase = BackupPhase.idle;
-      _changed();
-      return;
-    }
+      if (destination == null || _stopRequested) {
+        _finishStopped();
+        return;
+      }
 
-    phase = BackupPhase.writing;
-    _changed();
-    File? plan;
-    try {
-      plan = await writeExportPlan(staging, bundle!.entries);
-      final outcome = await platform.export(
+      phase = BackupPhase.writing;
+      failure = ProjectExportFailure.failed;
+      _changed();
+      final written = await platform.export(
         destination: destination,
         planPath: plan.path,
+        expectedFiles: expectedFiles,
+        expectedBytes: bytesTotal,
         onProgress: (bytes) {
           bytesDone = bytes;
           _changed();
         },
       );
+      final outcome = written.checked(
+        expectedFiles: expectedFiles,
+        expectedBytes: bytesTotal,
+      );
       result = outcome;
       phase = outcome.ok ? BackupPhase.done : BackupPhase.failed;
       if (outcome.ok) bytesDone = outcome.bytes;
     } on Object catch (error) {
-      _fail(ProjectExportFailure.failed, 'export: $error');
+      _fail(failure, '${phase.name}: ${error.runtimeType}');
       return;
     } finally {
-      try {
-        if (plan != null && plan.existsSync()) plan.deleteSync();
-      } on Object {
-        // The plan is in the cache; leaving it costs nothing.
-      }
-      _cleanup(staging);
+      // Includes the plan and any partially written plaintext credentials.
+      if (staging != null) await discardBackupStaging(staging);
     }
     _changed();
   }
@@ -245,14 +241,6 @@ class BackupController extends ChangeNotifier {
     result = ProjectExportResult.failed(failure, detail);
     phase = BackupPhase.failed;
     _changed();
-  }
-
-  void _cleanup(Directory staging) {
-    try {
-      if (staging.existsSync()) staging.deleteSync(recursive: true);
-    } on Object {
-      // The cache is cleared by the system when it needs the room.
-    }
   }
 
   @override

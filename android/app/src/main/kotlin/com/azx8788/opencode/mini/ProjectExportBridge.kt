@@ -26,7 +26,7 @@ import java.util.zip.ZipOutputStream
  * Native half of `oc/project_export` (lib/builtin/project_export.dart).
  *
  * Dart decides which files an export holds and writes them to a plan file
- * (`name\tsource` per line) in the app's cache; this class only streams
+ * (`name\tsource` per line) in private storage; this class only streams
  * those files into a zip at the place the person picked with the system
  * "Save to" picker. It runs while the page is open (no service, no
  * unbounded background work); closing the page stops it and the partial
@@ -226,6 +226,8 @@ class ProjectExportBridge(
     private fun export(call: MethodCall, result: MethodChannel.Result) {
         val uriText = call.argument<String>("uri")
         val planPath = call.argument<String>("plan")
+        val expectedFiles = call.argument<Number>("expectedFiles")?.toInt() ?: 0
+        val expectedBytes = call.argument<Number>("expectedBytes")?.toLong()
         if (uriText == null || planPath == null || worker?.isAlive == true) {
             result.success(failure("failed", "busy or missing arguments"))
             return
@@ -233,7 +235,7 @@ class ProjectExportBridge(
         cancelled.set(false)
         val uri = Uri.parse(uriText)
         val thread = Thread({
-            val outcome = runExport(uri, File(planPath))
+            val outcome = runExport(uri, File(planPath), expectedFiles, expectedBytes)
             File(planPath).delete()
             handler.post { if (!disposed) result.success(outcome) }
         }, "project-export")
@@ -241,33 +243,37 @@ class ProjectExportBridge(
         thread.start()
     }
 
-    private fun runExport(uri: Uri, plan: File): Map<String, Any> {
-        val filesRoot = context.filesDir.canonicalPath + File.separator
+    internal fun runExport(uri: Uri, plan: File, expectedFiles: Int, expectedBytes: Long?): Map<String, Any> {
         var bytes = 0L
         var files = 0
         var lastReport = 0L
-        var stage = "destination"
+        var stage = "source"
         try {
+            val filesRoot = context.filesDir.canonicalPath + File.separator
             val lines = plan.readLines()
+            if (lines.isEmpty() || lines.size != expectedFiles) {
+                return discard(uri, failure("source", "incomplete export plan"))
+            }
+            stage = "destination"
             val out = context.contentResolver.openOutputStream(uri, "w")
                 ?: return discard(uri, failure("destination", "no stream"))
             ZipOutputStream(out.buffered(BUFFER)).use { zip ->
                 val buffer = ByteArray(BUFFER)
                 for (line in lines) {
                     if (cancelled.get()) throw Cancelled()
+                    // Throw through use so the stream closes before discard.
+                    // Skipping even one source would make a partial zip look valid.
+                    stage = "source"
                     val tab = line.indexOf('\t')
-                    if (tab <= 0) continue
+                    if (tab <= 0 || tab == line.lastIndex || tab != line.lastIndexOf('\t')) {
+                        throw IOException("malformed export plan")
+                    }
                     val name = line.substring(0, tab)
                     val source = File(line.substring(tab + 1))
-                    if (!safeName(name) || !regularFileInside(source, filesRoot)) continue
-                    stage = "source"
-                    val input = try {
-                        FileInputStream(source)
-                    } catch (_: IOException) {
-                        // Gone since the plan was made: nothing to keep.
-                        continue
+                    if (!safeName(name) || !regularFileInside(source, filesRoot)) {
+                        throw IOException("invalid export source")
                     }
-                    input.use {
+                    FileInputStream(source).use {
                         stage = "destination"
                         zip.putNextEntry(ZipEntry(name).apply { time = source.lastModified() })
                         while (true) {
@@ -287,11 +293,15 @@ class ProjectExportBridge(
                                 }
                             }
                         }
+                        stage = "destination"
                         zip.closeEntry()
                     }
                     files++
                 }
                 stage = "destination"
+            }
+            if (files != expectedFiles || (expectedBytes != null && bytes != expectedBytes)) {
+                return discard(uri, failure("source", "incomplete export"))
             }
             return mapOf("ok" to true, "bytes" to bytes, "files" to files)
         } catch (_: Cancelled) {

@@ -2,6 +2,16 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 0.3.51+60 — 2026-12-15
+
+  * **Please export a new backup after updating.** Earlier versions could
+    report success while saving an empty ZIP. Empty archives cannot be
+    restored. Before clearing app data or changing phones, use **Backup and
+    restore → Choose a backup file** to check the new archive's contents.
+  * Backups now verify file and byte counts before reporting success. The app
+    removes temporary copies after export and cleans up interrupted exports
+    at the next launch.
+
 ## 0.3.50+59 — 2026-12-13
 
   * **Lucent (澄光)** is available under Settings → This app → App theme.

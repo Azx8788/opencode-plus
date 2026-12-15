@@ -12,6 +12,7 @@ import '../state/connection.dart';
 import 'backup_chat_reader.dart';
 import 'backup_controller.dart';
 import 'backup_restore_controller.dart';
+import 'backup_staging.dart';
 
 /// Builds the page's controller with everything the real app has. Kept apart
 /// from the page so a test can build the same controller from fakes.
@@ -37,7 +38,7 @@ Future<BackupController> createBackupController(
       now: now,
       onProgress: onProgress,
     ),
-    stagingDirectory: backupStagingDirectory,
+    stagingDirectory: backupStaging.create,
     appVersion: version,
     serverLabel: connection.profile?.name,
   );
@@ -55,8 +56,8 @@ Future<Map<String, Object?>> readAppSettings() async {
 Future<Map<String, String>> readAppSecrets() =>
     const FlutterSecureStorage().readAll();
 
-/// A fresh folder under the cache for one archive's files.
-Future<Directory> backupStagingDirectory() async {
+/// Restores only unpack into cache; they are never sources for an export.
+Future<Directory> restoreStagingDirectory() async {
   final cache = await getTemporaryDirectory();
   return Directory(
     '${cache.path}/backup-${DateTime.now().microsecondsSinceEpoch}',
@@ -66,7 +67,7 @@ Future<Directory> backupStagingDirectory() async {
 /// The page's other half: reading an archive back in.
 Future<RestoreController> createRestoreController() async => RestoreController(
   platform: MethodChannelProjectExport(),
-  stagingDirectory: backupStagingDirectory,
+  stagingDirectory: restoreStagingDirectory,
   readSettings: readAppSettings,
   writeSettings: writeAppSettings,
   readSecrets: readAppSecrets,

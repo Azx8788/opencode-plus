@@ -21,8 +21,8 @@ import java.io.IOException
  * It exposes the app's private files directory (filesDir) as a browsable
  * document tree with read and write access, so a third-party file manager the
  * person authorizes through the SAF picker can open, copy, rename, create and
- * delete everything under filesDir: logs, diagnostics, the in-app Linux tree
- * and the rest. Nothing is filtered by name.
+ * delete files under filesDir: logs, diagnostics, the in-app Linux tree and
+ * the rest. Only the temporary backup workspace is reserved for the app.
  *
  * Every document id is a path relative to filesDir; "root" is filesDir
  * itself. resolve() canonicalizes the id and refuses anything outside
@@ -104,6 +104,7 @@ class InternalStorageProvider : DocumentsProvider() {
         val children = parent.listFiles()
         if (children != null) {
             for (child in children) {
+                if (child.name == BACKUP_STAGING && parent == root()) continue
                 // The id is the resolved parent's id plus a direct child
                 // name, so it cannot climb out; symlink targets are checked
                 // when a document is opened or created.
@@ -131,7 +132,7 @@ class InternalStorageProvider : DocumentsProvider() {
     ): String {
         val parent = resolve(parentDocumentId)
         if (!parent.isDirectory) throw FileNotFoundException("Not a directory: $parentDocumentId")
-        val target = File(parent, safeName(displayName))
+        val target = File(parent, safeName(parent, displayName))
         val created = if (mimeType == Document.MIME_TYPE_DIR) {
             target.mkdir() || target.isDirectory
         } else {
@@ -151,7 +152,8 @@ class InternalStorageProvider : DocumentsProvider() {
     override fun renameDocument(documentId: String, displayName: String): String? {
         val file = resolve(documentId)
         if (file == root()) throw FileNotFoundException("Cannot rename the root")
-        val target = File(file.parentFile, safeName(displayName))
+        val parent = requireNotNull(file.parentFile)
+        val target = File(parent, safeName(parent, displayName))
         if (!file.renameTo(target)) throw FileNotFoundException("Could not rename $displayName")
         revokeDocumentPermission(documentId)
         return childIdOf(parentIdOf(documentId), target.name)
@@ -171,6 +173,10 @@ class InternalStorageProvider : DocumentsProvider() {
         val prefix = base.path + File.separator
         if (file.path != base.path && !file.path.startsWith(prefix)) {
             throw FileNotFoundException("Outside the app's files directory")
+        }
+        // Cover direct document ids and aliases as well as directory listings.
+        if (file.toPath().startsWith(File(base, BACKUP_STAGING).toPath())) {
+            throw FileNotFoundException("Private backup workspace")
         }
         return file
     }
@@ -241,9 +247,10 @@ class InternalStorageProvider : DocumentsProvider() {
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
             ?: "application/octet-stream"
 
-    private fun safeName(name: String): String {
+    private fun safeName(parent: File, name: String): String {
         val trimmed = name.trim()
         if (trimmed.isEmpty() || trimmed == "." || trimmed == ".." ||
+            (trimmed == BACKUP_STAGING && parent == root()) ||
             trimmed.contains('/') || trimmed.contains('\u0000')
         ) {
             throw FileNotFoundException("Invalid name")
@@ -271,6 +278,9 @@ class InternalStorageProvider : DocumentsProvider() {
     }
 
     companion object {
+        // Mirrors BackupStaging in lib/backup/backup_staging.dart.
+        internal const val BACKUP_STAGING = ".oc-backup-staging"
+
         /** The document id of filesDir itself; StorageAccess opens the picker
          *  at this root. */
         const val ROOT_ID = "root"

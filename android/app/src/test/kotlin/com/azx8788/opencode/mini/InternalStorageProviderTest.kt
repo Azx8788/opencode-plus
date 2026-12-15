@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import java.io.File
+import java.io.FileNotFoundException
 import java.nio.file.Files
 import java.util.UUID
 import org.junit.After
@@ -345,6 +346,35 @@ class InternalStorageProviderTest {
         assertFalse(provider.isChildDocument(id(workspace), id(workspace)))
         assertFalse(provider.isChildDocument(id(workspace), id(testRoot)))
         assertFalse(provider.isChildDocument(id(workspace), InternalStorageProvider.ROOT_ID))
+    }
+
+    @Test
+    fun rootGrantCannotBrowseOrOpenTemporaryBackups() {
+        val root = InternalStorageProvider.ROOT_ID
+        val name = InternalStorageProvider.BACKUP_STAGING
+        assertThrows(FileNotFoundException::class.java) {
+            provider.createDocument(root, Document.MIME_TYPE_DIR, name)
+        }
+        val staging = File(privateRoot, name)
+        check(staging.mkdir())
+        try {
+            val staged = File(staging, "export-test/config/secrets.json")
+            check(staged.parentFile!!.mkdirs())
+            staged.writeText("{}")
+            provider.queryChildDocuments(root, arrayOf(Document.COLUMN_DOCUMENT_ID), null).use { rows ->
+                while (rows.moveToNext()) assertFalse(rows.getString(0) == name)
+            }
+            assertFalse(provider.isChildDocument(root, id(staged)))
+            assertThrows(FileNotFoundException::class.java) {
+                provider.openDocument(id(staged), "r", null)
+            }
+            val alias = File(workspace, "alias")
+            Files.createSymbolicLink(alias.toPath(), staged.toPath())
+            assertFalse(provider.isChildDocument(root, id(alias)))
+            assertTrue(provider.isChildDocument(root, id(note)))
+        } finally {
+            staging.deleteRecursively()
+        }
     }
 
     @Test

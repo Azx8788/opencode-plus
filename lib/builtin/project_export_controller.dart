@@ -128,8 +128,10 @@ class ProjectExportController extends ChangeNotifier {
     result = null;
     _changed();
     final String planPath;
+    final int expectedFiles;
     try {
       final entries = await _plan(dir, private);
+      expectedFiles = entries.length;
       bytesTotal = entries.fold(0, (sum, e) => sum + e.bytes);
       planPath = await _writePlan(entries);
     } catch (e) {
@@ -140,14 +142,16 @@ class ProjectExportController extends ChangeNotifier {
     _changed();
     final ProjectExportResult outcome;
     try {
-      outcome = await platform.export(
+      final written = await platform.export(
         destination: destination,
         planPath: planPath,
+        expectedFiles: expectedFiles,
         onProgress: (bytes) {
           bytesDone = bytes;
           _changed();
         },
       );
+      outcome = written.checked(expectedFiles: expectedFiles);
     } catch (e) {
       _fail(ProjectExportFailure.failed, e.runtimeType.toString());
       return;

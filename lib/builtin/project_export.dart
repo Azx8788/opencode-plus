@@ -483,6 +483,24 @@ class ProjectExportResult {
   final String detail;
 
   bool get ok => failure == null;
+
+  /// A platform success is not sufficient if any planned source was skipped.
+  /// Only staged backups have a stable byte count; live projects can change.
+  ProjectExportResult checked({
+    required int expectedFiles,
+    int? expectedBytes,
+  }) {
+    if (!ok) return this;
+    if (expectedFiles <= 0 ||
+        files != expectedFiles ||
+        (expectedBytes != null && bytes != expectedBytes)) {
+      return ProjectExportResult.failed(
+        ProjectExportFailure.source,
+        'Incomplete export: $files/$expectedFiles files, $bytes bytes',
+      );
+    }
+    return this;
+  }
 }
 
 /// The native half. Everything it does happens while the page is open.
@@ -495,6 +513,8 @@ abstract class ProjectExportPlatform {
   Future<ProjectExportResult> export({
     required String destination,
     required String planPath,
+    required int expectedFiles,
+    int? expectedBytes,
     required void Function(int bytesDone) onProgress,
   });
 
@@ -559,8 +579,15 @@ class MethodChannelProjectExport
   Future<ProjectExportResult> export({
     required String destination,
     required String planPath,
+    required int expectedFiles,
+    int? expectedBytes,
     required void Function(int bytesDone) onProgress,
-  }) => _run('export', {'uri': destination, 'plan': planPath}, onProgress);
+  }) => _run('export', {
+    'uri': destination,
+    'plan': planPath,
+    'expectedFiles': expectedFiles,
+    'expectedBytes': ?expectedBytes,
+  }, onProgress);
 
   @override
   Future<String?> pickSource() => _channel.invokeMethod<String>('pickSource');
@@ -650,22 +677,27 @@ class MethodChannelProjectExport
 }
 
 /// Writes the plan the native half reads: one `name\tsource` per line. It
-/// sits in the app's cache and is deleted after the export.
+/// must describe every entry, or the export cannot be verified.
 Future<File> writeExportPlan(
   Directory dir,
   List<ProjectExportEntry> entries,
 ) async {
+  final delimiter = RegExp('[\t\n\r]');
+  if (entries.isEmpty ||
+      entries.any(
+        (e) =>
+            e.name.isEmpty ||
+            e.source.isEmpty ||
+            e.name.contains(delimiter) ||
+            e.source.contains(delimiter),
+      )) {
+    throw const FormatException('Empty or unrepresentable export plan');
+  }
   final file = File(
     '${dir.path}/project-export-${DateTime.now().microsecondsSinceEpoch}.plan',
   );
   final sink = file.openWrite();
   for (final e in entries) {
-    // Names and paths with a tab or newline cannot be framed: left out
-    // rather than mis-framed.
-    if (e.name.contains(RegExp('[\t\n\r]')) ||
-        e.source.contains(RegExp('[\t\n\r]'))) {
-      continue;
-    }
     sink.write('${e.name}\t${e.source}\n');
   }
   await sink.close();

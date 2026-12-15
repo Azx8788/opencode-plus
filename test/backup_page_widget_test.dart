@@ -324,17 +324,21 @@ class _FakePlatform implements ProjectExportPlatform {
   Future<ProjectExportResult> export({
     required String destination,
     required String planPath,
+    required int expectedFiles,
+    int? expectedBytes,
     required void Function(int bytesDone) onProgress,
   }) async {
     final plan = File(planPath).readAsStringSync();
+    var files = 0;
     var bytes = 0;
     for (final line in plan.split('\n')) {
       if (line.trim().isEmpty) continue;
       final file = File(line.split('\t').last);
-      if (file.existsSync()) bytes += file.lengthSync();
+      bytes += file.lengthSync();
+      files++;
     }
     onProgress(bytes);
-    return ProjectExportResult.done(bytes: bytes, files: 4);
+    return ProjectExportResult.done(bytes: bytes, files: files);
   }
 
   @override
