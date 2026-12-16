@@ -361,7 +361,7 @@ class InternalStorageProviderTest {
             val staged = File(staging, "export-test/config/secrets.json")
             check(staged.parentFile!!.mkdirs())
             staged.writeText("{}")
-            provider.queryChildDocuments(root, arrayOf(Document.COLUMN_DOCUMENT_ID), null).use { rows ->
+            provider.queryChildDocuments(root, arrayOf(Document.COLUMN_DOCUMENT_ID), sortOrder = null).use { rows ->
                 while (rows.moveToNext()) assertFalse(rows.getString(0) == name)
             }
             assertFalse(provider.isChildDocument(root, id(staged)))
