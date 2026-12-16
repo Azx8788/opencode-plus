@@ -24,6 +24,15 @@ extension _ChatStatusLine on _ChatScreenState {
   }) {
     final forkOrigin = session?.forkedFromID;
     return _chatStatus([
+      // The front door's own Back: the first press says what the second one
+      // does (the shell's guard, now that a conversation is where the app
+      // opens).
+      if (_backExitAt != null)
+        _ChatStatus(
+          id: 'back-exit',
+          message: _chatL10n(context).e7WorkspaceBackExit,
+          icon: AppIconography.back,
+        ),
       if (widget.watch case final watch?) _watchingStatus(watch),
       if (!_watching) ...[
         if (_sendError case final error?)

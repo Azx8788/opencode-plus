@@ -73,6 +73,7 @@ import 'update/shorebird_update_notice.dart';
 import 'ui/app_theme.dart';
 import 'ui/app_visuals.dart';
 import 'ui/screens/chats/chats_host.dart' show ConnectionChatsHost;
+import 'ui/screens/chats/session_history_screen.dart';
 import 'ui/screens/project_hub_screen.dart' show ProjectHub, openProjectFiles;
 import 'ui/search/go_to_commands.dart';
 import 'ui/capability_flows.dart';
@@ -94,10 +95,10 @@ import 'ui/widgets/phone_server_card.dart'
     show serverDisplayName, runPhoneServerAction, PhoneServerAction;
 import 'ui/screens/guide_screen.dart';
 import 'ui/screens/about_screen.dart';
-import 'ui/screens/home_opening.dart';
 import 'ui/screens/home_screen.dart';
 import 'ui/screens/servers_screen.dart';
 import 'ui/screens/chat_screen.dart';
+import 'ui/screens/chat/chat_launch_screen.dart';
 import 'ui/screens/team/project_destination.dart';
 import 'ui/screens/team_conversation/team_conversation.dart'
     show TeamConversation;
@@ -557,7 +558,8 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
             routes: {
               '/': (_) => _Root(say: _say),
               '/servers': (_) => const ServersScreen(),
-              '/home': (_) => const HomeScreen(),
+              '/history': (_) => const SessionHistoryScreen(),
+              '/home': appHomeForWindow,
               '/guide': (_) => GuideScreen(embedded: false),
               '/about': (_) => const AboutScreen(),
               // This phone (in the app or in Termux) exists only on
@@ -586,6 +588,7 @@ class _OcAppState extends ConsumerState<OcApp> with WidgetsBindingObserver {
                   landOnRequestID: chat.landOnRequestID,
                   landOnFailure: chat.landOnFailure,
                   menuAction: chat.menuAction,
+                  temporary: chat.temporary,
                 );
                 return KitPageRoute<void>(
                   settings: settings,

@@ -51,6 +51,7 @@ extension _ChatHistory on _ChatScreenState {
   void _saveOpeningExcerpt() {
     if (_conn.isIsolated ||
         _watching ||
+        widget.temporary ||
         _loading ||
         _loadedHistoryScope == null ||
         _loadedHistoryScope != _historyScope) {

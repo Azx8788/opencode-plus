@@ -7,6 +7,7 @@ class ChatRouteArguments {
     this.landOnRequestID,
     this.landOnFailure = false,
     this.menuAction,
+    this.temporary = false,
   });
 
   const ChatRouteArguments.newlyCreated()
@@ -14,7 +15,8 @@ class ChatRouteArguments {
       focusComposer = false,
       landOnRequestID = null,
       landOnFailure = false,
-      menuAction = null;
+      menuAction = null,
+      temporary = false;
 
   /// The conversation first run lands in: new, and with the keyboard already
   /// up, because typing the first message is the only thing left to do.
@@ -23,7 +25,8 @@ class ChatRouteArguments {
       focusComposer = true,
       landOnRequestID = null,
       landOnFailure = false,
-      menuAction = null;
+      menuAction = null,
+      temporary = false;
 
   final bool discardIfUntouched;
   final bool focusComposer;
@@ -37,6 +40,10 @@ class ChatRouteArguments {
 
   /// P10.2: a Work row's conversation-menu pick the chat runs once open.
   final SessionMenuAction? menuAction;
+
+  /// A temporary chat: the page saves no draft, keeps its row out of the
+  /// history list, and deletes the conversation when it closes.
+  final bool temporary;
 }
 
 /// The [KitArrival] id of a request card in a chat (P4.2a), so a door that

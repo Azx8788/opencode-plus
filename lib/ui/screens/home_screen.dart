@@ -480,7 +480,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       // destination, so the pane has no bar at all: it starts with the
       // destination's own header (Chats' title, visual language
       // Desktop.png), never a title repeating the sidebar (slice-R14).
-      topBar: sidebar ? null : KitTopBar.shell(controls: controls),
+      topBar: sidebar
+          ? null
+          : KitTopBar.shell(
+              controls: controls,
+              // No second history door here: the conversation's own bar
+              // holds the one that opens it, and on a phone this shell is
+              // not the app's front door at all (the mock-up's order).
+            ),
       page: sidebar,
       bodySays: pillSaysConnection
           ? const {KitStatusKind.connection}

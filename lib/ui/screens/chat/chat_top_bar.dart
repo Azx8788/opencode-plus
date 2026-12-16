@@ -338,11 +338,33 @@ extension _ChatTopBar on _ChatScreenState {
       titleKey: const Key('chat-title'),
       // Watching a team worker: the task it is on, not its internal title.
       title: _topBarTitle(session, l10n),
+      // The history menu takes the back arrow's place, as the mock-up asks:
+      // from here the person reaches every conversation.
+      exit: KitTopBarExit.none,
+      leading: KitIconButton(
+        key: const Key('chat-history-button'),
+        icon: AppIconography.menu,
+        tooltip: l10n.historyTitle,
+        onPressed: () => unawaited(_openHistory()),
+      ),
       // Which server (and so which agent) this conversation is with, when
       // there is more than one to be with.
       subtitle: scope == null ? serverName : null,
       scope: scope,
       actions: [
+        // A temporary chat: nothing of it is kept once its page closes.
+        // While a reading can be stopped, Stop keeps the one visible slot.
+        if (!_conn.isIsolated &&
+            !_watching &&
+            !widget.temporary &&
+            !_readAloudRequestBusy &&
+            _readAloud?.speaking != true)
+          KitAction(
+            key: const Key('chat-temporary-button'),
+            icon: AppIconography.chat,
+            label: l10n.historyTempChat,
+            onPressed: () => unawaited(_startTemporaryChat()),
+          ),
         if (_readAloudRequestBusy || _readAloud?.speaking == true)
           KitAction(
             icon: AppIconography.stopCircle,
@@ -387,5 +409,79 @@ extension _ChatTopBar on _ChatScreenState {
       menuKey: const ValueKey('session-actions-button'),
       menuLabel: l10n.chatUiSessionMenu,
     );
+  }
+
+  /// The full-screen history page above this chat: every conversation, its
+  /// search and filters, and the way into another one.
+  Future<void> _openHistory() async {
+    // This conversation's id goes with the page, so its own row is the one
+    // the history marks as open.
+    await Navigator.of(
+      context,
+    ).pushNamed('/history', arguments: widget.sessionID);
+    if (mounted) _setChatState(() {});
+  }
+
+  /// Starts a chat that leaves nothing behind: its row stays out of the
+  /// history list while it is open and the conversation is deleted when its
+  /// page closes.
+  Future<void> _startTemporaryChat() async {
+    if (_tempStarting || _conn.isIsolated || _watching) return;
+    final l10n = _chatL10n(context);
+    final directory = _conn.directory?.trim() ?? '';
+    if (directory.isEmpty) {
+      await showKitAlert(
+        context,
+        alertKey: const Key('chat-temporary-failed'),
+        title: l10n.historyTempChat,
+        body: l10n.historyTempChatNoProject,
+      );
+      return;
+    }
+    _tempStarting = true;
+    try {
+      final sessionID = await _conn.startChatIn(directory);
+      if (!mounted) return;
+      await Navigator.of(context).pushNamed(
+        '/chat/$sessionID',
+        arguments: const ChatRouteArguments(temporary: true),
+      );
+    } catch (error) {
+      if (mounted) {
+        await showKitAlert(
+          context,
+          alertKey: const Key('chat-temporary-failed'),
+          title: l10n.historyTempChat,
+          body: productErrorText(error, l10n: l10n),
+        );
+      }
+    } finally {
+      _tempStarting = false;
+    }
+  }
+
+  /// Deletes a temporary chat's conversation on the way out. Best effort: a
+  /// server that cannot delete leaves an empty conversation behind, but
+  /// nothing else of it is kept here.
+  Future<void> _discardTemporaryChat() async {
+    final conn = _conn;
+    final sessionID = widget.sessionID;
+    TemporaryChats.ended(sessionID);
+    if (conn.isIsolated) return;
+    try {
+      await conn.deleteSession(sessionID);
+    } catch (_) {
+      // Best effort, as the draft discard beside it.
+    }
+    for (final refresh in <Future<void> Function()>[
+      conn.refreshSessions,
+      conn.refreshChatFeed,
+    ]) {
+      try {
+        await refresh();
+      } catch (_) {
+        // The conversation is gone; a stale list reconciles on its next read.
+      }
+    }
   }
 }

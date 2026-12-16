@@ -35684,4 +35684,67 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get claudeGatewayAttributionHint =>
       '为整包缓存站点设置 CLAUDE_CODE_ATTRIBUTION_HEADER=0，默认关闭。';
+
+  @override
+  String get historyTitle => '历史记录';
+
+  @override
+  String get historyAll => '全部';
+
+  @override
+  String get historySearchLabel => '搜索对话标题';
+
+  @override
+  String get historyFilterTitle => '筛选历史记录';
+
+  @override
+  String get historyTimeLabel => '时间';
+
+  @override
+  String get historyTimeAll => '全部时间';
+
+  @override
+  String get historyTimeWeek => '近 7 天';
+
+  @override
+  String get historyTimeMonth => '近 30 天';
+
+  @override
+  String get historyProjectLabel => '项目';
+
+  @override
+  String get historyPinned => '置顶';
+
+  @override
+  String get historySwitchAgent => '切换 agent';
+
+  @override
+  String get chatLaunchStarting => '正在准备新对话…';
+
+  @override
+  String get chatLaunchNoProjectTitle => '还没有可用的项目';
+
+  @override
+  String get chatLaunchNoProjectBody => '先在这个服务器上打开一个项目，对话会从那里开始。';
+
+  @override
+  String get chatLaunchOpenProject => '打开项目';
+
+  @override
+  String get chatLaunchFailedTitle => '无法开始新对话';
+
+  @override
+  String get chatLaunchSlowTitle => '还在准备新对话';
+
+  @override
+  String get chatLaunchSlowBody => '服务器比平时慢一些。可以继续等，或先看看已有的对话。';
+
+  @override
+  String get chatLaunchOpenHistory => '看看对话';
+
+  @override
+  String get historyTempChat => '临时聊天';
+
+  @override
+  String get historyTempChatNoProject => '先打开一个项目，再开始临时聊天。';
 }

@@ -37795,4 +37795,70 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get claudeGatewayAttributionHint =>
       'Sets CLAUDE_CODE_ATTRIBUTION_HEADER=0 for sites that cache the full request. Off by default.';
+
+  @override
+  String get historyTitle => 'History';
+
+  @override
+  String get historyAll => 'All';
+
+  @override
+  String get historySearchLabel => 'Search conversation titles';
+
+  @override
+  String get historyFilterTitle => 'Filter history';
+
+  @override
+  String get historyTimeLabel => 'Time';
+
+  @override
+  String get historyTimeAll => 'All time';
+
+  @override
+  String get historyTimeWeek => 'Last 7 days';
+
+  @override
+  String get historyTimeMonth => 'Last 30 days';
+
+  @override
+  String get historyProjectLabel => 'Project';
+
+  @override
+  String get historyPinned => 'Pinned';
+
+  @override
+  String get historySwitchAgent => 'Switch agent';
+
+  @override
+  String get chatLaunchStarting => 'Preparing a new conversation…';
+
+  @override
+  String get chatLaunchNoProjectTitle => 'No project to start in yet';
+
+  @override
+  String get chatLaunchNoProjectBody =>
+      'Open a project on this server first. Every conversation starts in one.';
+
+  @override
+  String get chatLaunchOpenProject => 'Open a project';
+
+  @override
+  String get chatLaunchFailedTitle => 'The conversation couldn\'t start';
+
+  @override
+  String get chatLaunchSlowTitle => 'Still preparing the conversation';
+
+  @override
+  String get chatLaunchSlowBody =>
+      'The server is taking longer than usual. You can keep waiting, or open the conversations you already have.';
+
+  @override
+  String get chatLaunchOpenHistory => 'See conversations';
+
+  @override
+  String get historyTempChat => 'Temporary chat';
+
+  @override
+  String get historyTempChatNoProject =>
+      'Open a project before starting a temporary chat.';
 }

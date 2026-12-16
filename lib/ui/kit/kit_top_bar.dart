@@ -191,6 +191,7 @@ class KitTopBar extends StatelessWidget {
     this.needsYou = 0,
     this.onTitleTap,
     this.titleTapLabel,
+    this.leading,
     this.actions = const [],
     this.accessory,
     this.accessoryShown = true,
@@ -232,6 +233,7 @@ class KitTopBar extends StatelessWidget {
        needsYou = 0,
        onTitleTap = null,
        titleTapLabel = null,
+       leading = null,
        brand = false,
        exit = KitTopBarExit.none,
        onExit = null,
@@ -272,6 +274,11 @@ class KitTopBar extends StatelessWidget {
 
   /// What the switcher does: "Switch project".
   final String? titleTapLabel;
+
+  /// A control before the title, where the back arrow would be: the chat's
+  /// history menu. The caller hides the exit when it uses this (the bar
+  /// shows one control in that place).
+  final Widget? leading;
 
   /// Most important first; each has an icon, none is destructive.
   final List<KitAction> actions;
@@ -442,7 +449,17 @@ class KitTopBar extends StatelessWidget {
         final row = Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (resolved == KitTopBarExit.back) ...[
+            if (leading != null) ...[
+              control(leading!),
+              SizedBox(
+                width: math.max(
+                  0.0,
+                  tokens.textRail -
+                      tokens.minTarget -
+                      (onTitleTap == null ? 0 : tokens.space2),
+                ),
+              ),
+            ] else if (resolved == KitTopBarExit.back) ...[
               control(exitButton(AppIconography.back, l10n.kitTopBarBack)),
               // The title's words start on the page's text rail (56 dp,
               // KitTokens.textRail), where the rows' words below it do; a
