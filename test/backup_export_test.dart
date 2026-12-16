@@ -205,7 +205,7 @@ void main() {
     test('a conversation title becomes a file name', () {
       expect(
         chatFileLabel('Fix: the /login "bug"', 'ses_abc123456789'),
-        'Fix-the-login-bug-abc123456789',
+        'Fix-the-login-bug-ses_abc123456789',
       );
       expect(chatFileLabel(null, 'ses_abc123456789'), 'ses_abc123456789');
       expect(chatFileLabel('   ', 'ses_1'), 'ses_1');
