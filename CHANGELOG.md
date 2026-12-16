@@ -2,6 +2,25 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 0.3.52+61 — 2026-12-17
+
+  * **Restoring a backup now puts conversations back into the chat history.**
+    When the connected server supports session import, restored conversations
+    appear in the current project and can be continued. Conversations the
+    server cannot import are kept as read-only copies, and the result names
+    each part that succeeded so a partial restore is visible.
+  * Settings and credentials are resolved per key: for every differing value
+    you choose between this phone's value and the archive's value. Keys the
+    archive does not hold are left alone. Each write is read back and checked,
+    so a write that did not persist is reported as a failure, not a success.
+  * **Backups from earlier versions use the previous format and are not
+    imported by this build. Export a new backup after updating.** Before
+    restoring, the archive is checked against its manifest: a truncated
+    download and counts that disagree with the files are refused by name.
+  * The confirmation dialog now describes the per-key conflict rules instead
+    of saying the archive overwrites everything. Credentials are still plain
+    text inside the zip when that option is on, and the page says so.
+
 ## 0.3.51+60 — 2026-12-15
 
   * **Please export a new backup after updating.** Earlier versions could

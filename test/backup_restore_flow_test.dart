@@ -5,6 +5,8 @@ import 'package:opencode_mobile/backup/app_backup.dart';
 import 'package:opencode_mobile/backup/app_restore.dart';
 import 'package:opencode_mobile/backup/backup_restore_controller.dart';
 import 'package:opencode_mobile/builtin/project_export.dart';
+import 'package:opencode_mobile/domain/models.dart' show Session;
+import 'package:opencode_mobile/domain/session_import.dart';
 
 void main() {
   late Directory root;
@@ -62,16 +64,36 @@ void main() {
     Map<String, String> secrets = const {'oc.key': 'sk-old'},
     void Function(Map<String, Object?> values)? onSettings,
     void Function(Map<String, String> values)? onSecrets,
-  }) => RestoreController(
-    platform: source,
-    stagingDirectory: () async => staging,
-    readSettings: () async => settings,
-    writeSettings: (values) async => onSettings?.call(values),
-    readSecrets: () async => secrets,
-    writeSecrets: (values) async => onSecrets?.call(values),
-    restoredChatsDirectory: () async => shelf,
-    now: () => DateTime(2026, 11, 23, 13),
-  );
+    SessionImportDestination? destination,
+    Future<Session> Function(
+      SessionImportDocument document,
+      SessionImportDestination destination,
+    )?
+    importSession,
+  }) {
+    // Writes must be visible to the next read: the controller re-reads after
+    // writing to prove the value actually persisted.
+    final storedSettings = <String, Object?>{...settings};
+    final storedSecrets = <String, String>{...secrets};
+    return RestoreController(
+      platform: source,
+      stagingDirectory: () async => staging,
+      readSettings: () async => Map<String, Object?>.of(storedSettings),
+      writeSettings: (values) async {
+        storedSettings.addAll(values);
+        onSettings?.call(values);
+      },
+      readSecrets: () async => Map<String, String>.of(storedSecrets),
+      writeSecrets: (values) async {
+        storedSecrets.addAll(values);
+        onSecrets?.call(values);
+      },
+      restoredChatsDirectory: () async => shelf,
+      initialDestination: destination,
+      importSession: importSession,
+      now: () => DateTime(2026, 11, 23, 13),
+    );
+  }
 
   test(
     'a chosen archive is unpacked, read, and shown before it is used',
@@ -128,6 +150,11 @@ void main() {
       );
 
       await restore.choose();
+      // The two keys differ from this phone's values; the person keeps the
+      // backup's value for both before restoring.
+      restore.chooseSettingConflict('oc.theme', true);
+      restore.chooseSecretConflict('oc.key', true);
+      expect(restore.canRestore, isTrue);
       await restore.restore();
 
       expect(restore.phase, RestorePhase.done);

@@ -55,16 +55,22 @@ void main() {
     now: () => DateTime(2026, 11, 23, 12),
   );
 
-  RestoreController restoreController(_FakeSource source) => RestoreController(
-    platform: source,
-    stagingDirectory: () async => staging,
-    readSettings: () async => {'oc.theme': 'light'},
-    writeSettings: (_) async {},
-    readSecrets: () async => {'oc.token': 'old'},
-    writeSecrets: (_) async {},
-    restoredChatsDirectory: () async => shelf,
-    now: () => DateTime(2026, 11, 23, 13),
-  );
+  RestoreController restoreController(_FakeSource source) {
+    // Stateful, like SharedPreferences and the keystore: the controller reads
+    // back what it wrote to confirm persistence.
+    final settings = <String, Object?>{'oc.theme': 'light'};
+    final secrets = <String, String>{'oc.token': 'old'};
+    return RestoreController(
+      platform: source,
+      stagingDirectory: () async => staging,
+      readSettings: () async => Map<String, Object?>.of(settings),
+      writeSettings: (values) async => settings.addAll(values),
+      readSecrets: () async => Map<String, String>.of(secrets),
+      writeSecrets: (values) async => secrets.addAll(values),
+      restoredChatsDirectory: () async => shelf,
+      now: () => DateTime(2026, 11, 23, 13),
+    );
+  }
 
   /// A folder holding a real archive, as the native half would unpack it.
   Future<Directory> archive() async {
@@ -253,6 +259,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('backup-choose-file')));
     await _settleRestore(tester, restore);
 
+    // The theme differs from this phone's value; keep the backup's.
+    restore.chooseSettingConflict('oc.theme', true);
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('backup-restore')));
     await tester.pumpAndSettle();
     expect(find.text('Put this backup back?'), findsOneWidget);
@@ -263,7 +273,7 @@ void main() {
     expect(restore.phase, RestorePhase.done);
     expect(
       find.textContaining(
-        'Restored: 2 settings, 1 credentials, 1 conversations',
+        'Restored: 2 settings, 1 credentials, 1 read-only conversations',
       ),
       findsOneWidget,
     );

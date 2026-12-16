@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencode_mobile/backup/app_backup.dart';
@@ -87,6 +88,63 @@ void main() {
       expect(archive.hasSettings, isTrue);
       expect(archive.days, 7);
     });
+
+    test('a native session export reads back as importable', () async {
+      final source = Directory('${root.path}/native');
+      await source.create(recursive: true);
+      final document = jsonEncode({
+        'info': {
+          'id': 'ses_native',
+          'projectID': 'prj_1',
+          'title': 'Native',
+          'cost': 0,
+          'tokens': {
+            'input': 0,
+            'output': 0,
+            'reasoning': 0,
+            'cache': {'read': 0, 'write': 0},
+          },
+          'time': {'created': 1, 'updated': 2},
+          'location': {'directory': '/projects/app'},
+        },
+        'messages': [
+          {
+            'id': 'msg_1',
+            'type': 'user',
+            'time': {'created': 1},
+            'text': 'hi',
+          },
+        ],
+      });
+      await writeBackup(
+        staging: source,
+        options: const BackupOptions(days: 30, includeSecrets: false),
+        settings: const {},
+        secrets: const {},
+        chats: [
+          BackupChat(
+            id: 'ses_native',
+            title: 'Native',
+            updated: 2,
+            messages: const [
+              {
+                'id': 'msg_1',
+                'type': 'user',
+                'time': {'created': 1},
+              },
+            ],
+            transferJson: Uint8List.fromList(utf8.encode(document)),
+          ),
+        ],
+        now: DateTime(2026, 11, 23, 12),
+      );
+
+      final archive = await readBackupArchive(source);
+      expect(archive.chats.single.importable, isTrue);
+      expect(archive.chats.single.id, 'ses_native');
+      expect(archive.chats.single.title, 'Native');
+      expect(archive.messages, 1);
+    });
   });
 
   group('files that are not backups', () {
@@ -128,12 +186,36 @@ void main() {
     test('a format this build cannot read', () async {
       expect(
         await failureOf(
-              () =>
+          () =>
               withManifest({'format': backupArchiveFormat, 'formatVersion': 3}),
         ),
         BackupReadFailure.tooNew,
       );
     });
+
+    test('the older format is refused instead of half-read', () async {
+      expect(
+        await failureOf(
+          () =>
+              withManifest({'format': backupArchiveFormat, 'formatVersion': 1}),
+        ),
+        BackupReadFailure.tooOld,
+      );
+    });
+
+    test(
+      'counts that disagree with the files mean a damaged archive',
+      () async {
+        final dir = await archiveDir();
+        final manifestFile = File('${dir.path}/manifest.json');
+        final manifest =
+            jsonDecode(await manifestFile.readAsString())
+                as Map<String, dynamic>;
+        (manifest['counts'] as Map<String, dynamic>)['sessions'] = 2;
+        await manifestFile.writeAsString(jsonEncode(manifest));
+        expect(await failureOf(() async => dir), BackupReadFailure.damaged);
+      },
+    );
 
     test('a manifest that is not JSON', () async {
       expect(
@@ -145,7 +227,7 @@ void main() {
     test('an archive with nothing in it', () async {
       expect(
         await failureOf(
-              () =>
+          () =>
               withManifest({'format': backupArchiveFormat, 'formatVersion': 2}),
         ),
         BackupReadFailure.empty,

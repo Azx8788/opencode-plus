@@ -189,9 +189,38 @@ Future<BackupArchive> readBackupArchive(Directory root) async {
     damagedChats: chats.damaged,
   );
   if (!archive.hasSettings && !archive.hasSecrets && !archive.hasChats) {
+    // An archive the app itself wrote can be honestly empty only when it says
+    // so; a declared count with nothing behind it is a truncated file.
+    _verifyCounts(manifest, archive);
     throw const BackupFormatException(BackupReadFailure.empty);
   }
+  _verifyCounts(manifest, archive);
   return archive;
+}
+
+/// The manifest's counts must describe what was actually unpacked: a ZIP cut
+/// short can still parse while whole conversation files are missing, and
+/// restoring it quietly would read as success. Archives with unreadable chat
+/// files are already reported as damaged, so their counts are not compared.
+void _verifyCounts(Map<String, Object?> manifest, BackupArchive archive) {
+  final counts = manifest['counts'];
+  if (counts is! Map || archive.damagedChats > 0) return;
+  final actual = <String, int>{
+    'settings': archive.settings.length,
+    'secrets': archive.secrets.length,
+    'sessions': archive.chats.length,
+    'messages': archive.messages,
+  };
+  for (final entry in actual.entries) {
+    final declared = counts[entry.key];
+    if (declared is! num) continue;
+    if (declared.toInt() != entry.value) {
+      throw BackupFormatException(
+        BackupReadFailure.damaged,
+        'counts: ${entry.key} ${declared.toInt()} != ${entry.value}',
+      );
+    }
+  }
 }
 
 /// Whether a value can go back into SharedPreferences: strings, numbers,

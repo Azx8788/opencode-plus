@@ -166,7 +166,9 @@ class BackupPage extends StatelessWidget {
           final needle = query.trim().toLowerCase();
           final visible = choices.where((chat) {
             if (needle.isEmpty) return true;
-            return '${chat.title ?? ''} ${chat.id}'.toLowerCase().contains(needle);
+            return '${chat.title ?? ''} ${chat.id}'.toLowerCase().contains(
+              needle,
+            );
           }).toList();
           return SizedBox(
             height: MediaQuery.sizeOf(sheet).height * 0.68,
@@ -510,18 +512,34 @@ class BackupPage extends StatelessWidget {
         if (restore.transferFailure != null) {
           return _transferFailure(context, restore.transferFailure);
         }
-        final failed = restore.restoreErrors.keys.map((part) => switch (part) {
-          RestorePart.settings => _text(context, 'settings', '设置'),
-          RestorePart.credentials => _text(context, 'credentials', '密钥'),
-          RestorePart.conversations => _text(context, 'conversations', '对话'),
-          RestorePart.general => _text(context, 'restore', '恢复'),
-        }).join(', ');
-        final completed = restore.restoredParts.map((part) => switch (part) {
-          RestorePart.settings => _text(context, 'settings', '设置'),
-          RestorePart.credentials => _text(context, 'credentials', '密钥'),
-          RestorePart.conversations => _text(context, 'conversations', '对话'),
-          RestorePart.general => _text(context, 'restore', '恢复'),
-        }).join(', ');
+        final failed = restore.restoreErrors.keys
+            .map(
+              (part) => switch (part) {
+                RestorePart.settings => _text(context, 'settings', '设置'),
+                RestorePart.credentials => _text(context, 'credentials', '密钥'),
+                RestorePart.conversations => _text(
+                  context,
+                  'conversations',
+                  '对话',
+                ),
+                RestorePart.general => _text(context, 'restore', '恢复'),
+              },
+            )
+            .join(', ');
+        final completed = restore.restoredParts
+            .map(
+              (part) => switch (part) {
+                RestorePart.settings => _text(context, 'settings', '设置'),
+                RestorePart.credentials => _text(context, 'credentials', '密钥'),
+                RestorePart.conversations => _text(
+                  context,
+                  'conversations',
+                  '对话',
+                ),
+                RestorePart.general => _text(context, 'restore', '恢复'),
+              },
+            )
+            .join(', ');
         if (completed.isNotEmpty) {
           return _text(
             context,
@@ -831,13 +849,19 @@ class _RestoreSection extends StatelessWidget {
       if (restore.includeChats && archive.hasChats) 'conversations',
     ];
     if (chosen.isEmpty) return;
+    final settingConflicts = restore.includeSettings
+        ? restore.settingConflicts.length
+        : 0;
+    final secretConflicts = restore.includeSecrets
+        ? restore.secretConflicts.length
+        : 0;
     final confirmed = await showKitConfirm(
       context,
       title: _text(context, 'Put this backup back?', '要恢复这份备份吗？'),
       body: _text(
         context,
-        'Settings and credentials on this phone are replaced by the ones in the archive. Keys the archive does not hold are left alone.',
-        '本机的设置与密钥会被压缩包里的内容替换；压缩包里没有的项会保持现状。',
+        'The archive is applied to this phone. Where a key differs you keep the value you chose; keys the archive does not hold are left alone.',
+        '压缩包里的内容会应用到本机。有差异的项按你的选择保留；压缩包里没有的项保持现状。',
       ),
       confirmLabel: _text(context, 'Restore', '恢复'),
       cancelLabel: _text(context, 'Cancel', '取消'),
@@ -845,17 +869,29 @@ class _RestoreSection extends StatelessWidget {
       kind: KitConfirmKind.destructive,
       consequences: [
         if (restore.includeSettings && archive.hasSettings)
-          _text(
-            context,
-            'Settings: the values in the archive win.',
-            '设置：以压缩包里的值为准。',
-          ),
+          settingConflicts == 0
+              ? _text(
+                  context,
+                  'Settings: no conflicts; archive values are added or kept as they are.',
+                  '设置：没有冲突；会补上缺少的项，已有的相同值保持不变。',
+                )
+              : _text(
+                  context,
+                  'Settings: $settingConflicts differing keys follow your per-item choices.',
+                  '设置：$settingConflicts 项有差异，按你的逐项选择处理。',
+                ),
         if (restore.includeSecrets && archive.hasSecrets)
-          _text(
-            context,
-            'Credentials: the bot token and provider keys are overwritten.',
-            '密钥：Bot Token 与供应商密钥会被覆盖。',
-          ),
+          secretConflicts == 0
+              ? _text(
+                  context,
+                  'Credentials: no conflicts; only missing keys are added.',
+                  '密钥：没有冲突；只补充缺少的项。',
+                )
+              : _text(
+                  context,
+                  'Credentials: $secretConflicts differing keys follow your per-item choices.',
+                  '密钥：$secretConflicts 项有差异，按你的逐项选择处理。',
+                ),
         if (restore.includeChats && archive.hasChats)
           _text(
             context,
@@ -880,13 +916,17 @@ class _RestoreSection extends StatelessWidget {
     BuildContext context, {
     bool credentials = false,
   }) async {
-    final keys = credentials ? restore.secretConflicts : restore.settingConflicts;
+    final keys = credentials
+        ? restore.secretConflicts
+        : restore.settingConflicts;
     if (keys.isEmpty) return;
     final choices = <String, bool>{
       for (final key in keys)
-        key: (credentials
-            ? restore.secretConflictChoices[key]
-            : restore.settingConflictChoices[key]) ?? false,
+        key:
+            (credentials
+                ? restore.secretConflictChoices[key]
+                : restore.settingConflictChoices[key]) ??
+            false,
     };
     String query = '';
     await showKitSheet<void>(
@@ -900,12 +940,16 @@ class _RestoreSection extends StatelessWidget {
         '逐项选择；不会显示密钥内容。',
       ),
       height: KitSheetHeight.full,
-      sheetKey: ValueKey(credentials ? 'backup-secret-conflicts' : 'backup-setting-conflicts'),
+      sheetKey: ValueKey(
+        credentials ? 'backup-secret-conflicts' : 'backup-setting-conflicts',
+      ),
       body: (sheet) => StatefulBuilder(
         builder: (context, setSheetState) {
           final needle = query.trim().toLowerCase();
           final visible = keys
-              .where((key) => needle.isEmpty || key.toLowerCase().contains(needle))
+              .where(
+                (key) => needle.isEmpty || key.toLowerCase().contains(needle),
+              )
               .toList();
           return SizedBox(
             height: MediaQuery.sizeOf(sheet).height * 0.68,
@@ -994,7 +1038,8 @@ class _RestoreSection extends StatelessWidget {
     final archive = restore.archive;
     final busy = restore.busy;
     final status = page._restoreStatus(context);
-    final failed = restore.phase == RestorePhase.failed ||
+    final failed =
+        restore.phase == RestorePhase.failed ||
         restore.phase == RestorePhase.partial;
     final done = restore.phase == RestorePhase.done;
 
