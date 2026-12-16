@@ -55,7 +55,7 @@ void main() {
     test('gives back the settings, the credentials and the chats', () async {
       final archive = await readBackupArchive(await archiveDir());
 
-      expect(archive.formatVersion, 1);
+      expect(archive.formatVersion, 2);
       expect(archive.settings, {
         'oc.theme': 'dark',
         'oc.budget': 12,
@@ -128,8 +128,8 @@ void main() {
     test('a format this build cannot read', () async {
       expect(
         await failureOf(
-          () =>
-              withManifest({'format': backupArchiveFormat, 'formatVersion': 2}),
+              () =>
+              withManifest({'format': backupArchiveFormat, 'formatVersion': 3}),
         ),
         BackupReadFailure.tooNew,
       );
@@ -145,8 +145,8 @@ void main() {
     test('an archive with nothing in it', () async {
       expect(
         await failureOf(
-          () =>
-              withManifest({'format': backupArchiveFormat, 'formatVersion': 1}),
+              () =>
+              withManifest({'format': backupArchiveFormat, 'formatVersion': 2}),
         ),
         BackupReadFailure.empty,
       );
@@ -206,7 +206,7 @@ void main() {
   group('the restored shelf', () {
     test('a folder is named after the moment the backup was taken', () {
       final archive = BackupArchive(
-        formatVersion: 1,
+        formatVersion: 2,
         createdAt: DateTime.utc(2026, 11, 23, 10, 30, 5),
         chats: const [RestoredChat(id: 'ses_1', file: 'a.json')],
       );
@@ -215,7 +215,7 @@ void main() {
 
     test('an undated archive gets the same name every time', () {
       final archive = BackupArchive(
-        formatVersion: 1,
+        formatVersion: 2,
         chats: const [
           RestoredChat(id: 'ses_a', file: 'a.json'),
           RestoredChat(id: 'ses_b', file: 'b.json'),

@@ -12,8 +12,12 @@
 // phone. The controller next to it does the reading and the writing.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../builtin/project_export.dart' show ProjectExportEntry;
+
+/// Must match the native importer's uncompressed ZIP limit.
+const maxBackupBytes = 512 * 1024 * 1024;
 
 /// What a backup carries, and how far back.
 class BackupOptions {
@@ -22,6 +26,10 @@ class BackupOptions {
     this.includeSecrets = true,
     this.includeChat = true,
     this.textOnly = false,
+    this.customStart,
+    this.customEnd,
+    this.includeSessionIDs = const {},
+    this.excludeSessionIDs = const {},
   });
 
   /// The windows the page offers, in days; 0 means every conversation.
@@ -42,20 +50,41 @@ class BackupOptions {
   /// dropped. Roughly an order of magnitude smaller on agent-heavy sessions.
   final bool textOnly;
 
+  /// Inclusive local calendar-day bounds when a custom window is selected.
+  final DateTime? customStart;
+  final DateTime? customEnd;
+
+  /// Sessions included even when they fall outside the selected window.
+  final Set<String> includeSessionIDs;
+
+  /// Sessions excluded even when they fall inside the selected window.
+  final Set<String> excludeSessionIDs;
+
   /// The oldest moment inside the window; null when every conversation is in.
   DateTime? cutoff(DateTime now) =>
-      days <= 0 ? null : now.subtract(Duration(days: days));
+      customStart != null || customEnd != null || days <= 0
+      ? null
+      : now.subtract(Duration(days: days));
 
   BackupOptions copyWith({
     int? days,
     bool? includeSecrets,
     bool? includeChat,
     bool? textOnly,
+    DateTime? customStart,
+    DateTime? customEnd,
+    Set<String>? includeSessionIDs,
+    Set<String>? excludeSessionIDs,
+    bool clearCustomRange = false,
   }) => BackupOptions(
     days: days ?? this.days,
     includeSecrets: includeSecrets ?? this.includeSecrets,
     includeChat: includeChat ?? this.includeChat,
     textOnly: textOnly ?? this.textOnly,
+    customStart: clearCustomRange ? null : customStart ?? this.customStart,
+    customEnd: clearCustomRange ? null : customEnd ?? this.customEnd,
+    includeSessionIDs: includeSessionIDs ?? this.includeSessionIDs,
+    excludeSessionIDs: excludeSessionIDs ?? this.excludeSessionIDs,
   );
 
   Map<String, Object?> toJson() => {
@@ -63,7 +92,27 @@ class BackupOptions {
     'secrets': includeSecrets,
     'chat': includeChat,
     'textOnly': textOnly,
+    if (customStart != null) 'customStart': customStart!.toIso8601String(),
+    if (customEnd != null) 'customEnd': customEnd!.toIso8601String(),
+    'includeSessions': includeSessionIDs.toList()..sort(),
+    'excludeSessions': excludeSessionIDs.toList()..sort(),
   };
+}
+
+class BackupChatSummary {
+  const BackupChatSummary({
+    required this.id,
+    this.title,
+    this.created,
+    this.updated,
+  });
+
+  final String id;
+  final String? title;
+  final int? created;
+  final int? updated;
+
+  int? get activity => updated ?? created;
 }
 
 /// One conversation on its way into the archive. [messages] are the server's
@@ -74,6 +123,7 @@ class BackupChat {
     required this.messages,
     this.title,
     this.updated,
+    this.transferJson,
   });
 
   final String id;
@@ -82,6 +132,9 @@ class BackupChat {
   /// Epoch millis of the last activity, when the server reported one.
   final int? updated;
   final List<Map<String, dynamic>> messages;
+
+  /// Exact server-generated `/session/:id/export` document, when available.
+  final Uint8List? transferJson;
 }
 
 /// What one archive holds, once it is written.
@@ -102,7 +155,7 @@ class BackupBundle {
 
   int get bytes => entries.fold(0, (sum, entry) => sum + entry.bytes);
 
-  bool get isEmpty => entries.isEmpty;
+  bool get isEmpty => settings == 0 && secrets == 0 && sessions == 0;
 }
 
 /// Whether a conversation falls inside the window. A session started before
@@ -131,6 +184,39 @@ bool chatInWindow(BackupChat chat, DateTime? cutoff) {
   return !known;
 }
 
+bool sessionSelectedInWindow(
+  BackupChatSummary session,
+  BackupOptions options,
+  DateTime now,
+) {
+  if (options.excludeSessionIDs.contains(session.id)) return false;
+  if (options.includeSessionIDs.contains(session.id)) return true;
+
+  final timestamp = session.activity;
+  if (timestamp == null) return true;
+  final activity = DateTime.fromMillisecondsSinceEpoch(timestamp);
+  if (options.customStart != null) {
+    final start = DateTime(
+      options.customStart!.year,
+      options.customStart!.month,
+      options.customStart!.day,
+    );
+    if (activity.isBefore(start)) return false;
+  } else if (options.customEnd == null) {
+    final cutoff = options.cutoff(now);
+    if (cutoff != null && activity.isBefore(cutoff)) return false;
+  }
+  if (options.customEnd != null) {
+    final endExclusive = DateTime(
+      options.customEnd!.year,
+      options.customEnd!.month,
+      options.customEnd!.day + 1,
+    );
+    if (!activity.isBefore(endExclusive)) return false;
+  }
+  return true;
+}
+
 /// One message with everything but its words removed: tool calls, their
 /// output, file parts and snapshots. Text parts keep their order, so the
 /// transcript still reads like the conversation did.
@@ -139,12 +225,14 @@ Map<String, dynamic> textOnlyMessage(Map<String, dynamic> raw) {
   message.remove('files');
   message.remove('snapshot');
   message.remove('patch');
-  final content = message['content'];
-  if (content is List) {
-    message['content'] = [
-      for (final part in content)
-        if (part is Map && part['type'] == 'text') part,
-    ];
+  for (final field in ['content', 'parts']) {
+    final items = message[field];
+    if (items is List) {
+      message[field] = [
+        for (final part in items)
+          if (part is Map && part['type'] == 'text') part,
+      ];
+    }
   }
   return message;
 }
@@ -169,9 +257,8 @@ String chatFileLabel(String? title, String id) {
       .replaceAll(RegExp(r'-{2,}'), '-')
       .replaceAll(RegExp(r'^-+|-+$'), '');
   final short = cleaned.length > 40 ? cleaned.substring(0, 40) : cleaned;
-  final suffix = id.length > 12 ? id.substring(id.length - 12) : id;
-  // No title: the id alone, in full, is the only thing that names it.
-  return short.isEmpty ? id : '$short-$suffix';
+  final safeID = id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+  return short.isEmpty ? safeID : '$short-$safeID';
 }
 
 /// Writes the archive's files under [staging] and returns them as export
@@ -231,14 +318,22 @@ Future<BackupBundle> writeBackup({
       final file = File(
         '${chatDir.path}/$day-${chatFileLabel(chat.title, chat.id)}.json',
       );
-      await file.writeAsString(
-        const JsonEncoder.withIndent('  ').convert({
-          'id': chat.id,
-          'title': chat.title,
-          'updated': chat.updated,
-          'messages': messages,
-        }),
-      );
+      final transfer = chat.transferJson;
+      if (transfer != null) {
+        await file.writeAsBytes(
+          options.textOnly ? _trimTransfer(transfer) : transfer,
+        );
+      } else {
+        await file.writeAsString(
+          const JsonEncoder.withIndent('  ').convert({
+            'kind': 'transcript',
+            'id': chat.id,
+            'title': chat.title,
+            'updated': chat.updated,
+            'messages': messages,
+          }),
+        );
+      }
       await put('chat/${file.uri.pathSegments.last}', file);
     }
   }
@@ -247,7 +342,7 @@ Future<BackupBundle> writeBackup({
   await manifest.writeAsString(
     const JsonEncoder.withIndent('  ').convert({
       'format': 'opencode-plus-backup',
-      'formatVersion': 1,
+      'formatVersion': 2,
       'createdAt': now.toUtc().toIso8601String(),
       'app': ?appVersion,
       'server': ?server,
@@ -281,6 +376,24 @@ Future<BackupBundle> writeBackup({
     settings: settings.length,
     secrets: options.includeSecrets ? secrets.length : 0,
   );
+}
+
+Uint8List _trimTransfer(Uint8List bytes) {
+  final decoded = jsonDecode(utf8.decode(bytes));
+  if (decoded is! Map) throw const FormatException('invalid session export');
+  final envelope = Map<String, dynamic>.from(decoded);
+  final data = envelope['data'];
+  final document = data is Map ? Map<String, dynamic>.from(data) : envelope;
+  final rawMessages = document['messages'];
+  if (rawMessages is! List) {
+    throw const FormatException('session export has no messages');
+  }
+  document['messages'] = [
+    for (final message in rawMessages)
+      if (message is Map) textOnlyMessage(Map<String, dynamic>.from(message)),
+  ];
+  if (data is Map) envelope['data'] = document;
+  return Uint8List.fromList(utf8.encode(const JsonEncoder().convert(envelope)));
 }
 
 String _readme({
@@ -325,11 +438,15 @@ String _readme({
   buffer
     ..writeln('Restoring')
     ..writeln(
-      '  There is no import in the app yet. Settings and credentials can be',
+      '  In the app, open Settings > This app > Backup and restore, then',
     )
     ..writeln(
-      '  copied back by hand; conversations are kept as a readable record.',
+      '  choose this file. Settings and credentials are restored individually;',
     )
+    ..writeln(
+      '  conversations return to the current project when the server supports',
+    )
+    ..writeln('  import. Otherwise, a read-only copy is kept in the app.')
     ..writeln()
     ..writeln('Text only: ${options.textOnly ? 'yes' : 'no'}');
   return buffer.toString();

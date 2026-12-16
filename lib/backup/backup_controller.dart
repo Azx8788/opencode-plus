@@ -27,6 +27,7 @@ class BackupController extends ChangeNotifier {
     required this.readSecrets,
     required this.readChats,
     required this.stagingDirectory,
+    this.loadChatChoices,
     this.appVersion,
     this.serverLabel,
     DateTime Function()? now,
@@ -42,6 +43,7 @@ class BackupController extends ChangeNotifier {
   )
   readChats;
   final Future<Directory> Function() stagingDirectory;
+  final Future<BackupChatCatalog> Function()? loadChatChoices;
   final String? appVersion;
 
   /// Where the conversations came from, for the manifest ("this phone").
@@ -62,9 +64,41 @@ class BackupController extends ChangeNotifier {
 
   /// Conversations whose messages could not be read.
   int skipped = 0;
+  int transcriptOnly = 0;
+  List<BackupChatSummary> chatChoices = const [];
+  bool chatChoicesLoading = false;
+  bool chatChoicesLoaded = false;
+  bool chatChoicesTruncated = false;
+  String? chatChoicesError;
 
   /// Set when the chat half was skipped: no server, or nothing to read.
   String? chatNote;
+
+  /// A user-facing reason for an early failure, kept separate from platform
+  /// details so the page can explain why nothing was exported.
+  String? failureKind;
+
+  Future<void> loadChoices() async {
+    final load = loadChatChoices;
+    if (load == null || chatChoicesLoading || chatChoicesLoaded) return;
+    chatChoicesLoading = true;
+    chatChoicesError = null;
+    _changed();
+    try {
+      final catalog = await load();
+      chatChoices = catalog.sessions;
+      chatChoicesTruncated = catalog.truncated;
+      chatChoicesError = catalog.unsupported
+          ? 'unsupported'
+          : catalog.error;
+      chatChoicesLoaded = true;
+    } on Object {
+      chatChoicesError = 'unreadable';
+    } finally {
+      chatChoicesLoading = false;
+      _changed();
+    }
+  }
 
   bool _disposed = false;
   bool _stopRequested = false;
@@ -93,6 +127,37 @@ class BackupController extends ChangeNotifier {
     _changed();
   }
 
+  bool chatSelected(BackupChatSummary chat) =>
+      sessionSelectedInWindow(chat, options, _now());
+
+  void setChatSelected(BackupChatSummary chat, bool selected) {
+    if (busy) return;
+    final include = {...options.includeSessionIDs};
+    final exclude = {...options.excludeSessionIDs};
+    final baseline = sessionSelectedInWindow(
+      chat,
+      BackupOptions(
+        days: options.days,
+        customStart: options.customStart,
+        customEnd: options.customEnd,
+      ),
+      _now(),
+    );
+    if (selected == baseline) {
+      include.remove(chat.id);
+      exclude.remove(chat.id);
+    } else if (selected) {
+      exclude.remove(chat.id);
+      include.add(chat.id);
+    } else {
+      include.remove(chat.id);
+      exclude.add(chat.id);
+    }
+    setOptions(
+      options.copyWith(includeSessionIDs: include, excludeSessionIDs: exclude),
+    );
+  }
+
   /// Runs one backup. Returns when it finished, failed, or the person backed
   /// out of the picker.
   Future<void> export() async {
@@ -104,10 +169,12 @@ class BackupController extends ChangeNotifier {
     bundle = null;
     skipped = 0;
     chatNote = null;
+    failureKind = null;
     bytesDone = 0;
     bytesTotal = 0;
     chatsDone = 0;
     chatsTotal = 0;
+    transcriptOnly = 0;
     phase = BackupPhase.collecting;
     _changed();
 
@@ -115,6 +182,7 @@ class BackupController extends ChangeNotifier {
     try {
       settings = await readSettings();
     } on Object catch (error) {
+      failureKind = 'settings';
       _fail(ProjectExportFailure.source, 'settings: $error');
       return;
     }
@@ -123,10 +191,12 @@ class BackupController extends ChangeNotifier {
     if (chosen.includeSecrets) {
       try {
         secrets = await readSecrets();
-      } on Object {
-        // A locked keystore is not a reason to lose the settings; the archive
-        // says how many credentials it holds, so a zero is visible.
-        secrets = const {};
+      } on Object catch (error) {
+        // Never claim a complete backup when a requested part could not be
+        // read. The caller can unlock the device and retry.
+        failureKind = 'credentials';
+        _fail(ProjectExportFailure.source, 'credentials: ${error.runtimeType}');
+        return;
       }
     }
 
@@ -139,14 +209,15 @@ class BackupController extends ChangeNotifier {
           _changed();
         });
         skipped = read.skipped;
+        transcriptOnly = read.transcriptOnly;
         if (read.unsupported) {
           chatNote = 'unsupported';
         } else if (!read.ok) {
           chatNote = 'unreadable';
+        } else if (read.skipped > 0) {
+          chatNote = 'partial';
         }
-        chats = read.chats
-            .where((chat) => chatInWindow(chat, chosen.cutoff(at)))
-            .toList();
+        chats = read.chats;
       } on Object {
         chatNote = 'unreadable';
       }
@@ -173,6 +244,16 @@ class BackupController extends ChangeNotifier {
         server: serverLabel,
       );
       bundle = staged;
+      if (staged.isEmpty) {
+        failureKind = 'empty';
+        _fail(ProjectExportFailure.source, 'empty backup');
+        return;
+      }
+      if (staged.bytes > maxBackupBytes) {
+        failureKind = 'too-large';
+        _fail(ProjectExportFailure.source, 'backup exceeds import limit');
+        return;
+      }
       bytesTotal = staged.bytes;
       final expectedFiles = staged.entries.length;
       final plan = await writeExportPlan(staging, staged.entries);

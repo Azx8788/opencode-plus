@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../builtin/project_export.dart' show MethodChannelProjectExport;
 import '../state/connection.dart';
+import '../domain/session_export.dart';
+import '../domain/session_import.dart';
 import 'backup_chat_reader.dart';
 import 'backup_controller.dart';
 import 'backup_restore_controller.dart';
@@ -28,16 +30,21 @@ Future<BackupController> createBackupController(
   } on Object {
     // The archive is still useful without a version line.
   }
+  const chatReader = BackupChatReader();
   return BackupController(
     platform: MethodChannelProjectExport(),
     readSettings: readAppSettings,
     readSecrets: readAppSecrets,
     readChats: (options, now, onProgress) => const BackupChatReader().read(
       connection.api,
+      exportGateway: connection.repository is SessionExportGateway
+          ? connection.repository as SessionExportGateway
+          : null,
       options: options,
       now: now,
       onProgress: onProgress,
     ),
+    loadChatChoices: () async => chatReader.listSessions(connection.api),
     stagingDirectory: backupStaging.create,
     appVersion: version,
     serverLabel: connection.profile?.name,
@@ -65,15 +72,43 @@ Future<Directory> restoreStagingDirectory() async {
 }
 
 /// The page's other half: reading an archive back in.
-Future<RestoreController> createRestoreController() async => RestoreController(
-  platform: MethodChannelProjectExport(),
-  stagingDirectory: restoreStagingDirectory,
-  readSettings: readAppSettings,
-  writeSettings: writeAppSettings,
-  readSecrets: readAppSecrets,
-  writeSecrets: writeAppSecrets,
-  restoredChatsDirectory: restoredChatsDirectory,
-);
+Future<RestoreController> createRestoreController(
+  ConnectionController connection,
+) async {
+  final revision = connection.locationRevision;
+  final destination = connection.directory?.isNotEmpty == true
+      ? SessionImportDestination(
+          directory: connection.directory!,
+          workspaceID: connection.workspace,
+        )
+      : null;
+  return RestoreController(
+    platform: MethodChannelProjectExport(),
+    stagingDirectory: restoreStagingDirectory,
+    readSettings: readAppSettings,
+    writeSettings: writeAppSettings,
+    readSecrets: readAppSecrets,
+    writeSecrets: writeAppSecrets,
+    restoredChatsDirectory: restoredChatsDirectory,
+    initialDestination: destination,
+    importSession: (document, destination) async {
+      if (connection.locationRevision != revision ||
+          connection.directory != destination.directory ||
+          connection.workspace != destination.workspaceID) {
+        throw StateError('The current project changed during restore');
+      }
+      final repository = await connection.prepareActionRepository();
+      if (repository is! SessionImportGateway) {
+        throw const SessionImportUnsupported();
+      }
+      if (connection.locationRevision != revision) {
+        throw StateError('The current project changed during restore');
+      }
+      return repository.importSession(document, destination);
+    },
+    onSessionsImported: connection.refreshSessions,
+  );
+}
 
 /// Puts settings back as they were stored: the same keys, the same shapes.
 /// A key the archive does not hold is left alone, so a setting added after the

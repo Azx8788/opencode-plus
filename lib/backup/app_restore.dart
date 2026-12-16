@@ -17,12 +17,16 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
+import '../domain/session_import.dart';
+
 /// The `format` every backup written by this app carries.
 const backupArchiveFormat = 'opencode-plus-backup';
 
 /// The newest archive this build reads. A file from a newer app is refused
 /// rather than half-read.
-const backupArchiveFormatVersion = 1;
+const backupArchiveFormatVersion = 2;
 
 /// Why an archive could not be read, in the words the page needs.
 enum BackupReadFailure {
@@ -35,6 +39,9 @@ enum BackupReadFailure {
 
   /// Written by a newer app with a format this build cannot read.
   tooNew,
+
+  /// An older format this build intentionally no longer imports.
+  tooOld,
 
   /// Ours, but a file inside is broken (truncated download, edited by hand).
   damaged,
@@ -66,6 +73,7 @@ class RestoredChat {
     this.title,
     this.updated,
     this.messages = const [],
+    this.importable = false,
   });
 
   final String id;
@@ -77,6 +85,7 @@ class RestoredChat {
   /// Epoch millis of the last activity, when the archive recorded one.
   final int? updated;
   final List<Map<String, dynamic>> messages;
+  final bool importable;
 }
 
 /// A backup that has been unpacked and understood.
@@ -87,6 +96,8 @@ class BackupArchive {
     this.appVersion,
     this.server,
     this.days = 0,
+    this.customStart,
+    this.customEnd,
     this.textOnly = false,
     this.settings = const {},
     this.secrets = const {},
@@ -105,6 +116,8 @@ class BackupArchive {
 
   /// The window the person chose: 0 meant every conversation.
   final int days;
+  final DateTime? customStart;
+  final DateTime? customEnd;
   final bool textOnly;
 
   final Map<String, Object?> settings;
@@ -144,14 +157,17 @@ Future<BackupArchive> readBackupArchive(Directory root) async {
     throw const BackupFormatException(BackupReadFailure.notABackup);
   }
   final version = manifest['formatVersion'];
-  if (version is! num) {
+  if (version is! int) {
     throw const BackupFormatException(
       BackupReadFailure.damaged,
       'formatVersion',
     );
   }
-  if (version.toInt() > backupArchiveFormatVersion) {
-    throw BackupFormatException(BackupReadFailure.tooNew, '${version.toInt()}');
+  if (version > backupArchiveFormatVersion) {
+    throw BackupFormatException(BackupReadFailure.tooNew, '$version');
+  }
+  if (version < backupArchiveFormatVersion) {
+    throw BackupFormatException(BackupReadFailure.tooOld, '$version');
   }
 
   final settings = await _readObject(File('${root.path}/config/settings.json'));
@@ -159,11 +175,13 @@ Future<BackupArchive> readBackupArchive(Directory root) async {
   final chats = await _readChats(Directory('${root.path}/chat'));
 
   final archive = BackupArchive(
-    formatVersion: version.toInt(),
+    formatVersion: version,
     createdAt: _date(manifest['createdAt']),
     appVersion: manifest['app']?.toString(),
     server: manifest['server']?.toString(),
     days: _selection(manifest['selection'], 'days'),
+    customStart: _selectionDate(manifest['selection'], 'customStart'),
+    customEnd: _selectionDate(manifest['selection'], 'customEnd'),
     textOnly: _selection(manifest['selection'], 'textOnly') == 1,
     settings: settings,
     secrets: secrets,
@@ -290,13 +308,17 @@ SecretsMerge mergeSecrets({
 /// Where one archive's conversations live inside the restored shelf. Named
 /// after the moment the backup was taken, so importing the same file twice
 /// replaces its copy instead of piling up a second one.
-String restoredFolderName(BackupArchive archive) {
+String restoredFolderName(BackupArchive archive, {String? identity}) {
   final at = archive.createdAt?.toUtc();
+  final suffix = identity == null || identity.isEmpty
+      ? ''
+      : '-${identity.substring(0, identity.length > 20 ? 20 : identity.length)}';
   if (at != null) {
     String two(int n) => n.toString().padLeft(2, '0');
     return '${at.year}-${two(at.month)}-${two(at.day)}'
-        '-${two(at.hour)}${two(at.minute)}${two(at.second)}';
+        '-${two(at.hour)}${two(at.minute)}${two(at.second)}$suffix';
   }
+  if (identity != null && identity.isNotEmpty) return 'undated$suffix';
   // No timestamp: the ids it holds still give a stable name, so a second
   // import of the same undated file replaces the first.
   var hash = 0x811c9dc5;
@@ -316,35 +338,115 @@ Future<int> restoreChats({
   required Directory root,
   required BackupArchive archive,
   required Directory source,
+  Iterable<RestoredChat>? chats,
   DateTime? now,
 }) async {
-  final target = Directory('${root.path}/${restoredFolderName(archive)}');
-  if (target.existsSync()) await target.delete(recursive: true);
-  final chatDir = Directory('${target.path}/chat');
-  await chatDir.create(recursive: true);
-  var written = 0;
-  for (final chat in archive.chats) {
-    if (!_plainName(chat.file)) continue;
-    final from = File('${source.path}/chat/${chat.file}');
-    if (!from.existsSync()) continue;
-    await from.copy('${chatDir.path}/${chat.file}');
-    written++;
-  }
-  await File('${target.path}/archive.json').writeAsString(
-    const JsonEncoder.withIndent('  ').convert({
-      'format': backupArchiveFormat,
-      'formatVersion': archive.formatVersion,
-      'createdAt': ?archive.createdAt?.toUtc().toIso8601String(),
-      'app': ?archive.appVersion,
-      'server': ?archive.server,
-      'days': archive.days,
-      'textOnly': archive.textOnly,
-      'chats': written,
-      'messages': archive.messages,
-      'importedAt': (now ?? DateTime.now()).toUtc().toIso8601String(),
-    }),
+  await root.create(recursive: true);
+  final selectedChats = chats?.toList() ?? archive.chats;
+  final sourceIdentity = await _backupIdentity(source);
+  final selectedIdentity = sha256
+      .convert(
+        utf8.encode(
+          '$sourceIdentity\u0000${(selectedChats.map((chat) => chat.id).toList()..sort()).join('\u0000')}',
+        ),
+      )
+      .toString();
+  final target = Directory(
+    '${root.path}/${restoredFolderName(archive, identity: selectedIdentity)}',
   );
-  return written;
+  final staged = await root.createTemp('.restore-');
+  Directory? previous;
+  var published = false;
+  var written = 0;
+  var messages = 0;
+  try {
+    final chatDir = Directory('${staged.path}/chat');
+    await chatDir.create(recursive: true);
+    for (final chat in selectedChats) {
+      if (!_plainName(chat.file)) {
+        throw const FormatException('invalid conversation file name');
+      }
+      final from = File('${source.path}/chat/${chat.file}');
+      if (FileSystemEntity.typeSync(from.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        throw FileSystemException('conversation file is missing', from.path);
+      }
+      await from.copy('${chatDir.path}/${chat.file}');
+      written++;
+      messages += chat.messages.length;
+    }
+    await File('${staged.path}/archive.json').writeAsString(
+      const JsonEncoder.withIndent('  ').convert({
+        'format': backupArchiveFormat,
+        'formatVersion': archive.formatVersion,
+        'createdAt': ?archive.createdAt?.toUtc().toIso8601String(),
+        'app': ?archive.appVersion,
+        'server': ?archive.server,
+        'days': archive.days,
+        'textOnly': archive.textOnly,
+        'chats': written,
+        'messages': messages,
+        'importedAt': (now ?? DateTime.now()).toUtc().toIso8601String(),
+      }),
+    );
+
+    if (target.existsSync()) {
+      previous = await root.createTemp('.previous-');
+      await previous.delete();
+      await target.rename(previous.path);
+    }
+    try {
+      await staged.rename(target.path);
+      published = true;
+    } catch (_) {
+      if (previous != null && await previous.exists() && !target.existsSync()) {
+        await previous.rename(target.path);
+        previous = null;
+      }
+      rethrow;
+    }
+    return written;
+  } finally {
+    if (!published &&
+        previous != null &&
+        await previous.exists() &&
+        !target.existsSync()) {
+      await previous.rename(target.path);
+      previous = null;
+    }
+    if (published && previous != null && await previous.exists()) {
+      await _deleteQuietly(previous);
+    }
+    if (await staged.exists()) await _deleteQuietly(staged);
+  }
+}
+
+Future<String> _backupIdentity(Directory source) async {
+  final files = <File>[];
+  await for (final entity in source.list(recursive: true, followLinks: false)) {
+    if (entity is File) files.add(entity);
+  }
+  files.sort((a, b) => a.path.compareTo(b.path));
+  final description = StringBuffer();
+  for (final file in files) {
+    final name = file.path.substring(source.path.length + 1);
+    final digest = await sha256.bind(file.openRead()).first;
+    description
+      ..write(name)
+      ..write('\u0000')
+      ..write(await file.length())
+      ..write('\u0000')
+      ..writeln(digest);
+  }
+  return sha256.convert(utf8.encode(description.toString())).toString();
+}
+
+Future<void> _deleteQuietly(Directory directory) async {
+  try {
+    await directory.delete(recursive: true);
+  } on FileSystemException {
+    // A previous/temporary directory is harmless and can be cleaned later.
+  }
 }
 
 /// One archive on the restored shelf.
@@ -384,6 +486,8 @@ Future<List<RestoredArchive>> listRestoredArchives(Directory root) async {
   }
   for (final child in children) {
     if (child is! Directory) continue;
+    final name = child.path.substring(child.path.lastIndexOf('/') + 1);
+    if (name.startsWith('.')) continue;
     final meta = File('${child.path}/archive.json');
     if (!meta.existsSync()) continue;
     final Map<String, Object?> values;
@@ -396,7 +500,7 @@ Future<List<RestoredArchive>> listRestoredArchives(Directory root) async {
     }
     archives.add(
       RestoredArchive(
-        folder: child.path.substring(child.path.lastIndexOf('/') + 1),
+        folder: name,
         path: child.path,
         chats: (values['chats'] as num?)?.toInt() ?? 0,
         messages: (values['messages'] as num?)?.toInt() ?? 0,
@@ -513,10 +617,26 @@ Future<({List<RestoredChat> chats, int damaged})> _readChats(
       if (id is! String || id.isEmpty) throw const FormatException('no id');
       final messages = <Map<String, dynamic>>[];
       final raw = values['messages'];
-      if (raw is List) {
+      if (values['kind'] == 'transcript' && raw is List) {
         for (final message in raw) {
           if (message is Map) messages.add(Map<String, dynamic>.from(message));
         }
+      } else {
+        final document = SessionImportDocument.fromJson(decoded);
+        chats.add(
+          RestoredChat(
+            id: document.id,
+            file: name,
+            title: document.title,
+            updated: document.updated,
+            messages: [
+              for (final message in document.messages)
+                Map<String, dynamic>.from(message),
+            ],
+            importable: true,
+          ),
+        );
+        continue;
       }
       chats.add(
         RestoredChat(
@@ -525,6 +645,7 @@ Future<({List<RestoredChat> chats, int damaged})> _readChats(
           title: values['title']?.toString(),
           updated: (values['updated'] as num?)?.toInt(),
           messages: messages,
+          importable: false,
         ),
       );
     } on Object {
@@ -563,3 +684,6 @@ int _selection(Object? selection, String key) {
   if (value is bool) return value ? 1 : 0;
   return value is num ? value.toInt() : 0;
 }
+
+DateTime? _selectionDate(Object? selection, String key) =>
+    selection is Map ? _date(selection[key]) : null;

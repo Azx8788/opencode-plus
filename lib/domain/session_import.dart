@@ -67,6 +67,8 @@ class SessionImportDocument {
   String? get title => _info['title'] as String?;
   String? get parentID => _info['parentID'] as String?;
   int get messageCount => _messages.length;
+  int? get updated => ((_info['time'] as Map)['updated'] as num?)?.toInt();
+  List<Map<String, dynamic>> get messages => _messages;
   bool get archived => ((_info['time'] as Map)['archived'] as num? ?? 0) > 0;
 
   static Future<SessionImportDocument> read(Stream<List<int>> source) async {
