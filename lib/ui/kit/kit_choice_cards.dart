@@ -112,7 +112,7 @@ class _KitChoiceCard<T> extends StatelessWidget {
     final still = KitMotion.reduced(context);
     final glide = still ? Duration.zero : KitMotion.quick;
     final enabled = choice.enabled;
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final large = KitText.layoutScale(context) > 1.3;
     final line = [
       if (!enabled) ?choice.disabledReason,
       if (choice.supporting case final text? when text.isNotEmpty) text,

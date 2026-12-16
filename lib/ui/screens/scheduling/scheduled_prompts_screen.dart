@@ -341,7 +341,7 @@ class _ScheduledPromptsScreenState extends State<ScheduledPromptsScreen>
                 key: const ValueKey('schedule-new'),
                 label: l.scheduleNew,
                 // At large text the words need the whole button.
-                icon: MediaQuery.textScalerOf(context).scale(1) >= 1.6
+                icon: KitText.layoutScale(context) >= 1.6
                     ? null
                     : AppIconography.add,
                 onPressed: () => unawaited(_open()),

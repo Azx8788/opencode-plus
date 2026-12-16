@@ -445,7 +445,7 @@ class _KitToolRowState extends State<KitToolRow>
         ? _durationWords(l10n, row.duration)
         : null;
     final hasCounts = row.added != null || row.removed != null;
-    final wide = MediaQuery.textScalerOf(context).scale(1) >= _kWrapTextScale;
+    final wide = KitText.layoutScale(context) >= _kWrapTextScale;
     final open = _open;
     final path = row.path;
     final detail = row.detail;
@@ -783,7 +783,7 @@ class _KitToolRowState extends State<KitToolRow>
         ? _durationWords(l10n, row.duration)
         : null;
     final hasCounts = row.added != null || row.removed != null;
-    final wide = MediaQuery.textScalerOf(context).scale(1) >= _kWrapTextScale;
+    final wide = KitText.layoutScale(context) >= _kWrapTextScale;
     final open = _open;
     final path = row.path;
     final detail = row.detail;

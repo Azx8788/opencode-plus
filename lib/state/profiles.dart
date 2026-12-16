@@ -130,6 +130,14 @@ class ProfileStore {
   static final _profileCaches = Expando<List<ServerProfile>>();
   List<ServerProfile> get _cache => _profileCaches[prefs] ??= [];
   set _cache(List<ServerProfile> value) => _profileCaches[prefs] = value;
+
+  /// Rows of `oc.profiles` this build could not read, kept as they were
+  /// found. One unreadable record (an older shape, a half write) must not
+  /// take every other saved server down with it, and it must survive the
+  /// next save untouched rather than be silently dropped.
+  static final _unreadableRows = Expando<List<Map<String, dynamic>>>();
+  List<Map<String, dynamic>> get _unreadable =>
+      _unreadableRows[prefs] ??= [];
   List<ServerProfile> get profiles => List.unmodifiable(_cache);
 
   static final _changeOwners = Expando<_ProfileStoreChanges>();
@@ -292,20 +300,33 @@ class ProfileStore {
     await _retireQuotaBudgets();
     await _retirePreferences();
     final raw = prefs.getString(_profilesKey);
+    _unreadable.clear();
     if (raw == null) {
       _cache = [];
       await appPreferences.readStateConsent.migrateExistingProfiles(const []);
       return _cache;
     }
+    // Each record is read on its own: a row this build cannot parse is set
+    // aside (and written back verbatim by [_encode]) instead of turning the
+    // whole list into "no servers saved".
+    final loaded = <ServerProfile>[];
     try {
       final list = jsonDecode(raw) as List;
-      _cache = list
-          .whereType<Map<String, dynamic>>()
-          .map(ServerProfile.fromJson)
-          .toList();
+      for (final row in list) {
+        if (row is! Map) continue;
+        final map = Map<String, dynamic>.from(row);
+        try {
+          loaded.add(ServerProfile.fromJson(map));
+        } catch (_) {
+          _unreadable.add(map);
+        }
+      }
     } catch (_) {
-      _cache = [];
+      // Not a JSON array at all: nothing can be recovered from it, but the
+      // bytes stay on disk until a save replaces them.
+      _unreadable.clear();
     }
+    _cache = loaded;
     await appPreferences.readStateConsent.migrateExistingProfiles(
       _cache.map((profile) => profile.id),
     );
@@ -367,8 +388,13 @@ class ProfileStore {
     }
   }
 
-  String _encode(List<ServerProfile> profiles) =>
-      jsonEncode(profiles.map((p) => p.toJson()).toList());
+  String _encode(List<ServerProfile> profiles) => jsonEncode([
+    for (final profile in profiles) profile.toJson(),
+    // Rows this build could not read go back exactly as they came: a newer
+    // release's record must not be destroyed by an older one, and a corrupt
+    // record is still the person's data.
+    ..._unreadable,
+  ]);
 
   Future<void> _restoreProfiles(String? raw) async {
     final restored = raw == null

@@ -996,7 +996,7 @@ class _StepLine extends StatelessWidget {
     final roles = tokens.roles;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final first = rail.line(20);
-    final wide = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final wide = KitText.layoutScale(context) >= 1.3;
     // The glyph sits in the middle of the 48 dp target whatever the words
     // do; the target grows downward when they wrap.
     final pad = math.max(tokens.space1, (tokens.minTarget - first) / 2);
@@ -1150,7 +1150,7 @@ class _PreviewCard extends StatelessWidget {
     final tokens = KitTokens.of(context);
     final roles = tokens.roles;
     final l10n = lookupAppLocalizations(Localizations.localeOf(context));
-    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final scale = KitText.layoutScale(context);
     final gutters = [for (final line in preview.lines) _gutter(line)];
     final width = gutters.fold<int>(0, (a, g) => math.max(a, g.length));
     // One mono digit is about 0.62 em of the 13 dp mono role.

@@ -93,7 +93,7 @@ class KitWheel extends StatelessWidget {
   Widget _buildContent(BuildContext context) {
     final tokens = KitTokens.of(context);
     final scale = math.min(
-      MediaQuery.textScalerOf(context).scale(1),
+      KitText.layoutScale(context),
       maxTextScale,
     );
     final extent = rowExtent * scale;

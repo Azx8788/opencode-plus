@@ -318,7 +318,7 @@ class _KitTopBarScopeLineState extends State<_KitTopBarScopeLine> {
     // cut, so the line never grows a row for it. At large text
     // the parts wrap like the rest of the line.
     final large =
-        MediaQuery.textScalerOf(context).scale(1) >= _kScopeWrapTextScale;
+        KitText.layoutScale(context) >= _kScopeWrapTextScale;
     if (originWord != null && link == null && !large) {
       // What each part needs whole; a part is cut only past its share.
       final dot = 2 * tokens.space2 + widthOf('\u00b7');

@@ -184,7 +184,7 @@ class _KitAskFieldState extends State<KitAskField> {
         : widget.hint;
     // Large text keeps the field to two lines, so what it is about stays
     // in view above it.
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final large = KitText.layoutScale(context) >= 1.3;
 
     // A soft wide halo with a little more light close to the edge, as the
     // start box and the composer's glow: still, never a loop.

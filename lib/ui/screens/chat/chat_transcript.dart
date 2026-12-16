@@ -649,22 +649,39 @@ extension _ChatTranscript on _ChatScreenState {
   }
 
   /// A server notice row (compaction, a sub-agent, a shell step).
-  Widget _v2Row(MessageWithParts m, int index, Part tagged) => V2TranscriptRow(
-    key: ValueKey('message-${m.info.id}'),
-    part: tagged,
-    messageId: m.info.id,
-    parentSessionID: widget.sessionID,
-    knownSessions: _conn.sessionsById,
-    modelName: _catalogModelName,
-    onCompactAgain: !_watching && _canCompactAgain(index)
-        ? () => unawaited(_compact())
-        : null,
-    onOpenChild: _watching
-        ? _openWatchedChild
-        : _subagentNavigation
-        ? (id) => _openSubagentSession(id, requireChild: true)
-        : null,
-  );
+  Widget _v2Row(MessageWithParts m, int index, Part tagged) {
+    final summary =
+        tagged.type == 'v2:compaction' && tagged.toolName == 'completed';
+    final copy = summary ? _compactionBackupForSummary(index, m) : null;
+    final undoBlocked = summary
+        ? _compactionRevertDisabledReason(index, tagged, copy)
+        : null;
+    return V2TranscriptRow(
+      key: ValueKey('message-${m.info.id}'),
+      part: tagged,
+      messageId: m.info.id,
+      parentSessionID: widget.sessionID,
+      knownSessions: _conn.sessionsById,
+      modelName: _catalogModelName,
+      onCompactAgain: !_watching && _canCompactAgain(index)
+          ? () => unawaited(_compact())
+          : null,
+      onRevertCompaction: summary && undoBlocked == null
+          ? () => unawaited(
+              copy != null
+                  ? _rollbackCompactionToCopy(copy)
+                  : _revertCompaction(m.info.id),
+            )
+          : null,
+      compactionRevertDisabledReason: undoBlocked,
+      compactionCopyRollback: copy != null,
+      onOpenChild: _watching
+          ? _openWatchedChild
+          : _subagentNavigation
+          ? (id) => _openSubagentSession(id, requireChild: true)
+          : null,
+    );
+  }
 
   /// Row [i] of the reversed transcript: item 0 is the newest turn. The
   /// running turn's live line ([_liveTurn]) rides on the row it names.

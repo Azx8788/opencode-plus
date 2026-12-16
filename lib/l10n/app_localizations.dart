@@ -113,7 +113,7 @@ abstract class AppLocalizations {
   /// No description provided for @appFontDescription.
   ///
   /// In en, this message translates to:
-  /// **'Choose one font for the whole app, including chats and code. Default restores the original fonts.'**
+  /// **'Choose a typeface for the whole app. To change text size, go to Appearance → Text size.'**
   String get appFontDescription;
 
   /// No description provided for @appFontDefault.
@@ -4074,6 +4074,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved queued data could not be read. The number of queued prompts is unknown.'**
   String get queueStorageCountUnknown;
+
+  /// No description provided for @draftStorageUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved drafts could not be read in full. Their total count is unknown.'**
+  String get draftStorageUnreadable;
+
+  /// No description provided for @draftStorageDiscardUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently deletes all saved drafts and their attachments from this device, including entries that cannot be read. Nothing on the server is affected.'**
+  String get draftStorageDiscardUnreadable;
 
   /// No description provided for @codexConnectionVerified.
   ///
@@ -36401,7 +36413,7 @@ abstract class AppLocalizations {
   /// Confirm sheet: one line on what Compact does
   ///
   /// In en, this message translates to:
-  /// **'Compact replaces earlier messages with a short summary to save space. It can\'t be undone.'**
+  /// **'This server only supports standard compaction, without summary instructions, exact turn retention, or undo. The original messages stay in history.'**
   String get chatUiCompactConfirmBody;
 
   /// Confirm sheet button that starts compacting
@@ -59431,6 +59443,336 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} requests in this window'**
   String requestTimelineCount(int count);
+
+  /// Long-press menu on a finished compaction notice: undoes it
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this compaction'**
+  String get chatUiCompactionRevertAction;
+
+  /// Confirm sheet title before undoing the newest compaction
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this compaction?'**
+  String get chatUiCompactionRevertTitle;
+
+  /// Confirm sheet: what undoing a compaction does
+  ///
+  /// In en, this message translates to:
+  /// **'Only this summary is removed. The model can read the earlier conversation again, and messages added later stay as they are.'**
+  String get chatUiCompactionRevertBody;
+
+  /// Confirm sheet button that undoes the compaction
+  ///
+  /// In en, this message translates to:
+  /// **'Undo compaction'**
+  String get chatUiCompactionRevertConfirm;
+
+  /// Composer note while the undo request is in flight
+  ///
+  /// In en, this message translates to:
+  /// **'Undoing the compaction…'**
+  String get chatUiCompactionReverting;
+
+  /// Composer note after the server undid the compaction
+  ///
+  /// In en, this message translates to:
+  /// **'Compaction undone'**
+  String get chatUiCompactionReverted;
+
+  /// Composer note when the server has no route for undoing a compaction
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot undo a compaction, so nothing was changed.'**
+  String get chatUiCompactionRevertUnsupported;
+
+  /// Composer note when the compaction is no longer the newest one
+  ///
+  /// In en, this message translates to:
+  /// **'Only the newest compaction can be undone. Reload the conversation and try again.'**
+  String get chatUiCompactionRevertStale;
+
+  /// Composer note when the conversation is busy
+  ///
+  /// In en, this message translates to:
+  /// **'Wait until the conversation is idle and its queue is empty before undoing the compaction.'**
+  String get chatUiCompactionRevertBusy;
+
+  /// No description provided for @chatUiCompactionRevertLegacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Only summaries from exact compaction can be undone.'**
+  String get chatUiCompactionRevertLegacy;
+
+  /// No description provided for @chatUiCompactionRevertOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the most recent completed compaction can be undone.'**
+  String get chatUiCompactionRevertOlder;
+
+  /// No description provided for @chatUiCompactionRevertReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is read-only.'**
+  String get chatUiCompactionRevertReadOnly;
+
+  /// No description provided for @chatUiCompactionRevertStaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve the staged turn revert first.'**
+  String get chatUiCompactionRevertStaged;
+
+  /// Composer note when the server refused to undo the compaction
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm that the compaction was undone. Reload the conversation and try again.'**
+  String get chatUiCompactionRevertFailed;
+
+  /// No description provided for @compactionExactBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only older turns are summarized. The recent turns you keep stay intact. You can undo this compaction from its summary.'**
+  String get compactionExactBody;
+
+  /// No description provided for @compactionKeepLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent turns to keep'**
+  String get compactionKeepLabel;
+
+  /// No description provided for @compactionKeepPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Keep none} =1{Keep 1 turn} other{Keep {count} turns}}'**
+  String compactionKeepPreset(int count);
+
+  /// No description provided for @compactionKeepRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number from 0 to {max}.'**
+  String compactionKeepRange(int max);
+
+  /// No description provided for @compactionNoEarlierTurns.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no earlier turns to summarize. Try keeping fewer turns.'**
+  String get compactionNoEarlierTurns;
+
+  /// No description provided for @compactionInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary instructions'**
+  String get compactionInstructions;
+
+  /// No description provided for @compactionInstructionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For example: keep the decisions and omit the exploration.'**
+  String get compactionInstructionsHint;
+
+  /// No description provided for @compactionStagedRevert.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve the staged turn revert before compacting.'**
+  String get compactionStagedRevert;
+
+  /// No description provided for @compactionWaitForQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait until the conversation is idle and its queue is empty.'**
+  String get compactionWaitForQueue;
+
+  /// No description provided for @compactionCheckBeforeRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the conversation for this compaction before starting another.'**
+  String get compactionCheckBeforeRetry;
+
+  /// No description provided for @compactionOptionsUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This server no longer supports these compaction options. No standard compaction was sent.'**
+  String get compactionOptionsUnsupported;
+
+  /// No description provided for @compactionCopySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy summary'**
+  String get compactionCopySummary;
+
+  /// No description provided for @compactionBackupIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'A copy of this conversation is saved first. If the result is not what you wanted, continue from that copy; this conversation and anything added later stay as they are.'**
+  String get compactionBackupIntro;
+
+  /// No description provided for @chatCompactionBackupUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot save a copy before compacting, so the conversation was not compacted.'**
+  String get chatCompactionBackupUnsupported;
+
+  /// No description provided for @chatCompactionBackupForkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save a copy of this conversation, so nothing was compacted.'**
+  String get chatCompactionBackupForkFailed;
+
+  /// No description provided for @chatCompactionBackupUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy could not be verified, so nothing was compacted.'**
+  String get chatCompactionBackupUnverified;
+
+  /// No description provided for @chatCompactionBackupNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy was created but its entry could not be saved, so nothing was compacted.'**
+  String get chatCompactionBackupNotSaved;
+
+  /// No description provided for @chatCompactionBackupChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation changed while its copy was being saved, so nothing was compacted. Try again.'**
+  String get chatCompactionBackupChanged;
+
+  /// No description provided for @chatCompactionBackupSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'A copy from before this compaction is saved'**
+  String get chatCompactionBackupSaved;
+
+  /// No description provided for @chatCompactionBackupResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue from the copy'**
+  String get chatCompactionBackupResume;
+
+  /// No description provided for @chatCompactionBackupBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy opens when the current turn ends.'**
+  String get chatCompactionBackupBusy;
+
+  /// No description provided for @chatCompactionBackupFailedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The last compaction did not finish; the copy is still available.'**
+  String get chatCompactionBackupFailedNote;
+
+  /// No description provided for @chatCompactionBackupResumeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue from the copy made before compaction?'**
+  String get chatCompactionBackupResumeTitle;
+
+  /// No description provided for @chatCompactionBackupResumeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This opens the copy saved before compaction. This conversation and any messages added after it stay here; they are not merged into the copy.'**
+  String get chatCompactionBackupResumeBody;
+
+  /// No description provided for @chatCompactionBackupMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'That copy can no longer be opened. It may have been deleted.'**
+  String get chatCompactionBackupMissing;
+
+  /// No description provided for @chatCompactionBackupMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'That session is not the copy saved for this conversation. Nothing was opened.'**
+  String get chatCompactionBackupMismatch;
+
+  /// No description provided for @chatCompactionBackupFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy from before compaction · from “{title}”'**
+  String chatCompactionBackupFrom(String title);
+
+  /// No description provided for @chatCompactionBackupFromUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy from before compaction'**
+  String get chatCompactionBackupFromUnknown;
+
+  /// No description provided for @chatCompactionBackupOpenCompacted.
+  ///
+  /// In en, this message translates to:
+  /// **'View compacted conversation'**
+  String get chatCompactionBackupOpenCompacted;
+
+  /// No description provided for @chatCompactionBackupRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored from before compaction'**
+  String get chatCompactionBackupRestored;
+
+  /// No description provided for @chatUiCompactionRollbackAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Roll back to before compaction…'**
+  String get chatUiCompactionRollbackAction;
+
+  /// No description provided for @chatUiCompactionRollbackMenuHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the copy from before compaction and delete this compacted conversation.'**
+  String get chatUiCompactionRollbackMenuHint;
+
+  /// No description provided for @chatUiCompactionRollbackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Roll back and delete the compacted conversation?'**
+  String get chatUiCompactionRollbackTitle;
+
+  /// No description provided for @chatUiCompactionRollbackBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This opens the copy saved before compaction. After one more confirmation, this compacted conversation and its subagent sessions will be permanently deleted. Messages in it cannot be recovered.'**
+  String get chatUiCompactionRollbackBody;
+
+  /// No description provided for @chatUiCompactionRollbackContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get chatUiCompactionRollbackContinue;
+
+  /// No description provided for @chatUiCompactionRollbackFinalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This is irreversible. Delete the compacted conversation?'**
+  String get chatUiCompactionRollbackFinalTitle;
+
+  /// No description provided for @chatUiCompactionRollbackFinalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy from before compaction stays and becomes the conversation you continue. This compacted conversation and its subagent sessions are permanently deleted. This cannot be undone.'**
+  String get chatUiCompactionRollbackFinalBody;
+
+  /// No description provided for @chatUiCompactionRollbackFinalConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete and roll back'**
+  String get chatUiCompactionRollbackFinalConfirm;
+
+  /// No description provided for @chatUiCompactionRollbackMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy from before this compaction is missing. Nothing was deleted.'**
+  String get chatUiCompactionRollbackMissing;
+
+  /// No description provided for @chatUiCompactionRollbackMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'That session is not the copy saved for this conversation. Nothing was deleted.'**
+  String get chatUiCompactionRollbackMismatch;
+
+  /// No description provided for @chatUiCompactionRollbackDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete the compacted conversation, so nothing was rolled back. The copy is still available.'**
+  String get chatUiCompactionRollbackDeleteFailed;
 
   /// No description provided for @claudeGatewaySection.
   ///

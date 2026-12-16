@@ -89,7 +89,7 @@ class _PlanTaskRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = KitTokens.of(context);
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final large = KitText.layoutScale(context) > 1.3;
     final who = task.who == null
         ? null
         : task.onChangeWho != null

@@ -815,7 +815,7 @@ class _SwatchGridBodyState extends State<_SwatchGridBody> {
             ),
           );
         } else {
-          final textScale = MediaQuery.textScalerOf(context).scale(1);
+          final textScale = KitText.layoutScale(context);
           final columns = columnsFor(width, textScale);
           final spacing = tokens.space3;
           // Floored, so the row's total width never rounds up past what

@@ -241,7 +241,7 @@ class _DashboardMetrics extends StatelessWidget {
       builder: (context, box) {
         final columns =
             box.maxWidth < 280 ||
-                MediaQuery.textScalerOf(context).scale(1) >= 1.5
+                KitText.layoutScale(context) >= 1.5
             ? 1
             : 2;
         final width = (box.maxWidth - t.space2 * (columns - 1)) / columns;

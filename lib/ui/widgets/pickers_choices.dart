@@ -126,7 +126,7 @@ extension _ModelCatalogChoices on _ModelCatalogViewState {
     }
     final choosing = _choosing;
     final count = presentModels(catalog.models, selected: current).length;
-    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final largeText = KitText.layoutScale(context) >= 1.3;
     return [
       for (final notice in notices) ...[notice, gap],
       KitChoiceTiles<String>(

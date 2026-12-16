@@ -1025,7 +1025,7 @@ class _EditorState extends State<_Editor> {
     final creationError = _creating ? _creationError() : null;
     // At large text the hint under the pinned button would eat the form, so
     // it moves to the end of the scrolling form instead (still shown once).
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    final large = KitText.layoutScale(context) >= 1.5;
     final inlineReason = large && creationError != null;
     return KitSheet(
       title: title,

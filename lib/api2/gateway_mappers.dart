@@ -128,6 +128,7 @@ Session mapApi2Session(Api2Session session) => Session(
   parentID: session.parentID,
   forkedFromID: session.fork?.sessionID,
   forkBoundaryMessageID: session.fork?.boundary?.messageID,
+  forkBoundaryType: session.fork?.boundary?.type,
   directory: session.location?.directory,
   path: session.subpath?.isNotEmpty == true ? session.subpath : null,
   reverted: session.reverted,
@@ -301,13 +302,16 @@ MessageWithParts mapApi2Message(String sessionID, Api2Message message) {
         type: 'v2:compaction',
         kind: message.status,
         text: switch (message.status) {
-          'completed' =>
-            message.summary?.isNotEmpty == true
-                ? message.summary!
-                : 'Conversation compacted.',
+          'completed' => message.summary ?? '',
           'failed' =>
             message.error?.message ?? 'Conversation compaction failed',
           _ => 'Compacting conversation…',
+        },
+        noticeMetadata: {
+          if (message.metadata?['ocPlusCompaction'] == 1 &&
+              message.status == 'completed')
+            'reversible': '1',
+          if (message.error?.type case final String type) 'errorCode': type,
         },
       );
     case Api2SyntheticMessage():

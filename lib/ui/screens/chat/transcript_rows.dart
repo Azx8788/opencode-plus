@@ -103,6 +103,7 @@ class TranscriptNotice extends StatefulWidget {
     this.initiallyOpen = false,
     this.actionLabel,
     this.onAction,
+    this.menu = const [],
   });
 
   /// Opened at first: the text is what the notice is for (an agent's own
@@ -113,6 +114,10 @@ class TranscriptNotice extends StatefulWidget {
   /// a failed compaction). Absent when there is nothing to do.
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// Long-press actions on the line itself (undoing a compaction). Empty
+  /// leaves the line with only its fold.
+  final List<KitMenuItem> menu;
 
   final String header;
 
@@ -148,6 +153,7 @@ class _TranscriptNoticeState extends State<TranscriptNotice> {
       detail: body.isEmpty ? null : _proseMarkdown(context, body),
       expanded: body.isEmpty ? null : _open,
       onExpansionChanged: (open) => setState(() => _open = open),
+      menu: widget.menu,
       action: label == null || onAction == null
           ? null
           : KitAction(
@@ -157,23 +163,6 @@ class _TranscriptNoticeState extends State<TranscriptNotice> {
             ),
     );
   }
-}
-
-/// What a finished compaction says: what started it and how long the
-/// conversation was, when the agent's host told. Else the mapper's words.
-String _compactionWords(Part part, AppLocalizations strings) {
-  final meta = part.toolState.metadata;
-  final trigger = meta?['trigger'];
-  final tokens = meta?['preTokens'];
-  final lines = [
-    if (trigger == 'auto') strings.chatUiCompactedAutomatically,
-    if (trigger == 'manual') strings.chatUiCompactedWhenAsked,
-    if (tokens is num && tokens > 0)
-      strings.chatUiCompactedFrom(
-        tokens >= 1000 ? '${(tokens / 1000).round()}k' : '${tokens.round()}',
-      ),
-  ];
-  return lines.isEmpty ? part.text : lines.join(' ');
 }
 
 /// Dispatches a mapper-tagged v2-only message (`v2:switch` / `v2:notice` /
@@ -188,6 +177,9 @@ class V2TranscriptRow extends StatelessWidget {
     this.knownSessions = const {},
     this.onOpenChild,
     this.onCompactAgain,
+    this.onRevertCompaction,
+    this.compactionRevertDisabledReason,
+    this.compactionCopyRollback = false,
     this.modelName,
   });
 
@@ -198,6 +190,18 @@ class V2TranscriptRow extends StatelessWidget {
   /// Retries a failed compaction. Given only for the newest failure while
   /// the conversation is idle; older ones are history.
   final VoidCallback? onCompactAgain;
+
+  /// Undoes a finished compaction. Given only for the newest one while the
+  /// conversation is idle; older ones are no longer the boundary in effect.
+  final VoidCallback? onRevertCompaction;
+
+  /// When Undo is unavailable, the reason on the disabled menu item.
+  final String? compactionRevertDisabledReason;
+
+  /// True when Undo will roll back to a saved copy and delete this compacted
+  /// conversation, rather than only removing the summary on the server.
+  final bool compactionCopyRollback;
+
   final Part part;
   final String messageId;
   final String? parentSessionID;
@@ -264,7 +268,10 @@ class V2TranscriptRow extends StatelessWidget {
             // What it means for the reader, then the reason when the app
             // knows it (the server's own text is never the copy).
             text: [
-              strings.chatUiCompactionFailedHint,
+              if (part.noticeMetadata['errorCode'] == 'compaction.unavailable')
+                strings.compactionNoEarlierTurns
+              else
+                strings.chatUiCompactionFailedHint,
               if (agentErrorWords(part.text, strings) case (
                 :final headline,
                 humanized: true,
@@ -280,7 +287,39 @@ class V2TranscriptRow extends StatelessWidget {
             key: ValueKey('compaction-completed-$messageId'),
             icon: AppIconography.collapse,
             header: strings.chatUiContextCompacted,
-            text: _compactionWords(part, strings),
+            text: part.text,
+            menu: [
+              // The summary is the one thing worth keeping from this row;
+              // it is the person's own conversation, so no redaction.
+              if (part.text.trim().isNotEmpty)
+                KitMenuItem.copy(
+                  key: const ValueKey('compaction-copy'),
+                  label: strings.compactionCopySummary,
+                  text: () => part.text,
+                  redact: false,
+                ),
+              if (kind == 'completed')
+                KitMenuItem(
+                  key: const ValueKey('compaction-revert'),
+                  label: compactionCopyRollback
+                      ? strings.chatUiCompactionRollbackAction
+                      : strings.chatUiCompactionRevertAction,
+                  icon: AppIconography.history,
+                  destructive: true,
+                  supporting: compactionCopyRollback
+                      ? strings.chatUiCompactionRollbackMenuHint
+                      : null,
+                  enabled:
+                      onRevertCompaction != null &&
+                      compactionRevertDisabledReason == null,
+                  disabledReason:
+                      compactionRevertDisabledReason ??
+                      (onRevertCompaction == null
+                          ? strings.chatUiCompactionRevertLegacy
+                          : null),
+                  onSelected: () => onRevertCompaction?.call(),
+                ),
+            ],
           ),
         };
       default:

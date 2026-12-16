@@ -172,7 +172,7 @@ class _TaskRow extends StatelessWidget {
     // At the end of the row; under the words at large text, so the badge
     // never squeezes the task's own words (A11Y-8).
     final badge = high ? KitChip(label: l10n.mobileTaskPriorityHigh) : null;
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final large = KitText.layoutScale(context) >= 1.3;
     return KitRow(
       leading: KitTaskMark(state: mark, label: status),
       title: task.text,

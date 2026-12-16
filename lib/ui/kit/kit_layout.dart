@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../desktop/desktop_interaction.dart';
+import 'kit_text.dart';
 
 /// Material 3 window size classes (docs/ux-system/kit-v2.md §8.1), measured
 /// on the window, never the device: a phone in landscape is [medium] by
@@ -70,7 +71,7 @@ abstract final class KitLayout {
   /// its header, rows and pinned primary keep their words whole at 2.0
   /// instead of cutting or breaking them (A11Y-2, A11Y-8).
   static double sidebarWidth(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final scale = KitText.layoutScale(context);
     final cap = math.min(
       sidebarMaxWidth,
       MediaQuery.sizeOf(context).width * sidebarMaxShare,

@@ -124,12 +124,30 @@ extension _ChatSessionMenu on _ChatScreenState {
       (message) =>
           message.info.role == 'user' && !message.info.id.startsWith('local-'),
     );
+    final forkOrigin = _conn.sessionsById[widget.sessionID]?.forkedFromID;
+    final forkCopy = forkOrigin == null
+        ? null
+        : _conn.compactionBackups.recordForBackup(
+            _conn.profile?.id ?? '',
+            widget.sessionID,
+          );
+    final forkIsCompactionCopy =
+        forkCopy != null && forkCopy.primaryID == forkOrigin;
+    final forkIsRolledBack =
+        forkCopy?.status == CompactionBackupStatus.rolledBack;
+    final latestBackup = _conn.compactionBackups.latestFor(
+      _conn.profile?.id ?? '',
+      widget.sessionID,
+    );
     return [
-      if (_conn.sessionsById[widget.sessionID]?.forkedFromID case final origin?
-          when KitLayout.windowOf(context) == KitWindow.compact)
+      if (forkOrigin case final origin?
+          when KitLayout.windowOf(context) == KitWindow.compact &&
+              !forkIsRolledBack)
         KitMenuItem(
           key: const ValueKey('chat-fork-origin-menu'),
-          label: _chatL10n(context).chatForkedOpen,
+          label: forkIsCompactionCopy
+              ? _chatL10n(context).chatCompactionBackupOpenCompacted
+              : _chatL10n(context).chatForkedOpen,
           icon: AppIconography.branch,
           onSelected: () => unawaited(_openForkOrigin(origin)),
         ),
@@ -223,6 +241,17 @@ extension _ChatSessionMenu on _ChatScreenState {
           onSelected: () => unawaited(
             openScheduledPrompts(context, _conn, sessionId: widget.sessionID),
           ),
+        ),
+      if (latestBackup != null)
+        KitMenuItem(
+          key: const ValueKey('chat-compaction-backup-menu'),
+          label: _chatL10n(context).chatCompactionBackupResume,
+          icon: AppIconography.restore,
+          enabled: !_conn.busySessions.contains(widget.sessionID),
+          disabledReason: _conn.busySessions.contains(widget.sessionID)
+              ? _chatL10n(context).chatCompactionBackupBusy
+              : null,
+          onSelected: () => unawaited(_resumeCompactionBackup()),
         ),
       ...sessionMenuItems(
         _chatL10n(context),

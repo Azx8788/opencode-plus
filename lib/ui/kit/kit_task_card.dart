@@ -169,7 +169,7 @@ class KitTaskCard extends StatelessWidget {
   Widget _buildContent(BuildContext context) {
     final tokens = KitTokens.of(context);
     final word = KitTaskMark.wordFor(context, mark, paused: paused);
-    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final scale = KitText.layoutScale(context);
     final flag = receipt == null ? this.flag : null;
 
     // Each piece is its own run in a Wrap, with its glyph and the

@@ -73,7 +73,7 @@ class KitAgentChoice extends StatelessWidget {
     final dimmed = state == KitAgentChoiceState.needsSetup;
     final still = KitMotion.reduced(context);
     final glide = still ? Duration.zero : KitMotion.quick;
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final large = KitText.layoutScale(context) > 1.3;
     final wide = KitAgentGridSpan.wideOf(context);
     final name = persona.id == AgentPersonaId.other
         ? (otherName ?? persona.name(l10n))

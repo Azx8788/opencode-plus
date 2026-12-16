@@ -1011,7 +1011,7 @@ class _Metrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTokens.of(context);
-    final columns = MediaQuery.textScalerOf(context).scale(1) >= 1.5 ? 1 : 2;
+    final columns = KitText.layoutScale(context) >= 1.5 ? 1 : 2;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width =

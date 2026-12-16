@@ -154,7 +154,7 @@ class _KitServerPillContent extends StatelessWidget {
     // 1.29, not 1.3: Android hands the font scale over as a float, so its
     // 1.3 arrives as 1.2999999523 and missed a `>= 1.3` (impeccable audit
     // 2026-10-28, #7: "On this ph… · Connected" at 1.3).
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.29;
+    final large = KitText.layoutScale(context) >= 1.29;
     final showStatus = !(large && tone == AppStatusTone.ok);
     // The concepts' words: the chips' size and weight, in the primary ink.
     // When the state word and a little of the name cannot share the line

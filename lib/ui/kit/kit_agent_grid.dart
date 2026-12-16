@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'kit_agent_grid_span.dart';
 import 'kit_max_width.dart';
 import 'kit_tokens.dart';
+import 'kit_text.dart';
 
 /// [children] (agent cards) in two columns of equal width, each pair as tall
 /// as its taller card, with the kit's gap between them. An odd last card
@@ -26,7 +27,7 @@ class KitAgentGrid extends StatelessWidget {
     // At large text two columns are too narrow for a name: one column of
     // full-width cards, each still mark above words, so the words keep the
     // whole width.
-    if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+    if (KitText.layoutScale(context) > 1.3) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

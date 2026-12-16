@@ -134,7 +134,7 @@ extension _ConnectionControllerDraftsImpl on ConnectionController {
   }
 
   Future<bool> _collectDraftAttachments({String? owner}) async {
-    if (!_draftStore.readable) return false;
+    if (!_draftStore.canCollectAttachments(owner: owner)) return false;
     if (!(store.prefs.getBool('oc.draftAttachmentVault') ?? false)) return true;
     final retained = <String, List<DraftAttachmentRef>>{};
     for (final draft in _drafts.values) {

@@ -824,7 +824,7 @@ class KitPickerRow<T> extends StatelessWidget {
     final disabled = onSelected == null;
     final picks = !disabled && choices.length > 1;
     // At large text the value moves under the title instead of truncating.
-    final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final stacked = KitText.layoutScale(context) >= 1.3;
     final secondary = KitText.styleOf(context, KitTextRole.secondary);
     final supportingText = disabled ? disabledReason : supporting;
 
