@@ -15,6 +15,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../builtin/project_export.dart' show ProjectExportEntry;
+import 'backup_server_files.dart';
 
 /// Must match the native importer's uncompressed ZIP limit.
 const maxBackupBytes = 512 * 1024 * 1024;
@@ -145,6 +146,7 @@ class BackupBundle {
     required this.messages,
     required this.settings,
     required this.secrets,
+    this.serverFiles = 0,
   });
 
   final List<ProjectExportEntry> entries;
@@ -153,9 +155,13 @@ class BackupBundle {
   final int settings;
   final int secrets;
 
+  /// Provider configurations, auth files and provider key files.
+  final int serverFiles;
+
   int get bytes => entries.fold(0, (sum, entry) => sum + entry.bytes);
 
-  bool get isEmpty => settings == 0 && secrets == 0 && sessions == 0;
+  bool get isEmpty =>
+      settings == 0 && secrets == 0 && sessions == 0 && serverFiles == 0;
 }
 
 /// Whether a conversation falls inside the window. A session started before
@@ -271,6 +277,7 @@ Future<BackupBundle> writeBackup({
   required Map<String, String> secrets,
   required List<BackupChat> chats,
   required DateTime now,
+  List<ServerFile> serverFiles = const [],
   String? appVersion,
   String? server,
 }) async {
@@ -300,6 +307,11 @@ Future<BackupBundle> writeBackup({
       const JsonEncoder.withIndent('  ').convert(_sorted(secrets)),
     );
     await put('config/secrets.json', secretsFile);
+    if (serverFiles.isNotEmpty) {
+      final serverFile = File('${config.path}/server-files.json');
+      await serverFile.writeAsString(encodeServerFiles(serverFiles));
+      await put('config/server-files.json', serverFile);
+    }
   }
 
   var messageCount = 0;
@@ -352,6 +364,7 @@ Future<BackupBundle> writeBackup({
         'secrets': options.includeSecrets ? secrets.length : 0,
         'sessions': options.includeChat ? chats.length : 0,
         'messages': messageCount,
+        'serverFiles': options.includeSecrets ? serverFiles.length : 0,
       },
     }),
   );
@@ -363,6 +376,7 @@ Future<BackupBundle> writeBackup({
       options: options,
       chats: chats,
       messageCount: messageCount,
+      serverFiles: serverFiles,
       now: now,
     ),
   );
@@ -375,6 +389,7 @@ Future<BackupBundle> writeBackup({
     messages: messageCount,
     settings: settings.length,
     secrets: options.includeSecrets ? secrets.length : 0,
+    serverFiles: options.includeSecrets ? serverFiles.length : 0,
   );
 }
 
@@ -400,6 +415,7 @@ String _readme({
   required BackupOptions options,
   required List<BackupChat> chats,
   required int messageCount,
+  required List<ServerFile> serverFiles,
   required DateTime now,
 }) {
   final window = options.days <= 0
@@ -433,6 +449,16 @@ String _readme({
         'can use them. Keep it somewhere you would keep a password, and do',
       )
       ..writeln('not send it through a chat app.');
+    if (serverFiles.isNotEmpty) {
+      buffer
+        ..writeln()
+        ..writeln(
+          'It also holds the server’s provider configuration and the API key',
+        )
+        ..writeln(
+          'files it points at, including keys for providers you added yourself.',
+        );
+    }
     buffer.writeln();
   }
   buffer

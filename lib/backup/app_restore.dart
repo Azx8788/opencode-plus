@@ -20,6 +20,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import '../domain/session_import.dart';
+import 'backup_server_files.dart';
 
 /// The `format` every backup written by this app carries.
 const backupArchiveFormat = 'opencode-plus-backup';
@@ -101,6 +102,7 @@ class BackupArchive {
     this.textOnly = false,
     this.settings = const {},
     this.secrets = const {},
+    this.serverFiles = const [],
     this.chats = const [],
     this.damagedChats = 0,
   });
@@ -125,6 +127,10 @@ class BackupArchive {
   /// Credentials, still untyped: [mergeSecrets] keeps the strings and counts
   /// the rest as skipped.
   final Map<String, Object?> secrets;
+
+  /// Provider configuration, OpenCode sign-ins and provider key files from the
+  /// in-app server's home. Empty for a remote server or an older archive.
+  final List<ServerFile> serverFiles;
   final List<RestoredChat> chats;
 
   /// Conversation files that were unreadable and left out.
@@ -133,6 +139,7 @@ class BackupArchive {
   int get messages => chats.fold(0, (sum, chat) => sum + chat.messages.length);
   bool get hasSettings => settings.isNotEmpty;
   bool get hasSecrets => secrets.isNotEmpty;
+  bool get hasServerFiles => serverFiles.isNotEmpty;
   bool get hasChats => chats.isNotEmpty;
 }
 
@@ -172,6 +179,9 @@ Future<BackupArchive> readBackupArchive(Directory root) async {
 
   final settings = await _readObject(File('${root.path}/config/settings.json'));
   final secrets = await _readObject(File('${root.path}/config/secrets.json'));
+  final serverFiles = await _readServerFiles(
+    File('${root.path}/config/server-files.json'),
+  );
   final chats = await _readChats(Directory('${root.path}/chat'));
 
   final archive = BackupArchive(
@@ -185,10 +195,14 @@ Future<BackupArchive> readBackupArchive(Directory root) async {
     textOnly: _selection(manifest['selection'], 'textOnly') == 1,
     settings: settings,
     secrets: secrets,
+    serverFiles: serverFiles,
     chats: chats.chats,
     damagedChats: chats.damaged,
   );
-  if (!archive.hasSettings && !archive.hasSecrets && !archive.hasChats) {
+  if (!archive.hasSettings &&
+      !archive.hasSecrets &&
+      !archive.hasServerFiles &&
+      !archive.hasChats) {
     // An archive the app itself wrote can be honestly empty only when it says
     // so; a declared count with nothing behind it is a truncated file.
     _verifyCounts(manifest, archive);
@@ -208,6 +222,7 @@ void _verifyCounts(Map<String, Object?> manifest, BackupArchive archive) {
   final actual = <String, int>{
     'settings': archive.settings.length,
     'secrets': archive.secrets.length,
+    'serverFiles': archive.serverFiles.length,
     'sessions': archive.chats.length,
     'messages': archive.messages,
   };
@@ -600,6 +615,25 @@ DateTime? messageTime(Map<String, dynamic> raw) {
   final created = time is Map ? time['created'] : null;
   if (created is! num) return null;
   return DateTime.fromMillisecondsSinceEpoch(created.toInt());
+}
+
+/// The archive's provider files: a path outside the allowlist or a body that
+/// is not base64 makes the whole archive damaged.
+Future<List<ServerFile>> _readServerFiles(File file) async {
+  if (!file.existsSync()) return const [];
+  try {
+    return decodeServerFiles(await file.readAsString());
+  } on FormatException catch (error) {
+    throw BackupFormatException(
+      BackupReadFailure.damaged,
+      'server files: ${error.message}',
+    );
+  } on Object catch (error) {
+    throw BackupFormatException(
+      BackupReadFailure.damaged,
+      'server files: $error',
+    );
+  }
 }
 
 Future<Map<String, Object?>> _readObject(File file) async {

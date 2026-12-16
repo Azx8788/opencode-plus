@@ -407,6 +407,12 @@ class BackupPage extends StatelessWidget {
               '${bundle.secrets} credentials',
               '${bundle.secrets} 个密钥',
             ),
+          if (bundle.serverFiles > 0)
+            _text(
+              context,
+              '${bundle.serverFiles} provider files',
+              '${bundle.serverFiles} 个供应商文件',
+            ),
         ];
         return _text(
           context,
@@ -420,6 +426,12 @@ class BackupPage extends StatelessWidget {
               context,
               'Credentials could not be read, so no backup was written. Unlock the device and try again.',
               '无法读取密钥，因此没有写出备份。请解锁设备后重试。',
+            );
+          case 'server-files':
+            return _text(
+              context,
+              'Provider files in the in-app server could not be read, so no backup was written. Open the app’s server and try again, or turn Credentials off.',
+              '无法读取 App 内置服务器里的供应商文件，因此没有写出备份。请打开内置服务器后重试，或关闭“密钥与登录信息”。',
             );
           case 'settings':
             return _text(
@@ -483,6 +495,12 @@ class BackupPage extends StatelessWidget {
               '${restore.secretsResult!.total} credentials',
               '${restore.secretsResult!.total} 个密钥',
             ),
+          if (restore.serverFilesWritten > 0)
+            _text(
+              context,
+              '${restore.serverFilesWritten} provider files',
+              '${restore.serverFilesWritten} 个供应商文件',
+            ),
           if (restore.chatsImported > 0)
             _text(
               context,
@@ -517,6 +535,11 @@ class BackupPage extends StatelessWidget {
               (part) => switch (part) {
                 RestorePart.settings => _text(context, 'settings', '设置'),
                 RestorePart.credentials => _text(context, 'credentials', '密钥'),
+                RestorePart.providerFiles => _text(
+                  context,
+                  'provider files',
+                  '供应商文件',
+                ),
                 RestorePart.conversations => _text(
                   context,
                   'conversations',
@@ -531,6 +554,11 @@ class BackupPage extends StatelessWidget {
               (part) => switch (part) {
                 RestorePart.settings => _text(context, 'settings', '设置'),
                 RestorePart.credentials => _text(context, 'credentials', '密钥'),
+                RestorePart.providerFiles => _text(
+                  context,
+                  'provider files',
+                  '供应商文件',
+                ),
                 RestorePart.conversations => _text(
                   context,
                   'conversations',
@@ -698,8 +726,8 @@ class BackupPage extends StatelessWidget {
             title: _text(context, 'Credentials', '密钥与登录信息'),
             supporting: _text(
               context,
-              'Bot token, provider keys and saved server passwords, in plain text inside the zip.',
-              'Bot Token、供应商密钥和已保存的服务器密码，在压缩包里是明文。',
+              'Bot token, saved passwords, and the provider configuration and key files of the in-app server — including custom providers. Plain text inside the zip.',
+              'Bot Token、已保存的密码，以及内置服务器的供应商配置与密钥文件（含自定义供应商）。在压缩包里是明文。',
             ),
             value: options.includeSecrets,
             onChanged: busy
@@ -845,7 +873,9 @@ class _RestoreSection extends StatelessWidget {
     if (archive == null || !restore.canRestore) return;
     final chosen = <String>[
       if (restore.includeSettings && archive.hasSettings) 'settings',
-      if (restore.includeSecrets && archive.hasSecrets) 'credentials',
+      if (restore.includeSecrets &&
+          (archive.hasSecrets || archive.hasServerFiles))
+        'credentials',
       if (restore.includeChats && archive.hasChats) 'conversations',
     ];
     if (chosen.isEmpty) return;
@@ -854,6 +884,9 @@ class _RestoreSection extends StatelessWidget {
         : 0;
     final secretConflicts = restore.includeSecrets
         ? restore.secretConflicts.length
+        : 0;
+    final providerFileConflicts = restore.includeSecrets
+        ? restore.serverFileConflicts.length
         : 0;
     final confirmed = await showKitConfirm(
       context,
@@ -892,6 +925,18 @@ class _RestoreSection extends StatelessWidget {
                   'Credentials: $secretConflicts differing keys follow your per-item choices.',
                   '密钥：$secretConflicts 项有差异，按你的逐项选择处理。',
                 ),
+        if (restore.includeSecrets && archive.hasServerFiles)
+          providerFileConflicts == 0
+              ? _text(
+                  context,
+                  'Provider files: no conflicts; missing files are added and the in-app server must be restarted.',
+                  '供应商文件：没有冲突；会补上缺少的文件，之后需要重启内置服务器。',
+                )
+              : _text(
+                  context,
+                  'Provider files: $providerFileConflicts differing files follow your per-item choices; restart the in-app server afterwards.',
+                  '供应商文件：$providerFileConflicts 个文件有差异，按你的逐项选择处理；之后请重启内置服务器。',
+                ),
         if (restore.includeChats && archive.hasChats)
           _text(
             context,
@@ -915,33 +960,58 @@ class _RestoreSection extends StatelessWidget {
   Future<void> _reviewConflicts(
     BuildContext context, {
     bool credentials = false,
+    bool providerFiles = false,
   }) async {
-    final keys = credentials
+    final keys = providerFiles
+        ? restore.serverFileConflicts
+        : credentials
         ? restore.secretConflicts
         : restore.settingConflicts;
     if (keys.isEmpty) return;
+    bool? chosen(String key) => providerFiles
+        ? restore.serverFileConflictChoices[key]
+        : credentials
+        ? restore.secretConflictChoices[key]
+        : restore.settingConflictChoices[key];
+    void choose(String key, bool useBackup) {
+      if (providerFiles) {
+        restore.chooseServerFileConflict(key, useBackup);
+      } else if (credentials) {
+        restore.chooseSecretConflict(key, useBackup);
+      } else {
+        restore.chooseSettingConflict(key, useBackup);
+      }
+    }
+
     final choices = <String, bool>{
-      for (final key in keys)
-        key:
-            (credentials
-                ? restore.secretConflictChoices[key]
-                : restore.settingConflictChoices[key]) ??
-            false,
+      for (final key in keys) key: chosen(key) ?? false,
     };
     String query = '';
     await showKitSheet<void>(
       context,
-      title: credentials
+      title: providerFiles
+          ? _text(context, 'Provider file conflicts', '供应商文件冲突')
+          : credentials
           ? _text(context, 'Credential conflicts', '密钥冲突')
           : _text(context, 'Settings conflicts', '设置冲突'),
-      subtitle: _text(
-        context,
-        'Choose per item. Secret values are never shown.',
-        '逐项选择；不会显示密钥内容。',
-      ),
+      subtitle: providerFiles
+          ? _text(
+              context,
+              'These files differ from the copies on this phone. Choose per file; contents are never shown.',
+              '这些文件与本机不同。逐项选择；不会显示文件内容。',
+            )
+          : _text(
+              context,
+              'Choose per item. Secret values are never shown.',
+              '逐项选择；不会显示密钥内容。',
+            ),
       height: KitSheetHeight.full,
       sheetKey: ValueKey(
-        credentials ? 'backup-secret-conflicts' : 'backup-setting-conflicts',
+        providerFiles
+            ? 'backup-provider-file-conflicts'
+            : credentials
+            ? 'backup-secret-conflicts'
+            : 'backup-setting-conflicts',
       ),
       body: (sheet) => StatefulBuilder(
         builder: (context, setSheetState) {
@@ -956,7 +1026,9 @@ class _RestoreSection extends StatelessWidget {
             child: Column(
               children: [
                 KitSearchField(
-                  label: _text(context, 'Search conflicting keys', '搜索冲突项'),
+                  label: providerFiles
+                      ? _text(context, 'Search files', '搜索文件')
+                      : _text(context, 'Search conflicting keys', '搜索冲突项'),
                   resultCount: visible.length,
                   onChanged: (value) => setSheetState(() => query = value),
                 ),
@@ -970,18 +1042,24 @@ class _RestoreSection extends StatelessWidget {
                           supporting: _text(
                             context,
                             choices[key]!
-                                ? 'Use the backup value'
+                                ? providerFiles
+                                      ? 'Use the backup file'
+                                      : 'Use the backup value'
+                                : providerFiles
+                                ? 'Keep the file on this phone'
                                 : 'Keep the value on this phone',
-                            choices[key]! ? '使用备份中的值' : '保留本机的值',
+                            choices[key]!
+                                ? providerFiles
+                                      ? '使用备份中的文件'
+                                      : '使用备份中的值'
+                                : providerFiles
+                                ? '保留本机的文件'
+                                : '保留本机的值',
                           ),
                           value: choices[key]!,
                           onChanged: (value) => setSheetState(() {
                             choices[key] = value;
-                            if (credentials) {
-                              restore.chooseSecretConflict(key, value);
-                            } else {
-                              restore.chooseSettingConflict(key, value);
-                            }
+                            choose(key, value);
                           }),
                         ),
                       if (visible.isEmpty)
@@ -1095,19 +1173,27 @@ class _RestoreSection extends StatelessWidget {
             key: const ValueKey('backup-restore-secrets'),
             title: _text(
               context,
-              'Credentials (${archive.secrets.length})',
-              '密钥与登录信息（${archive.secrets.length} 个）',
+              'Credentials (${archive.secrets.length + archive.serverFiles.length})',
+              '密钥与登录信息（${archive.secrets.length + archive.serverFiles.length} 个）',
             ),
-            supporting: _text(
-              context,
-              'Bot token, provider keys and saved server passwords.',
-              'Bot Token、供应商密钥和已保存的服务器密码。',
-            ),
-            value: restore.includeSecrets && archive.hasSecrets,
-            onChanged: busy || !archive.hasSecrets
+            supporting: archive.hasServerFiles
+                ? _text(
+                    context,
+                    'Bot token, saved passwords and ${archive.serverFiles.length} provider files from the in-app server, including custom providers.',
+                    'Bot Token、已保存的密码，以及内置服务器的 ${archive.serverFiles.length} 个供应商文件（含自定义供应商）。',
+                  )
+                : _text(
+                    context,
+                    'Bot token, provider keys and saved server passwords.',
+                    'Bot Token、供应商密钥和已保存的服务器密码。',
+                  ),
+            value:
+                restore.includeSecrets &&
+                (archive.hasSecrets || archive.hasServerFiles),
+            onChanged: busy || !(archive.hasSecrets || archive.hasServerFiles)
                 ? null
                 : restore.setIncludeSecrets,
-            disabledReason: archive.hasSecrets
+            disabledReason: archive.hasSecrets || archive.hasServerFiles
                 ? null
                 : _text(context, 'Not in this archive', '此备份中没有'),
           ),
@@ -1159,6 +1245,21 @@ class _RestoreSection extends StatelessWidget {
                     : () => _reviewConflicts(context, credentials: true),
               ),
             ),
+          if (restore.includeSecrets && restore.serverFileConflicts.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: tokens.space2),
+              child: KitButton.secondary(
+                key: const ValueKey('backup-review-provider-conflicts'),
+                label: _text(
+                  context,
+                  'Review ${restore.serverFileConflicts.length} provider file conflicts',
+                  '处理 ${restore.serverFileConflicts.length} 个供应商文件冲突',
+                ),
+                onPressed: busy
+                    ? null
+                    : () => _reviewConflicts(context, providerFiles: true),
+              ),
+            ),
           if (restore.includeSettings && restore.settingsReadError != null)
             KitText(
               _text(
@@ -1178,6 +1279,19 @@ class _RestoreSection extends StatelessWidget {
               ),
               role: KitTextRole.caption,
               tone: KitTextTone.attention,
+            ),
+          if (restore.includeSecrets && restore.serverFilesReadError != null)
+            Padding(
+              padding: EdgeInsets.only(top: tokens.space2),
+              child: KitText(
+                _text(
+                  context,
+                  'The provider files on this phone could not be compared. Provider files will be reported as failed instead of overwriting anything.',
+                  '无法比较本机的供应商文件。恢复时会把供应商文件报告为失败，而不会覆盖任何文件。',
+                ),
+                role: KitTextRole.caption,
+                tone: KitTextTone.attention,
+              ),
             ),
           if (archive.damagedChats > 0)
             Padding(
@@ -1213,6 +1327,19 @@ class _RestoreSection extends StatelessWidget {
               context,
               'Restart the app so the restored settings and the Telegram relay are used.',
               '请重启 App，恢复的设置与电报转发才会生效。',
+            ),
+            role: KitTextRole.caption,
+            tone: KitTextTone.attention,
+          ),
+        ],
+        if (restore.serverFilesWritten > 0 &&
+            (done || restore.phase == RestorePhase.partial)) ...[
+          SizedBox(height: tokens.space2),
+          KitText(
+            _text(
+              context,
+              'Restart the in-app server so it reloads the restored provider configuration and keys.',
+              '请重启内置服务器，让它重新加载恢复的供应商配置与密钥。',
             ),
             role: KitTextRole.caption,
             tone: KitTextTone.attention,

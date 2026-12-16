@@ -8,12 +8,14 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../builtin/project_export.dart' show MethodChannelProjectExport;
+import '../builtin/builtin_server.dart' show looksLikeInAppServer;
 import '../state/connection.dart';
 import '../domain/session_export.dart';
 import '../domain/session_import.dart';
 import 'backup_chat_reader.dart';
 import 'backup_controller.dart';
 import 'backup_restore_controller.dart';
+import 'backup_server_files.dart';
 import 'backup_staging.dart';
 
 /// Builds the page's controller with everything the real app has. Kept apart
@@ -31,6 +33,7 @@ Future<BackupController> createBackupController(
     // The archive is still useful without a version line.
   }
   const chatReader = BackupChatReader();
+  final inAppServer = looksLikeInAppServer(connection.profile);
   return BackupController(
     platform: MethodChannelProjectExport(),
     readSettings: readAppSettings,
@@ -44,6 +47,16 @@ Future<BackupController> createBackupController(
       now: now,
       onProgress: onProgress,
     ),
+    // Provider keys are files in the in-app server, not keystore entries. A
+    // remote server's files are not this phone's to copy, so they are left
+    // out and the page's credentials switch covers what is here.
+    readServerFiles: inAppServer
+        ? () async {
+            final files = BuiltinServerFiles();
+            if (!await files.available) return const <ServerFile>[];
+            return files.read();
+          }
+        : null,
     loadChatChoices: () async => chatReader.listSessions(connection.api),
     stagingDirectory: backupStaging.create,
     appVersion: version,
@@ -90,6 +103,7 @@ Future<RestoreController> createRestoreController(
     readSecrets: readAppSecrets,
     writeSecrets: writeAppSecrets,
     restoredChatsDirectory: restoredChatsDirectory,
+    serverFiles: BuiltinServerFiles(),
     initialDestination: destination,
     importSession: (document, destination) async {
       if (connection.locationRevision != revision ||

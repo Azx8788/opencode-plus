@@ -1,8 +1,18 @@
 # 备份与恢复重做交接
 
-更新时间：2026-12-17
+更新时间：2026-12-18
 
-## 2026-12-17 进展（最新）
+## 2026-12-18 进展：补齐供应商密钥
+
+- 用户指出“只有四个密钥，自定义的呢？”后查清：供应商 API key 不在安全存储，而是内置服务器 `/root` 下的文件——`opencode.json`（含自定义供应商）、`/root/.secrets/opencode-plus/<provider>/<key>.key`、OpenCode 的 `auth.json`。之前的备份只读安全存储与 SharedPreferences，确实漏掉了它们。
+- 新增 `lib/backup/backup_server_files.dart`：路径白名单（配置、auth、受管 key 文件）、JSON 归档、通过 `BuiltinLinux` 桥接读写；桥接单次输出只有 64 KB，大文件按 32 KB 分片读取并校验长度，截断时报错而不是写入损坏内容。
+- 导出：仅在连接的是**本机内置服务器**时读取这些文件（远程服务器上的密钥不属于本机）；读取失败会让导出失败（`server-files`），不再悄悄漏掉。压缩包新增 `config/server-files.json`，清单 `counts.serverFiles` 参与校验。
+- 恢复：逐文件冲突选择（默认保留本机）；缺失文件直接补齐；写入后重新读取逐字节核验；作为独立的 `providerFiles` 结果上报。内置服务器未安装或桥接不可用时明确报失败。
+- 界面：导出/恢复的“密钥”说明改为包含内置服务器的供应商文件；新增供应商文件冲突入口与计数；恢复后提示重启内置服务器。
+- 测试：`test/backup_server_files_test.dart` 覆盖白名单、序列化、损坏路径、计数不一致、缺失/冲突/覆盖/写入未持久化/无桥接。
+- 版本 `0.3.53+62`。0.3.52+61 已由合并后的 main CI 发布（release v0.3.52+61）。
+
+## 2026-12-17 进展
 
 - 工作树已干净：`_restoreValueSupported` 冲突保护完整保留；交接中提到的 index/worktree 暂存差异不再存在。
 - 本机无法安装/运行 Flutter：设备只允许轻量检查，重负载会让手机卡死。默认验证路径改为 GitHub Actions（PR 触发 4 分片测试、`flutter analyze`、原生测试和 arm64 构建）；本地只运行独立 Dart SDK 的 `dart format` 作为语法与格式检查。

@@ -13,6 +13,7 @@ import '../builtin/project_export.dart'
 import '../domain/models.dart' show Session;
 import '../domain/session_import.dart';
 import 'app_restore.dart';
+import 'backup_server_files.dart';
 
 enum RestorePhase {
   idle,
@@ -25,7 +26,13 @@ enum RestorePhase {
   failed,
 }
 
-enum RestorePart { settings, credentials, conversations, general }
+enum RestorePart {
+  settings,
+  credentials,
+  providerFiles,
+  conversations,
+  general,
+}
 
 /// One restore's state while the page is open. Nothing runs in the
 /// background: closing the page stops it.
@@ -38,6 +45,7 @@ class RestoreController extends ChangeNotifier {
     required this.readSecrets,
     required this.writeSecrets,
     required this.restoredChatsDirectory,
+    this.serverFiles,
     this.initialDestination,
     this.importSession,
     this.onSessionsImported,
@@ -51,6 +59,11 @@ class RestoreController extends ChangeNotifier {
   final Future<Map<String, String>> Function() readSecrets;
   final Future<void> Function(Map<String, String> values) writeSecrets;
   final Future<Directory> Function() restoredChatsDirectory;
+
+  /// The in-app server's provider files; null when this build has no bridge.
+  /// Archived provider files then fail as a reported part instead of being
+  /// silently dropped.
+  final ServerFileGateway? serverFiles;
   final SessionImportDestination? initialDestination;
   final Future<Session> Function(
     SessionImportDocument document,
@@ -92,12 +105,25 @@ class RestoreController extends ChangeNotifier {
   final Map<String, bool?> settingConflictChoices = {};
   final Map<String, bool?> secretConflictChoices = {};
 
+  /// Provider files on this phone, by server-relative path: what a conflict
+  /// is decided against. Empty when the archive carries none.
+  Map<String, ServerFile> currentServerFiles = const {};
+  String? serverFilesReadError;
+
+  /// Per-file choice for provider files whose bytes differ.
+  final Map<String, bool?> serverFileConflictChoices = {};
+
   /// What the last restore actually wrote.
   SettingsMerge? settingsResult;
   SecretsMerge? secretsResult;
   int chatsRestored = 0;
   int chatsImported = 0;
   int chatsReadOnly = 0;
+
+  /// What the provider files part did: written, unchanged, and kept local.
+  int serverFilesWritten = 0;
+  int serverFilesUnchanged = 0;
+  int serverFilesKept = 0;
   final Set<RestorePart> restoredParts = {};
   final Map<RestorePart, String> restoreErrors = {};
   final List<String> restoreWarnings = [];
@@ -136,6 +162,20 @@ class RestoreController extends ChangeNotifier {
         entry.key,
   ];
 
+  /// Provider files whose bytes differ from this phone's copy.
+  List<String> get serverFileConflicts => [
+    for (final file in archive?.serverFiles ?? const <ServerFile>[])
+      if (currentServerFiles.containsKey(file.path) &&
+          !currentServerFiles[file.path]!.sameAs(file))
+        file.path,
+  ];
+
+  void chooseServerFileConflict(String path, bool useBackup) {
+    if (busy) return;
+    serverFileConflictChoices[path] = useBackup;
+    _changed();
+  }
+
   bool get canRestore =>
       (!includeSettings ||
           (settingsReadError == null &&
@@ -143,9 +183,12 @@ class RestoreController extends ChangeNotifier {
                 (key) => settingConflictChoices[key] != null,
               ))) &&
       (!includeSecrets ||
-          (secretsReadError == null &&
+          ((secretsReadError == null || !(archive?.hasSecrets ?? false)) &&
               secretConflicts.every(
                 (key) => secretConflictChoices[key] != null,
+              ) &&
+              serverFileConflicts.every(
+                (path) => serverFileConflictChoices[path] != null,
               )));
 
   void chooseSettingConflict(String key, bool useBackup) {
@@ -210,10 +253,16 @@ class RestoreController extends ChangeNotifier {
     chatsRestored = 0;
     chatsImported = 0;
     chatsReadOnly = 0;
+    serverFilesWritten = 0;
+    serverFilesUnchanged = 0;
+    serverFilesKept = 0;
+    currentServerFiles = const {};
     settingConflictChoices.clear();
     secretConflictChoices.clear();
+    serverFileConflictChoices.clear();
     settingsReadError = null;
     secretsReadError = null;
+    serverFilesReadError = null;
 
     phase = RestorePhase.picking;
     _changed();
@@ -329,12 +378,33 @@ class RestoreController extends ChangeNotifier {
     for (final key in secretConflicts) {
       secretConflictChoices[key] = false;
     }
+    if (read.hasServerFiles) {
+      final gateway = serverFiles;
+      if (gateway == null) {
+        serverFilesReadError = 'unsupported';
+      } else {
+        try {
+          if (await gateway.available) {
+            currentServerFiles = {
+              for (final file in await gateway.read()) file.path: file,
+            };
+          } else {
+            serverFilesReadError = 'unavailable';
+          }
+        } on Object catch (error) {
+          serverFilesReadError = error.runtimeType.toString();
+        }
+      }
+      for (final path in serverFileConflicts) {
+        serverFileConflictChoices[path] = false;
+      }
+    }
     if (_disposed) {
       await _discardStaging();
       return;
     }
     includeSettings = read.hasSettings;
-    includeSecrets = read.hasSecrets;
+    includeSecrets = read.hasSecrets || read.hasServerFiles;
     includeChats = read.hasChats;
     phase = RestorePhase.inspecting;
     _changed();
@@ -354,6 +424,9 @@ class RestoreController extends ChangeNotifier {
     chatsImported = 0;
     chatsReadOnly = 0;
     chatsRestored = 0;
+    serverFilesWritten = 0;
+    serverFilesUnchanged = 0;
+    serverFilesKept = 0;
     _applying = true;
     _changed();
     try {
@@ -401,6 +474,12 @@ class RestoreController extends ChangeNotifier {
             }
           }
         });
+      }
+      if (includeSecrets && read.hasServerFiles) {
+        await _applyPart(
+          RestorePart.providerFiles,
+          () => _applyServerFiles(read),
+        );
       }
       if (includeChats && read.hasChats) {
         await _applyPart(
@@ -563,6 +642,52 @@ class RestoreController extends ChangeNotifier {
     return selected;
   }
 
+  /// Puts the provider files back into the in-app server, keeping a file the
+  /// person chose to keep, and reading every written file back to prove it
+  /// landed. A missing bridge fails this part instead of pretending.
+  Future<void> _applyServerFiles(BackupArchive read) async {
+    final gateway = serverFiles;
+    if (gateway == null || !await gateway.available) {
+      throw const ServerFilesUnavailable();
+    }
+    final current = await gateway.read(
+      read.serverFiles.map((file) => file.path),
+    );
+    final currentByPath = {for (final file in current) file.path: file};
+    final write = <ServerFile>[];
+    for (final file in read.serverFiles) {
+      final existing = currentByPath[file.path];
+      if (existing != null && existing.sameAs(file)) {
+        serverFilesUnchanged++;
+        continue;
+      }
+      if (existing != null) {
+        final useBackup = serverFileConflictChoices[file.path];
+        if (useBackup == null) {
+          throw StateError('Unresolved provider file conflict');
+        }
+        if (!useBackup) {
+          serverFilesKept++;
+          continue;
+        }
+      }
+      write.add(file);
+    }
+    if (write.isEmpty) return;
+    await gateway.write(write);
+    final persisted = {
+      for (final file in await gateway.read(write.map((file) => file.path)))
+        file.path: file,
+    };
+    for (final file in write) {
+      final saved = persisted[file.path];
+      if (saved == null || !saved.sameAs(file)) {
+        throw StateError('Provider file write verification failed');
+      }
+    }
+    serverFilesWritten = write.length;
+  }
+
   Future<void> cancel() async {
     // Applying settings/credentials is not safely interruptible. The page
     // offers Stop only while the native ZIP reader is working.
@@ -585,6 +710,9 @@ class RestoreController extends ChangeNotifier {
     detail = '';
     settingConflictChoices.clear();
     secretConflictChoices.clear();
+    serverFileConflictChoices.clear();
+    currentServerFiles = const {};
+    serverFilesReadError = null;
     restoreWarnings.clear();
     phase = RestorePhase.idle;
     _changed();

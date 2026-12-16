@@ -2,6 +2,20 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 0.3.53+62 — 2026-12-18
+
+  * **Backups now include provider keys and custom provider setup.** Provider
+    API keys are files in the in-app server, not entries in Android's keystore,
+    so earlier archives carried only the app's own sign-ins. A backup now also
+    carries `opencode.json`, OpenCode's own sign-in file and the key files this
+    app manages for built-in and custom providers, and restores them into the
+    in-app server. Files that differ are resolved per file, and every write is
+    read back before it is reported as restored. Restart the in-app server
+    afterwards so it reloads its provider configuration.
+  * Provider files are included only when the connected server is this phone's
+    in-app one; a remote server's keys stay on that host. They are plain text
+    inside the zip, like the other credentials.
+
 ## 0.3.52+61 — 2026-12-17
 
   * **Restoring a backup now puts conversations back into the chat history.**

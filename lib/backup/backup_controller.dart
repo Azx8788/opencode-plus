@@ -14,6 +14,7 @@ import '../builtin/project_export.dart'
         writeExportPlan;
 import 'app_backup.dart';
 import 'backup_chat_reader.dart';
+import 'backup_server_files.dart';
 import 'backup_staging.dart';
 
 enum BackupPhase { idle, collecting, staging, picking, writing, done, failed }
@@ -27,6 +28,7 @@ class BackupController extends ChangeNotifier {
     required this.readSecrets,
     required this.readChats,
     required this.stagingDirectory,
+    this.readServerFiles,
     this.loadChatChoices,
     this.appVersion,
     this.serverLabel,
@@ -43,6 +45,11 @@ class BackupController extends ChangeNotifier {
   )
   readChats;
   final Future<Directory> Function() stagingDirectory;
+
+  /// Provider configuration and its key files from the in-app server. Null
+  /// when the connected server is not this phone's in-app one: those files are
+  /// on the remote host and not this app's to copy.
+  final Future<List<ServerFile>> Function()? readServerFiles;
   final Future<BackupChatCatalog> Function()? loadChatChoices;
   final String? appVersion;
 
@@ -88,9 +95,7 @@ class BackupController extends ChangeNotifier {
       final catalog = await load();
       chatChoices = catalog.sessions;
       chatChoicesTruncated = catalog.truncated;
-      chatChoicesError = catalog.unsupported
-          ? 'unsupported'
-          : catalog.error;
+      chatChoicesError = catalog.unsupported ? 'unsupported' : catalog.error;
       chatChoicesLoaded = true;
     } on Object {
       chatChoicesError = 'unreadable';
@@ -200,6 +205,26 @@ class BackupController extends ChangeNotifier {
       }
     }
 
+    var serverFiles = <ServerFile>[];
+    if (chosen.includeSecrets) {
+      final readFiles = readServerFiles;
+      if (readFiles != null) {
+        try {
+          serverFiles = await readFiles();
+        } on Object catch (error) {
+          // Provider keys live in the server's home, not the keystore. A
+          // backup that silently leaves them out would restore providers that
+          // cannot answer, so this fails like a locked keystore.
+          failureKind = 'server-files';
+          _fail(
+            ProjectExportFailure.source,
+            'server files: ${error.runtimeType}',
+          );
+          return;
+        }
+      }
+    }
+
     var chats = <BackupChat>[];
     if (chosen.includeChat) {
       try {
@@ -239,6 +264,7 @@ class BackupController extends ChangeNotifier {
         settings: settings,
         secrets: secrets,
         chats: chats,
+        serverFiles: serverFiles,
         now: at,
         appVersion: appVersion,
         server: serverLabel,
