@@ -109,7 +109,7 @@ void main() {
       if (root.existsSync()) await root.delete(recursive: true);
     });
 
-    final configPath = '${serverProviderConfigPaths.first}';
+    final configPath = serverProviderConfigPaths.first;
     final keyPath = '.secrets/opencode-plus/custom/a.key';
 
     Uint8List bytes(String text) => Uint8List.fromList(utf8.encode(text));
@@ -427,16 +427,12 @@ void main() {
 }
 
 class _FakeServerFiles implements ServerFileGateway {
-  _FakeServerFiles({this.availableNow = true});
-
-  final bool availableNow;
-
   final Map<String, Uint8List> files = {};
   int writes = 0;
   bool persist = true;
 
   @override
-  Future<bool> get available async => availableNow;
+  Future<bool> get available async => true;
 
   @override
   Future<List<ServerFile>> read([Iterable<String>? paths]) async {
