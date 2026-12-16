@@ -42,7 +42,7 @@ class _BackupScreenState extends State<BackupScreen> {
   Future<void> _open() async {
     try {
       final backup = await createBackupController(widget.controller);
-      final restore = await createRestoreController();
+      final restore = await createRestoreController(widget.controller);
       if (!mounted) {
         backup.dispose();
         restore.dispose();
@@ -52,6 +52,7 @@ class _BackupScreenState extends State<BackupScreen> {
         _backup = backup;
         _restore = restore;
       });
+      unawaited(backup.loadChoices());
       await restore.refreshRestored();
     } on Object catch (error) {
       if (mounted) setState(() => _openError = error);
@@ -112,6 +113,147 @@ class BackupPage extends StatelessWidget {
       ? _text(context, 'All', '全部')
       : _text(context, '$days days', '$days 天');
 
+  Future<void> _chooseCustomRange(BuildContext context) async {
+    final options = backup.options;
+    final now = DateTime.now();
+    final start = await showKitDatePicker(
+      context,
+      title: _text(context, 'Start date', '开始日期'),
+      initial: options.customStart ?? now.subtract(const Duration(days: 30)),
+      first: DateTime(2000),
+      last: now,
+      confirmLabel: _text(context, 'Next', '下一步'),
+    );
+    if (start == null || !context.mounted) return;
+    final end = await showKitDatePicker(
+      context,
+      title: _text(context, 'End date', '结束日期'),
+      initial: options.customEnd ?? now,
+      first: DateTime(2000),
+      last: now,
+      confirmLabel: _text(context, 'Use range', '使用范围'),
+    );
+    if (end == null) return;
+    backup.setOptions(
+      options.copyWith(
+        customStart: start.isBefore(end) ? start : end,
+        customEnd: start.isBefore(end) ? end : start,
+      ),
+    );
+  }
+
+  Future<void> _chooseSessions(BuildContext context) async {
+    await backup.loadChoices();
+    final choices = backup.chatChoices;
+    if (!context.mounted || choices.isEmpty) return;
+    final selected = {
+      for (final choice in choices)
+        if (backup.chatSelected(choice)) choice.id,
+    };
+    String query = '';
+    final result = await showKitSheet<Set<String>>(
+      context,
+      title: _text(context, 'Choose conversations', '选择对话'),
+      subtitle: _text(
+        context,
+        'In-range conversations start selected. Search to add older ones or remove any conversation.',
+        '范围内的对话默认选中。可搜索并添加更早的对话，也可取消任意对话。',
+      ),
+      height: KitSheetHeight.full,
+      sheetKey: const ValueKey('backup-chat-picker'),
+      body: (sheet) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final needle = query.trim().toLowerCase();
+          final visible = choices.where((chat) {
+            if (needle.isEmpty) return true;
+            return '${chat.title ?? ''} ${chat.id}'.toLowerCase().contains(
+              needle,
+            );
+          }).toList();
+          return SizedBox(
+            height: MediaQuery.sizeOf(sheet).height * 0.68,
+            child: Column(
+              children: [
+                KitSearchField(
+                  label: _text(context, 'Search conversations', '搜索对话'),
+                  resultCount: visible.length,
+                  onChanged: (value) => setSheetState(() => query = value),
+                ),
+                if (backup.chatChoicesTruncated)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: KitText(
+                      _text(
+                        context,
+                        'Only the newest 5,000 conversations are listed.',
+                        '列表仅包含最新的 5,000 段对话。',
+                      ),
+                      role: KitTextRole.caption,
+                      tone: KitTextTone.attention,
+                    ),
+                  ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final chat in visible)
+                        KitSwitchRow(
+                          key: ValueKey('backup-chat-choice-${chat.id}'),
+                          title: (chat.title ?? '').trim().isEmpty
+                              ? chat.id
+                              : chat.title!.trim(),
+                          supporting: _backupChatDateLabel(context, chat),
+                          value: selected.contains(chat.id),
+                          onChanged: (value) => setSheetState(() {
+                            if (value) {
+                              selected.add(chat.id);
+                            } else {
+                              selected.remove(chat.id);
+                            }
+                          }),
+                        ),
+                      if (visible.isEmpty)
+                        KitSearchNoMatch(
+                          query: query,
+                          onClear: () => setSheetState(() => query = ''),
+                        ),
+                    ],
+                  ),
+                ),
+                KitButton.primary(
+                  label: _text(
+                    context,
+                    'Use ${selected.length} conversations',
+                    '使用 ${selected.length} 段对话',
+                  ),
+                  onPressed: () => Navigator.of(sheet).pop({...selected}),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (result == null) return;
+    for (final chat in choices) {
+      backup.setChatSelected(chat, result.contains(chat.id));
+    }
+  }
+
+  String _backupChatDateLabel(BuildContext context, BackupChatSummary chat) {
+    final inRange = sessionSelectedInWindow(
+      chat,
+      backup.options.copyWith(
+        includeSessionIDs: const {},
+        excludeSessionIDs: const {},
+      ),
+      DateTime.now(),
+    );
+    final date = chat.activity == null
+        ? _text(context, 'Undated', '无日期')
+        : _day(DateTime.fromMillisecondsSinceEpoch(chat.activity!));
+    return '$date · ${inRange ? _text(context, 'In range', '范围内') : _text(context, 'Exception', '例外')}';
+  }
+
   String _size(int bytes) {
     if (bytes >= 1024 * 1024) {
       return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
@@ -171,6 +313,11 @@ class BackupPage extends StatelessWidget {
       context,
       'This backup was made by a newer version of the app. Update, then try again.',
       '这个备份由更新版本的 App 生成，请先更新再导入。',
+    ),
+    BackupReadFailure.tooOld => _text(
+      context,
+      'This backup uses an older format that this build no longer imports.',
+      '此备份使用旧格式，此版本不再支持导入。',
     ),
     BackupReadFailure.damaged => _text(
       context,
@@ -254,7 +401,7 @@ class BackupPage extends StatelessWidget {
             '${bundle.settings} settings',
             '${bundle.settings} 项设置',
           ),
-          if (bundle.secrets > 0)
+          if (backup.options.includeSecrets)
             _text(
               context,
               '${bundle.secrets} credentials',
@@ -267,7 +414,36 @@ class BackupPage extends StatelessWidget {
           '已保存：${parts.join('、')} · ${_size(backup.result?.bytes ?? bundle.bytes)}',
         );
       case BackupPhase.failed:
-        return _failure(context, backup.result?.failure);
+        switch (backup.failureKind) {
+          case 'credentials':
+            return _text(
+              context,
+              'Credentials could not be read, so no backup was written. Unlock the device and try again.',
+              '无法读取密钥，因此没有写出备份。请解锁设备后重试。',
+            );
+          case 'settings':
+            return _text(
+              context,
+              'Settings could not be read, so no backup was written. Try again.',
+              '无法读取设置，因此没有写出备份。请重试。',
+            );
+          case 'empty':
+            return _text(
+              context,
+              'There is no settings, credentials or conversation data to save.',
+              '没有可保存的设置、密钥或对话内容。',
+            );
+          case 'too-large':
+            return _text(
+              context,
+              'This backup is larger than the app can restore. Choose fewer days or use Text only.',
+              '备份超过 App 可恢复的大小。请缩短对话范围或开启“只保留文字”。',
+            );
+          case null:
+            return _failure(context, backup.result?.failure);
+          default:
+            return _failure(context, backup.result?.failure);
+        }
       case BackupPhase.idle:
         return null;
     }
@@ -307,11 +483,17 @@ class BackupPage extends StatelessWidget {
               '${restore.secretsResult!.total} credentials',
               '${restore.secretsResult!.total} 个密钥',
             ),
-          if (restore.chatsRestored > 0)
+          if (restore.chatsImported > 0)
             _text(
               context,
-              '${restore.chatsRestored} conversations',
-              '${restore.chatsRestored} 个对话',
+              '${restore.chatsImported} conversations in chat history',
+              '${restore.chatsImported} 段对话已进入聊天历史',
+            ),
+          if (restore.chatsReadOnly > 0)
+            _text(
+              context,
+              '${restore.chatsReadOnly} read-only conversations',
+              '${restore.chatsReadOnly} 段对话作为只读副本保留',
             ),
         ];
         if (parts.isEmpty) {
@@ -322,10 +504,54 @@ class BackupPage extends StatelessWidget {
           'Restored: ${parts.join(', ')}.',
           '已恢复：${parts.join('、')}。',
         );
+      case RestorePhase.partial:
       case RestorePhase.failed:
-        return restore.readFailure != null
-            ? _readFailure(context, restore.readFailure)
-            : _transferFailure(context, restore.transferFailure);
+        if (restore.readFailure != null) {
+          return _readFailure(context, restore.readFailure);
+        }
+        if (restore.transferFailure != null) {
+          return _transferFailure(context, restore.transferFailure);
+        }
+        final failed = restore.restoreErrors.keys
+            .map(
+              (part) => switch (part) {
+                RestorePart.settings => _text(context, 'settings', '设置'),
+                RestorePart.credentials => _text(context, 'credentials', '密钥'),
+                RestorePart.conversations => _text(
+                  context,
+                  'conversations',
+                  '对话',
+                ),
+                RestorePart.general => _text(context, 'restore', '恢复'),
+              },
+            )
+            .join(', ');
+        final completed = restore.restoredParts
+            .map(
+              (part) => switch (part) {
+                RestorePart.settings => _text(context, 'settings', '设置'),
+                RestorePart.credentials => _text(context, 'credentials', '密钥'),
+                RestorePart.conversations => _text(
+                  context,
+                  'conversations',
+                  '对话',
+                ),
+                RestorePart.general => _text(context, 'restore', '恢复'),
+              },
+            )
+            .join(', ');
+        if (completed.isNotEmpty) {
+          return _text(
+            context,
+            'Partially restored: $completed. Could not verify: $failed. Check those items before relying on them.',
+            '部分内容已恢复：$completed。以下内容未能确认：$failed。请检查后再使用。',
+          );
+        }
+        return _text(
+          context,
+          'Restore did not complete. Could not verify: $failed. No success was confirmed.',
+          '恢复未完成，以下内容未能确认：$failed。没有内容被确认为成功。',
+        );
       case RestorePhase.idle:
         return null;
     }
@@ -370,9 +596,22 @@ class BackupPage extends StatelessWidget {
             ],
             onChanged: busy
                 ? null
-                : (days) =>
-                      backup.setOptions(backup.options.copyWith(days: days)),
+                : (days) => backup.setOptions(
+                    backup.options.copyWith(days: days, clearCustomRange: true),
+                  ),
             disabledReason: _text(context, 'Working', '正在处理'),
+          ),
+          SizedBox(height: tokens.space2),
+          KitButton.secondary(
+            key: const ValueKey('backup-custom-range'),
+            label: options.customStart == null && options.customEnd == null
+                ? _text(context, 'Choose a custom date range', '自定义日期范围')
+                : _text(
+                    context,
+                    'Custom: ${_day(options.customStart)} – ${_day(options.customEnd)}',
+                    '自定义：${_day(options.customStart)} – ${_day(options.customEnd)}',
+                  ),
+            onPressed: busy ? null : () => _chooseCustomRange(context),
           ),
           SizedBox(height: tokens.space2),
           KitText(
@@ -401,6 +640,41 @@ class BackupPage extends StatelessWidget {
                     backup.options.copyWith(includeChat: value),
                   ),
           ),
+          if (options.includeChat && backup.loadChatChoices != null) ...[
+            SizedBox(height: tokens.space2),
+            if (backup.chatChoicesLoading)
+              KitText(
+                _text(context, 'Loading conversations…', '正在读取对话列表…'),
+                role: KitTextRole.caption,
+                tone: KitTextTone.secondary,
+              )
+            else if (backup.chatChoicesError != null)
+              KitText(
+                backup.chatChoicesError == 'unsupported'
+                    ? _text(
+                        context,
+                        'Conversation selection is unavailable for this connection.',
+                        '当前连接无法提供对话筛选列表。',
+                      )
+                    : _text(
+                        context,
+                        'Could not load the conversation list.',
+                        '无法读取对话列表。',
+                      ),
+                role: KitTextRole.caption,
+                tone: KitTextTone.attention,
+              )
+            else
+              KitButton.secondary(
+                key: const ValueKey('backup-select-chats'),
+                label: _text(
+                  context,
+                  'Select conversations (${backup.chatChoices.where(backup.chatSelected).length} of ${backup.chatChoices.length})',
+                  '选择对话（${backup.chatChoices.where(backup.chatSelected).length}/${backup.chatChoices.length}）',
+                ),
+                onPressed: busy ? null : () => _chooseSessions(context),
+              ),
+          ],
           KitSwitchRow(
             key: const ValueKey('backup-text-only'),
             title: _text(context, 'Text only', '只保留文字'),
@@ -497,6 +771,26 @@ class BackupPage extends StatelessWidget {
               '请把压缩包存到你保存密码的地方：电脑、网盘或发给自己。',
             ),
           ),
+          if (backup.transcriptOnly > 0 && done)
+            KitText(
+              _text(
+                context,
+                '${backup.transcriptOnly} conversations have a read-only transcript because the source server cannot export restorable sessions.',
+                '${backup.transcriptOnly} 段对话来自不支持会话导出的服务器，只能作为只读记录保存。',
+              ),
+              role: KitTextRole.caption,
+              tone: KitTextTone.attention,
+            ),
+          if (backup.chatChoicesTruncated && done)
+            KitText(
+              _text(
+                context,
+                'The server has more than 5,000 conversations; older ones were outside this backup list.',
+                '服务端对话超过 5,000 段；更早的对话不在本次可选列表中。',
+              ),
+              role: KitTextRole.caption,
+              tone: KitTextTone.attention,
+            ),
           SizedBox(height: tokens.space6),
           KitDivider.section(),
           SizedBox(height: tokens.space4),
@@ -548,20 +842,26 @@ class _RestoreSection extends StatelessWidget {
 
   Future<void> _confirm(BuildContext context) async {
     final archive = restore.archive;
-    if (archive == null) return;
+    if (archive == null || !restore.canRestore) return;
     final chosen = <String>[
       if (restore.includeSettings && archive.hasSettings) 'settings',
       if (restore.includeSecrets && archive.hasSecrets) 'credentials',
       if (restore.includeChats && archive.hasChats) 'conversations',
     ];
     if (chosen.isEmpty) return;
+    final settingConflicts = restore.includeSettings
+        ? restore.settingConflicts.length
+        : 0;
+    final secretConflicts = restore.includeSecrets
+        ? restore.secretConflicts.length
+        : 0;
     final confirmed = await showKitConfirm(
       context,
       title: _text(context, 'Put this backup back?', '要恢复这份备份吗？'),
       body: _text(
         context,
-        'Settings and credentials on this phone are replaced by the ones in the archive. Keys the archive does not hold are left alone.',
-        '本机的设置与密钥会被压缩包里的内容替换；压缩包里没有的项会保持现状。',
+        'The archive is applied to this phone. Where a key differs you keep the value you chose; keys the archive does not hold are left alone.',
+        '压缩包里的内容会应用到本机。有差异的项按你的选择保留；压缩包里没有的项保持现状。',
       ),
       confirmLabel: _text(context, 'Restore', '恢复'),
       cancelLabel: _text(context, 'Cancel', '取消'),
@@ -569,22 +869,38 @@ class _RestoreSection extends StatelessWidget {
       kind: KitConfirmKind.destructive,
       consequences: [
         if (restore.includeSettings && archive.hasSettings)
-          _text(
-            context,
-            'Settings: the values in the archive win.',
-            '设置：以压缩包里的值为准。',
-          ),
+          settingConflicts == 0
+              ? _text(
+                  context,
+                  'Settings: no conflicts; archive values are added or kept as they are.',
+                  '设置：没有冲突；会补上缺少的项，已有的相同值保持不变。',
+                )
+              : _text(
+                  context,
+                  'Settings: $settingConflicts differing keys follow your per-item choices.',
+                  '设置：$settingConflicts 项有差异，按你的逐项选择处理。',
+                ),
         if (restore.includeSecrets && archive.hasSecrets)
-          _text(
-            context,
-            'Credentials: the bot token and provider keys are overwritten.',
-            '密钥：Bot Token 与供应商密钥会被覆盖。',
-          ),
+          secretConflicts == 0
+              ? _text(
+                  context,
+                  'Credentials: no conflicts; only missing keys are added.',
+                  '密钥：没有冲突；只补充缺少的项。',
+                )
+              : _text(
+                  context,
+                  'Credentials: $secretConflicts differing keys follow your per-item choices.',
+                  '密钥：$secretConflicts 项有差异，按你的逐项选择处理。',
+                ),
         if (restore.includeChats && archive.hasChats)
           _text(
             context,
-            'Conversations are added to the restored shelf, not to OpenCode.',
-            '对话会加入“已恢复的对话”，不会进入 OpenCode。',
+            restore.destination == null
+                ? 'No current project is selected; conversations will be kept as read-only copies.'
+                : 'Conversations will be imported into ${restore.destination!.directory}; unsupported imports remain as read-only copies.',
+            restore.destination == null
+                ? '当前没有选中的项目，对话会作为只读副本保留。'
+                : '对话将导入到 ${restore.destination!.directory}；不支持导入的对话会作为只读副本保留。',
           ),
         _text(
           context,
@@ -594,6 +910,98 @@ class _RestoreSection extends StatelessWidget {
       ],
     );
     if (confirmed) await restore.restore();
+  }
+
+  Future<void> _reviewConflicts(
+    BuildContext context, {
+    bool credentials = false,
+  }) async {
+    final keys = credentials
+        ? restore.secretConflicts
+        : restore.settingConflicts;
+    if (keys.isEmpty) return;
+    final choices = <String, bool>{
+      for (final key in keys)
+        key:
+            (credentials
+                ? restore.secretConflictChoices[key]
+                : restore.settingConflictChoices[key]) ??
+            false,
+    };
+    String query = '';
+    await showKitSheet<void>(
+      context,
+      title: credentials
+          ? _text(context, 'Credential conflicts', '密钥冲突')
+          : _text(context, 'Settings conflicts', '设置冲突'),
+      subtitle: _text(
+        context,
+        'Choose per item. Secret values are never shown.',
+        '逐项选择；不会显示密钥内容。',
+      ),
+      height: KitSheetHeight.full,
+      sheetKey: ValueKey(
+        credentials ? 'backup-secret-conflicts' : 'backup-setting-conflicts',
+      ),
+      body: (sheet) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final needle = query.trim().toLowerCase();
+          final visible = keys
+              .where(
+                (key) => needle.isEmpty || key.toLowerCase().contains(needle),
+              )
+              .toList();
+          return SizedBox(
+            height: MediaQuery.sizeOf(sheet).height * 0.68,
+            child: Column(
+              children: [
+                KitSearchField(
+                  label: _text(context, 'Search conflicting keys', '搜索冲突项'),
+                  resultCount: visible.length,
+                  onChanged: (value) => setSheetState(() => query = value),
+                ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final key in visible)
+                        KitSwitchRow(
+                          key: ValueKey('backup-conflict-$key'),
+                          title: key,
+                          supporting: _text(
+                            context,
+                            choices[key]!
+                                ? 'Use the backup value'
+                                : 'Keep the value on this phone',
+                            choices[key]! ? '使用备份中的值' : '保留本机的值',
+                          ),
+                          value: choices[key]!,
+                          onChanged: (value) => setSheetState(() {
+                            choices[key] = value;
+                            if (credentials) {
+                              restore.chooseSecretConflict(key, value);
+                            } else {
+                              restore.chooseSettingConflict(key, value);
+                            }
+                          }),
+                        ),
+                      if (visible.isEmpty)
+                        KitSearchNoMatch(
+                          query: query,
+                          onClear: () => setSheetState(() => query = ''),
+                        ),
+                    ],
+                  ),
+                ),
+                KitButton.primary(
+                  label: _text(context, 'Done', '完成'),
+                  onPressed: () => Navigator.of(sheet).pop(),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   /// "Taken 2026-11-23 10:30 · app 0.3.28+36 · 30 days", in the page's words.
@@ -612,7 +1020,13 @@ class _RestoreSection extends StatelessWidget {
             'app ${archive.appVersion}',
             'App ${archive.appVersion}',
           );
-    final window = archive.days <= 0
+    final window = archive.customStart != null && archive.customEnd != null
+        ? _text(
+            context,
+            '${page._day(archive.customStart)} – ${page._day(archive.customEnd)}',
+            '${page._day(archive.customStart)} – ${page._day(archive.customEnd)}',
+          )
+        : archive.days <= 0
         ? _text(context, 'all conversations', '全部对话')
         : _text(context, '${archive.days} days', '${archive.days} 天');
     return [when, ?app, window].join(' · ');
@@ -624,7 +1038,9 @@ class _RestoreSection extends StatelessWidget {
     final archive = restore.archive;
     final busy = restore.busy;
     final status = page._restoreStatus(context);
-    final failed = restore.phase == RestorePhase.failed;
+    final failed =
+        restore.phase == RestorePhase.failed ||
+        restore.phase == RestorePhase.partial;
     final done = restore.phase == RestorePhase.done;
 
     return Column(
@@ -633,8 +1049,8 @@ class _RestoreSection extends StatelessWidget {
         KitText(
           _text(
             context,
-            'Choose a zip this app exported. Settings and credentials go back where they came from; conversations go to a read-only shelf you can read here.',
-            '选择 App 导出的 .zip。设置与密钥会回到原来的位置；对话会放进一个只读存档，可在这里翻阅。',
+            'Choose a new-format backup. Settings and credentials are resolved per key; conversations return to the current project when supported.',
+            '选择新版格式的备份。设置与密钥逐项处理冲突；服务端支持时，对话会恢复到当前项目。',
           ),
           role: KitTextRole.body,
         ),
@@ -704,8 +1120,8 @@ class _RestoreSection extends StatelessWidget {
             ),
             supporting: _text(
               context,
-              '${archive.messages} messages, kept as a readable record.',
-              '${archive.messages} 条消息，作为可读记录保留。',
+              '${archive.messages} messages · ${archive.chats.where((chat) => chat.importable).length} restorable sessions · ${archive.chats.length - archive.chats.where((chat) => chat.importable).length} read-only transcripts',
+              '${archive.messages} 条消息 · ${archive.chats.where((chat) => chat.importable).length} 段可导入会话 · ${archive.chats.length - archive.chats.where((chat) => chat.importable).length} 段只读记录',
             ),
             value: restore.includeChats && archive.hasChats,
             onChanged: busy || !archive.hasChats
@@ -715,6 +1131,54 @@ class _RestoreSection extends StatelessWidget {
                 ? null
                 : _text(context, 'Not in this archive', '此备份中没有'),
           ),
+          if (restore.includeSettings && restore.settingConflicts.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: tokens.space2),
+              child: KitButton.secondary(
+                key: const ValueKey('backup-review-setting-conflicts'),
+                label: _text(
+                  context,
+                  'Review ${restore.settingConflicts.length} setting conflicts',
+                  '处理 ${restore.settingConflicts.length} 项设置冲突',
+                ),
+                onPressed: busy ? null : () => _reviewConflicts(context),
+              ),
+            ),
+          if (restore.includeSecrets && restore.secretConflicts.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: tokens.space2),
+              child: KitButton.secondary(
+                key: const ValueKey('backup-review-secret-conflicts'),
+                label: _text(
+                  context,
+                  'Review ${restore.secretConflicts.length} credential conflicts',
+                  '处理 ${restore.secretConflicts.length} 项密钥冲突',
+                ),
+                onPressed: busy
+                    ? null
+                    : () => _reviewConflicts(context, credentials: true),
+              ),
+            ),
+          if (restore.includeSettings && restore.settingsReadError != null)
+            KitText(
+              _text(
+                context,
+                'Current settings could not be read; turn off Settings or try again.',
+                '无法读取本机设置；请关闭设置恢复或重试。',
+              ),
+              role: KitTextRole.caption,
+              tone: KitTextTone.attention,
+            ),
+          if (restore.includeSecrets && restore.secretsReadError != null)
+            KitText(
+              _text(
+                context,
+                'Current credentials could not be read; turn off Credentials or unlock the device and choose the file again.',
+                '无法读取本机密钥；请关闭密钥恢复，或解锁设备后重新选择文件。',
+              ),
+              role: KitTextRole.caption,
+              tone: KitTextTone.attention,
+            ),
           if (archive.damagedChats > 0)
             Padding(
               padding: EdgeInsets.only(top: tokens.space2),
@@ -740,7 +1204,9 @@ class _RestoreSection extends StatelessWidget {
                 : AppStatusTone.neutral,
           ),
         ],
-        if (done) ...[
+        if (done ||
+            (restore.phase == RestorePhase.partial &&
+                restore.restoredParts.isNotEmpty)) ...[
           SizedBox(height: tokens.space2),
           KitText(
             _text(
@@ -752,14 +1218,27 @@ class _RestoreSection extends StatelessWidget {
             tone: KitTextTone.attention,
           ),
         ],
-        if (archive != null && !done) ...[
+        if (restore.chatsReadOnly > 0 &&
+            (done || restore.phase == RestorePhase.partial))
+          KitText(
+            _text(
+              context,
+              'Some conversations are read-only copies because the server could not import them into chat history.',
+              '部分对话因服务端未能导入聊天历史，已作为只读副本保留。',
+            ),
+            role: KitTextRole.caption,
+            tone: KitTextTone.attention,
+          ),
+        if (restore.inspecting) ...[
           SizedBox(height: tokens.space3),
           // Secondary: the page's one primary is Export. Restoring also
           // overwrites, so it asks first.
           KitButton.secondary(
             key: const ValueKey('backup-restore'),
             label: _text(context, 'Restore', '开始恢复'),
-            onPressed: busy ? null : () => _confirm(context),
+            onPressed: busy || !restore.canRestore
+                ? null
+                : () => _confirm(context),
           ),
         ],
         if (archive != null && !busy) ...[
@@ -770,7 +1249,7 @@ class _RestoreSection extends StatelessWidget {
             onPressed: restore.discard,
           ),
         ],
-        if (busy && restore.phase != RestorePhase.picking) ...[
+        if (restore.phase == RestorePhase.reading) ...[
           SizedBox(height: tokens.space2),
           KitButton.secondary(
             key: const ValueKey('backup-restore-cancel'),

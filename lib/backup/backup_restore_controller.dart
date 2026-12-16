@@ -10,9 +10,22 @@ import 'package:flutter/foundation.dart';
 
 import '../builtin/project_export.dart'
     show ProjectExportFailure, ProjectExportResult, ProjectImportPlatform;
+import '../domain/models.dart' show Session;
+import '../domain/session_import.dart';
 import 'app_restore.dart';
 
-enum RestorePhase { idle, picking, reading, inspecting, applying, done, failed }
+enum RestorePhase {
+  idle,
+  picking,
+  reading,
+  inspecting,
+  applying,
+  done,
+  partial,
+  failed,
+}
+
+enum RestorePart { settings, credentials, conversations, general }
 
 /// One restore's state while the page is open. Nothing runs in the
 /// background: closing the page stops it.
@@ -25,8 +38,12 @@ class RestoreController extends ChangeNotifier {
     required this.readSecrets,
     required this.writeSecrets,
     required this.restoredChatsDirectory,
+    this.initialDestination,
+    this.importSession,
+    this.onSessionsImported,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now,
+       destination = initialDestination;
 
   final ProjectImportPlatform platform;
   final Future<Map<String, Object?>> Function() readSettings;
@@ -34,6 +51,13 @@ class RestoreController extends ChangeNotifier {
   final Future<Map<String, String>> Function() readSecrets;
   final Future<void> Function(Map<String, String> values) writeSecrets;
   final Future<Directory> Function() restoredChatsDirectory;
+  final SessionImportDestination? initialDestination;
+  final Future<Session> Function(
+    SessionImportDocument document,
+    SessionImportDestination destination,
+  )?
+  importSession;
+  final Future<void> Function()? onSessionsImported;
 
   /// A fresh folder in the cache for one unpacked archive.
   final Future<Directory> Function() stagingDirectory;
@@ -60,17 +84,32 @@ class RestoreController extends ChangeNotifier {
   bool includeSettings = true;
   bool includeSecrets = true;
   bool includeChats = true;
+  SessionImportDestination? destination;
+  Map<String, Object?> currentSettings = const {};
+  Map<String, String> currentSecrets = const {};
+  String? settingsReadError;
+  String? secretsReadError;
+  final Map<String, bool?> settingConflictChoices = {};
+  final Map<String, bool?> secretConflictChoices = {};
 
   /// What the last restore actually wrote.
   SettingsMerge? settingsResult;
   SecretsMerge? secretsResult;
   int chatsRestored = 0;
+  int chatsImported = 0;
+  int chatsReadOnly = 0;
+  final Set<RestorePart> restoredParts = {};
+  final Map<RestorePart, String> restoreErrors = {};
+  final List<String> restoreWarnings = [];
 
   /// Archives already on the shelf, newest first.
   List<RestoredArchive> restored = const [];
 
   Directory? _staging;
   bool _disposed = false;
+  bool _extracting = false;
+  bool _applying = false;
+  bool _cancelRequested = false;
 
   bool get busy =>
       phase == RestorePhase.picking ||
@@ -78,6 +117,48 @@ class RestoreController extends ChangeNotifier {
       phase == RestorePhase.applying;
 
   bool get inspecting => phase == RestorePhase.inspecting && archive != null;
+
+  List<String> get settingConflicts => [
+    for (final entry
+        in archive?.settings.entries ?? const <MapEntry<String, Object?>>[])
+      if (currentSettings.containsKey(entry.key) &&
+          _restoreValueSupported(entry.value) &&
+          !_restoreValueEquals(currentSettings[entry.key], entry.value))
+        entry.key,
+  ];
+
+  List<String> get secretConflicts => [
+    for (final entry
+        in archive?.secrets.entries ?? const <MapEntry<String, Object?>>[])
+      if (currentSecrets.containsKey(entry.key) &&
+          entry.value is String &&
+          currentSecrets[entry.key] != entry.value)
+        entry.key,
+  ];
+
+  bool get canRestore =>
+      (!includeSettings ||
+          (settingsReadError == null &&
+              settingConflicts.every(
+                (key) => settingConflictChoices[key] != null,
+              ))) &&
+      (!includeSecrets ||
+          (secretsReadError == null &&
+              secretConflicts.every(
+                (key) => secretConflictChoices[key] != null,
+              )));
+
+  void chooseSettingConflict(String key, bool useBackup) {
+    if (busy) return;
+    settingConflictChoices[key] = useBackup;
+    _changed();
+  }
+
+  void chooseSecretConflict(String key, bool useBackup) {
+    if (busy) return;
+    secretConflictChoices[key] = useBackup;
+    _changed();
+  }
 
   void _changed() {
     if (!_disposed) notifyListeners();
@@ -118,6 +199,7 @@ class RestoreController extends ChangeNotifier {
   Future<void> choose() async {
     if (busy) return;
     await _discardStaging();
+    _cancelRequested = false;
     archive = null;
     readFailure = null;
     transferFailure = null;
@@ -126,6 +208,12 @@ class RestoreController extends ChangeNotifier {
     settingsResult = null;
     secretsResult = null;
     chatsRestored = 0;
+    chatsImported = 0;
+    chatsReadOnly = 0;
+    settingConflictChoices.clear();
+    secretConflictChoices.clear();
+    settingsReadError = null;
+    secretsReadError = null;
 
     phase = RestorePhase.picking;
     _changed();
@@ -141,6 +229,7 @@ class RestoreController extends ChangeNotifier {
       _changed();
       return;
     }
+    if (_disposed) return;
 
     phase = RestorePhase.reading;
     _changed();
@@ -153,8 +242,13 @@ class RestoreController extends ChangeNotifier {
       return;
     }
     _staging = staging;
+    if (_disposed) {
+      await _discardStaging();
+      return;
+    }
 
     final ProjectExportResult unpacked;
+    _extracting = true;
     try {
       unpacked = await platform.extract(
         uri: uri,
@@ -165,12 +259,30 @@ class RestoreController extends ChangeNotifier {
         },
       );
     } on Object catch (error) {
+      _extracting = false;
       await _discardStaging();
+      if (_cancelRequested) {
+        phase = RestorePhase.idle;
+        _changed();
+        return;
+      }
       _failTransfer(ProjectExportFailure.source, 'extract: $error');
+      return;
+    }
+    _extracting = false;
+    if (_disposed || _cancelRequested) {
+      await _discardStaging();
+      phase = RestorePhase.idle;
+      _changed();
       return;
     }
     if (!unpacked.ok) {
       await _discardStaging();
+      if (unpacked.failure == ProjectExportFailure.cancelled) {
+        phase = RestorePhase.idle;
+        _changed();
+        return;
+      }
       _failTransfer(
         unpacked.failure ?? ProjectExportFailure.failed,
         unpacked.detail,
@@ -192,9 +304,35 @@ class RestoreController extends ChangeNotifier {
       _failTransfer(ProjectExportFailure.source, 'read: $error');
       return;
     }
+    if (_disposed) {
+      await _discardStaging();
+      return;
+    }
 
     // Only offer what the file actually holds.
     final read = archive!;
+    try {
+      currentSettings = await readSettings();
+    } on Object catch (error) {
+      settingsReadError = error.runtimeType.toString();
+      currentSettings = const {};
+    }
+    try {
+      currentSecrets = await readSecrets();
+    } on Object catch (error) {
+      secretsReadError = error.runtimeType.toString();
+      currentSecrets = const {};
+    }
+    for (final key in settingConflicts) {
+      settingConflictChoices[key] = false;
+    }
+    for (final key in secretConflicts) {
+      secretConflictChoices[key] = false;
+    }
+    if (_disposed) {
+      await _discardStaging();
+      return;
+    }
     includeSettings = read.hasSettings;
     includeSecrets = read.hasSecrets;
     includeChats = read.hasChats;
@@ -207,59 +345,234 @@ class RestoreController extends ChangeNotifier {
   Future<void> restore() async {
     final read = archive;
     final staging = _staging;
-    if (busy || read == null || staging == null) return;
+    if (busy || read == null || staging == null || !canRestore) return;
     phase = RestorePhase.applying;
     detail = '';
+    restoredParts.clear();
+    restoreErrors.clear();
+    restoreWarnings.clear();
+    chatsImported = 0;
+    chatsReadOnly = 0;
+    chatsRestored = 0;
+    _applying = true;
     _changed();
     try {
       if (includeSettings && read.hasSettings) {
-        final current = await readSettings();
-        final merge = mergeSettings(current: current, incoming: read.settings);
-        settingsResult = merge;
-        if (merge.write.isNotEmpty) await writeSettings(merge.write);
-        _changed();
+        await _applyPart(RestorePart.settings, () async {
+          final current = await readSettings();
+          final incoming = _applyConflictChoices(
+            current,
+            read.settings,
+            settingConflictChoices,
+          );
+          final merge = mergeSettings(current: current, incoming: incoming);
+          settingsResult = merge;
+          if (merge.skipped > 0) {
+            restoreErrors[RestorePart.settings] = 'unsupported values skipped';
+          }
+          if (merge.write.isNotEmpty) {
+            await writeSettings(merge.write);
+            final persisted = await readSettings();
+            if (!_containsValues(persisted, merge.write)) {
+              throw StateError('Settings write verification failed');
+            }
+          }
+        });
       }
       if (includeSecrets && read.hasSecrets) {
-        final current = await readSecrets();
-        final merge = mergeSecrets(current: current, incoming: read.secrets);
-        secretsResult = merge;
-        if (merge.write.isNotEmpty) await writeSecrets(merge.write);
-        _changed();
+        await _applyPart(RestorePart.credentials, () async {
+          final current = await readSecrets();
+          final incoming = _applyConflictChoices(
+            Map<String, Object?>.from(current),
+            read.secrets,
+            secretConflictChoices,
+          );
+          final merge = mergeSecrets(current: current, incoming: incoming);
+          secretsResult = merge;
+          if (merge.skipped > 0) {
+            restoreErrors[RestorePart.credentials] =
+                'unsupported values skipped';
+          }
+          if (merge.write.isNotEmpty) {
+            await writeSecrets(merge.write);
+            final persisted = await readSecrets();
+            if (!_containsValues(persisted, merge.write)) {
+              throw StateError('Credential write verification failed');
+            }
+          }
+        });
       }
       if (includeChats && read.hasChats) {
-        final root = await restoredChatsDirectory();
-        await root.create(recursive: true);
-        chatsRestored = await restoreChats(
-          root: root,
-          archive: read,
-          source: staging,
-          now: _now(),
+        await _applyPart(
+          RestorePart.conversations,
+          () => _restoreConversationChats(read, staging),
         );
-        _changed();
       }
-      // The shelf is read again before "done": a page that says it finished
-      // while the list is still loading would show the old count.
+    } on Object catch (error) {
+      restoreErrors[RestorePart.general] = error.runtimeType.toString();
+    } finally {
+      // A closing page must not delete the source while an apply is in flight.
+      _applying = false;
       await _discardStaging();
       await refreshRestored();
-      phase = RestorePhase.done;
+      phase = restoreErrors.isEmpty
+          ? RestorePhase.done
+          : restoredParts.isEmpty
+          ? RestorePhase.failed
+          : RestorePhase.partial;
+      _changed();
+    }
+  }
+
+  Future<void> _restoreConversationChats(
+    BackupArchive read,
+    Directory staging,
+  ) async {
+    final fallback = <RestoredChat>[];
+    final importCandidates =
+        <({RestoredChat chat, SessionImportDocument document})>[];
+    final target = destination;
+    var importerUnavailable = importSession == null || target == null;
+    for (final chat in read.chats) {
+      if (!chat.importable) {
+        fallback.add(chat);
+        continue;
+      }
+      try {
+        final document = await SessionImportDocument.read(
+          File('${staging.path}/chat/${chat.file}').openRead(),
+        );
+        if (document.id != chat.id) {
+          throw const SessionImportInvalid();
+        }
+        importCandidates.add((chat: chat, document: document));
+      } on Object {
+        fallback.add(chat);
+        restoreErrors[RestorePart.conversations] = 'invalid session document';
+        restoreWarnings.add('session-import-invalid');
+      }
+    }
+    for (final candidate in _parentFirst(importCandidates)) {
+      final chat = candidate.chat;
+      if (importerUnavailable) {
+        fallback.add(chat);
+        continue;
+      }
+      try {
+        final session = await importSession!(candidate.document, target!);
+        if (session.id != chat.id ||
+            session.directory != target.directory ||
+            session.workspaceID != target.workspaceID) {
+          throw StateError('Imported session does not match destination');
+        }
+        chatsImported++;
+      } on SessionImportUnsupported {
+        importerUnavailable = true;
+        fallback.add(chat);
+        restoreWarnings.add('session-import-unsupported');
+      } on Object catch (error) {
+        fallback.add(chat);
+        restoreErrors[RestorePart.conversations] = error.runtimeType.toString();
+        restoreWarnings.add('session-import-failed');
+      }
+    }
+    if (importerUnavailable) {
+      restoreWarnings.add(
+        target == null ? 'session-destination-missing' : 'read-only-fallback',
+      );
+    }
+    if (fallback.isNotEmpty) {
+      final root = await restoredChatsDirectory();
+      await root.create(recursive: true);
+      chatsReadOnly = await restoreChats(
+        root: root,
+        archive: read,
+        source: staging,
+        chats: fallback,
+        now: _now(),
+      );
+      if (chatsReadOnly != fallback.length) {
+        throw StateError('Read-only conversation count verification failed');
+      }
+    }
+    chatsRestored = chatsImported + chatsReadOnly;
+    if (chatsImported > 0) {
+      try {
+        await onSessionsImported?.call();
+      } on Object {
+        restoreWarnings.add('session-list-refresh-failed');
+      }
+    }
+    if (chatsRestored > 0) restoredParts.add(RestorePart.conversations);
+  }
+
+  List<({RestoredChat chat, SessionImportDocument document})> _parentFirst(
+    List<({RestoredChat chat, SessionImportDocument document})> candidates,
+  ) {
+    final remaining = [...candidates];
+    final ids = {for (final candidate in remaining) candidate.document.id};
+    final ordered = <({RestoredChat chat, SessionImportDocument document})>[];
+    final emitted = <String>{};
+    while (remaining.isNotEmpty) {
+      final index = remaining.indexWhere((candidate) {
+        final parent = candidate.document.parentID;
+        return parent == null ||
+            !ids.contains(parent) ||
+            emitted.contains(parent);
+      });
+      // A cycle or malformed parent graph should not block the rest. Let the
+      // server reject the affected session and preserve it as a transcript.
+      final next = remaining.removeAt(index < 0 ? 0 : index);
+      ordered.add(next);
+      emitted.add(next.document.id);
+    }
+    return ordered;
+  }
+
+  Future<void> _applyPart(
+    RestorePart part,
+    Future<void> Function() action,
+  ) async {
+    try {
+      await action();
+      restoredParts.add(part);
     } on Object catch (error) {
-      detail = '$error';
-      await _discardStaging();
-      phase = RestorePhase.failed;
+      restoreErrors[part] = error.runtimeType.toString();
     }
     _changed();
   }
 
+  Map<String, Object?> _applyConflictChoices(
+    Map<String, Object?> current,
+    Map<String, Object?> incoming,
+    Map<String, bool?> choices,
+  ) {
+    final selected = <String, Object?>{};
+    for (final entry in incoming.entries) {
+      if (_restoreValueSupported(entry.value) &&
+          current.containsKey(entry.key) &&
+          !_restoreValueEquals(current[entry.key], entry.value)) {
+        final useBackup = choices[entry.key];
+        if (useBackup == null) {
+          throw StateError('Unresolved restore conflict');
+        }
+        if (!useBackup) continue;
+      }
+      selected[entry.key] = entry.value;
+    }
+    return selected;
+  }
+
   Future<void> cancel() async {
-    if (!busy) return;
+    // Applying settings/credentials is not safely interruptible. The page
+    // offers Stop only while the native ZIP reader is working.
+    if (phase != RestorePhase.reading) return;
+    _cancelRequested = true;
     try {
       await platform.cancel();
     } on Object {
       // The worker checks its own flag; nothing else to do.
     }
-    await _discardStaging();
-    phase = RestorePhase.idle;
-    _changed();
   }
 
   /// Forgets the inspected file without putting anything back.
@@ -270,6 +583,9 @@ class RestoreController extends ChangeNotifier {
     readFailure = null;
     transferFailure = null;
     detail = '';
+    settingConflictChoices.clear();
+    secretConflictChoices.clear();
+    restoreWarnings.clear();
     phase = RestorePhase.idle;
     _changed();
   }
@@ -295,6 +611,14 @@ class RestoreController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (_extracting) {
+      _cancelRequested = true;
+      unawaited(_cancelQuietly(platform));
+    }
+    if (_extracting || _applying) {
+      super.dispose();
+      return;
+    }
     final staging = _staging;
     _staging = null;
     try {
@@ -307,3 +631,41 @@ class RestoreController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+Future<void> _cancelQuietly(ProjectImportPlatform platform) async {
+  try {
+    await platform.cancel();
+  } on Object {
+    // The active extraction cleans its staging directory when it returns.
+  }
+}
+
+bool _containsValues(
+  Map<String, Object?> actual,
+  Map<String, Object?> expected,
+) {
+  for (final entry in expected.entries) {
+    if (!actual.containsKey(entry.key) ||
+        !_restoreValueEquals(actual[entry.key], entry.value)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _restoreValueEquals(Object? actual, Object? expected) {
+  if (actual is List && expected is List) {
+    if (actual.length != expected.length) return false;
+    for (var index = 0; index < actual.length; index++) {
+      if (actual[index] != expected[index]) return false;
+    }
+    return true;
+  }
+  return actual == expected;
+}
+
+bool _restoreValueSupported(Object? value) =>
+    value is String ||
+    value is num ||
+    value is bool ||
+    (value is List && value.every((item) => item is String));

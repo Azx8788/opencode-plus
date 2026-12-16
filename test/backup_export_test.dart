@@ -87,6 +87,72 @@ void main() {
     });
   });
 
+  group('selecting sessions', () {
+    final now = DateTime(2026, 11, 23, 12);
+    BackupChatSummary summary(String id, {int? updated}) =>
+        BackupChatSummary(id: id, updated: updated);
+
+    test('a custom range includes both whole days', () {
+      final options = BackupOptions(
+        customStart: DateTime(2026, 11, 20),
+        customEnd: DateTime(2026, 11, 21),
+      );
+      bool selected(DateTime at) => sessionSelectedInWindow(
+        summary('ses_1', updated: at.millisecondsSinceEpoch),
+        options,
+        now,
+      );
+      expect(selected(DateTime(2026, 11, 20)), isTrue);
+      expect(selected(DateTime(2026, 11, 21, 23, 59)), isTrue);
+      expect(selected(DateTime(2026, 11, 22)), isFalse);
+      expect(selected(DateTime(2026, 11, 19, 23, 59)), isFalse);
+    });
+
+    test('an explicit choice wins over the window in both directions', () {
+      final recent = summary('ses_recent', updated: now.millisecondsSinceEpoch);
+      final old = summary(
+        'ses_old',
+        updated: DateTime(2026, 1, 1).millisecondsSinceEpoch,
+      );
+      final options = const BackupOptions(days: 30).copyWith(
+        includeSessionIDs: {'ses_old'},
+        excludeSessionIDs: {'ses_recent'},
+      );
+      expect(sessionSelectedInWindow(old, options, now), isTrue);
+      expect(sessionSelectedInWindow(recent, options, now), isFalse);
+    });
+
+    test('a timed conversation outside the day window is dropped', () {
+      final options = const BackupOptions(days: 7);
+      expect(
+        sessionSelectedInWindow(
+          summary('ses_new', updated: now.millisecondsSinceEpoch),
+          options,
+          now,
+        ),
+        isTrue,
+      );
+      expect(
+        sessionSelectedInWindow(
+          summary(
+            'ses_stale',
+            updated: now
+                .subtract(const Duration(days: 40))
+                .millisecondsSinceEpoch,
+          ),
+          options,
+          now,
+        ),
+        isFalse,
+      );
+      // Nothing says when it happened: keep it rather than lose it.
+      expect(
+        sessionSelectedInWindow(summary('ses_undated'), options, now),
+        isTrue,
+      );
+    });
+  });
+
   group('text only', () {
     test('keeps the words and drops the machinery', () {
       final raw = <String, dynamic>{
@@ -139,7 +205,7 @@ void main() {
     test('a conversation title becomes a file name', () {
       expect(
         chatFileLabel('Fix: the /login "bug"', 'ses_abc123456789'),
-        'Fix-the-login-bug-abc123456789',
+        'Fix-the-login-bug-ses_abc123456789',
       );
       expect(chatFileLabel(null, 'ses_abc123456789'), 'ses_abc123456789');
       expect(chatFileLabel('   ', 'ses_1'), 'ses_1');
