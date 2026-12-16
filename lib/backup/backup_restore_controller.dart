@@ -119,7 +119,8 @@ class RestoreController extends ChangeNotifier {
   bool get inspecting => phase == RestorePhase.inspecting && archive != null;
 
   List<String> get settingConflicts => [
-    for (final entry in archive?.settings.entries ?? const <MapEntry<String, Object?>>[])
+    for (final entry
+        in archive?.settings.entries ?? const <MapEntry<String, Object?>>[])
       if (currentSettings.containsKey(entry.key) &&
           _restoreValueSupported(entry.value) &&
           !_restoreValueEquals(currentSettings[entry.key], entry.value))
@@ -127,7 +128,8 @@ class RestoreController extends ChangeNotifier {
   ];
 
   List<String> get secretConflicts => [
-    for (final entry in archive?.secrets.entries ?? const <MapEntry<String, Object?>>[])
+    for (final entry
+        in archive?.secrets.entries ?? const <MapEntry<String, Object?>>[])
       if (currentSecrets.containsKey(entry.key) &&
           entry.value is String &&
           currentSecrets[entry.key] != entry.value)
@@ -427,7 +429,8 @@ class RestoreController extends ChangeNotifier {
     Directory staging,
   ) async {
     final fallback = <RestoredChat>[];
-    final importCandidates = <({RestoredChat chat, SessionImportDocument document})>[];
+    final importCandidates =
+        <({RestoredChat chat, SessionImportDocument document})>[];
     final target = destination;
     var importerUnavailable = importSession == null || target == null;
     for (final chat in read.chats) {
@@ -458,7 +461,7 @@ class RestoreController extends ChangeNotifier {
       try {
         final session = await importSession!(candidate.document, target!);
         if (session.id != chat.id ||
-            session.directory != target!.directory ||
+            session.directory != target.directory ||
             session.workspaceID != target.workspaceID) {
           throw StateError('Imported session does not match destination');
         }
@@ -513,7 +516,9 @@ class RestoreController extends ChangeNotifier {
     while (remaining.isNotEmpty) {
       final index = remaining.indexWhere((candidate) {
         final parent = candidate.document.parentID;
-        return parent == null || !ids.contains(parent) || emitted.contains(parent);
+        return parent == null ||
+            !ids.contains(parent) ||
+            emitted.contains(parent);
       });
       // A cycle or malformed parent graph should not block the rest. Let the
       // server reject the affected session and preserve it as a transcript.
@@ -635,7 +640,10 @@ Future<void> _cancelQuietly(ProjectImportPlatform platform) async {
   }
 }
 
-bool _containsValues(Map<String, Object?> actual, Map<String, Object?> expected) {
+bool _containsValues(
+  Map<String, Object?> actual,
+  Map<String, Object?> expected,
+) {
   for (final entry in expected.entries) {
     if (!actual.containsKey(entry.key) ||
         !_restoreValueEquals(actual[entry.key], entry.value)) {

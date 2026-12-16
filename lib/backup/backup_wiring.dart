@@ -104,7 +104,12 @@ Future<RestoreController> createRestoreController(
       if (connection.locationRevision != revision) {
         throw StateError('The current project changed during restore');
       }
-      return repository.importSession(document, destination);
+      // The analyzer cannot widen a nullable protocol type to an unrelated
+      // interface, so the checked value is cast explicitly.
+      return (repository as SessionImportGateway).importSession(
+        document,
+        destination,
+      );
     },
     onSessionsImported: connection.refreshSessions,
   );

@@ -34,7 +34,7 @@ void main() {
     'info': {
       'id': id,
       'projectID': 'prj_1',
-      if (parentID != null) 'parentID': parentID,
+      'parentID': ?parentID,
       'title': 'Chat $id',
       'cost': 0,
       'tokens': {
