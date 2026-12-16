@@ -53,11 +53,12 @@ void main() {
         path: '.secrets/opencode-plus/custom/a.key',
         bytes: Uint8List.fromList([0, 1, 2, 255]),
       );
-      final decoded = decodeServerFiles(encodeServerFiles([config, key]));
+      // Given out of order, to prove the reader sorts by path.
+      final decoded = decodeServerFiles(encodeServerFiles([key, config]));
       expect(decoded, hasLength(2));
-      expect(decoded.first.path, key.path);
-      expect(decoded.first.sameAs(key), isTrue);
-      expect(decoded.last.sameAs(config), isTrue);
+      expect(decoded.map((file) => file.path), [config.path, key.path]);
+      expect(decoded.first.sameAs(config), isTrue);
+      expect(decoded.last.sameAs(key), isTrue);
     });
 
     test('a path outside the allowlist makes the archive damaged', () {
@@ -280,7 +281,7 @@ void main() {
 
     RestoreController controller(
       _FakeSource source, {
-      ServerFileGateway? serverFiles,
+      bool withServerFiles = true,
     }) => RestoreController(
       platform: source,
       stagingDirectory: () async => staging,
@@ -289,7 +290,7 @@ void main() {
       readSecrets: () async => const {},
       writeSecrets: (_) async {},
       restoredChatsDirectory: () async => Directory('${root.path}/shelf'),
-      serverFiles: serverFiles ?? gateway,
+      serverFiles: withServerFiles ? gateway : null,
       now: () => DateTime(2026, 11, 23, 13),
     );
 
@@ -331,10 +332,11 @@ void main() {
 
       await restore.choose();
       expect(restore.serverFileConflicts, [keyPath]);
-      expect(restore.canRestore, isFalse);
+      // The seeded default (keep this phone's copy) counts as a resolved
+      // choice, the same way settings and credential conflicts do.
+      expect(restore.canRestore, isTrue);
 
       restore.chooseServerFileConflict(keyPath, false);
-      expect(restore.canRestore, isTrue);
       await restore.restore();
 
       expect(restore.phase, RestorePhase.done);
@@ -413,7 +415,7 @@ void main() {
           ServerFile(path: keyPath, bytes: bytes('sk-new')),
         ]),
       );
-      final restore = controller(source, serverFiles: null);
+      final restore = controller(source, withServerFiles: false);
 
       await restore.choose();
       expect(restore.serverFilesReadError, isNotNull);
