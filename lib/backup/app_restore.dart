@@ -642,39 +642,42 @@ Future<({List<RestoredChat> chats, int damaged})> _readChats(
       final decoded = jsonDecode(await child.readAsString());
       if (decoded is! Map) throw const FormatException('not an object');
       final values = Map<String, dynamic>.from(decoded);
-      final id = values['id'];
-      if (id is! String || id.isEmpty) throw const FormatException('no id');
-      final messages = <Map<String, dynamic>>[];
       final raw = values['messages'];
       if (values['kind'] == 'transcript' && raw is List) {
+        // A read-only record: its identity is on the file itself.
+        final id = values['id'];
+        if (id is! String || id.isEmpty) {
+          throw const FormatException('no id');
+        }
+        final messages = <Map<String, dynamic>>[];
         for (final message in raw) {
           if (message is Map) messages.add(Map<String, dynamic>.from(message));
         }
-      } else {
-        final document = SessionImportDocument.fromJson(decoded);
         chats.add(
           RestoredChat(
-            id: document.id,
+            id: id,
             file: name,
-            title: document.title,
-            updated: document.updated,
-            messages: [
-              for (final message in document.messages)
-                Map<String, dynamic>.from(message),
-            ],
-            importable: true,
+            title: values['title']?.toString(),
+            updated: (values['updated'] as num?)?.toInt(),
+            messages: messages,
+            importable: false,
           ),
         );
         continue;
       }
+      // A server-native export: the identity and title live under `info`.
+      final document = SessionImportDocument.fromJson(decoded);
       chats.add(
         RestoredChat(
-          id: id,
+          id: document.id,
           file: name,
-          title: values['title']?.toString(),
-          updated: (values['updated'] as num?)?.toInt(),
-          messages: messages,
-          importable: false,
+          title: document.title,
+          updated: document.updated,
+          messages: [
+            for (final message in document.messages)
+              Map<String, dynamic>.from(message),
+          ],
+          importable: true,
         ),
       );
     } on Object {
