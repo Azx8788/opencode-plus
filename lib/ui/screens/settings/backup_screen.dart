@@ -997,8 +997,8 @@ class _RestoreSection extends StatelessWidget {
       subtitle: providerFiles
           ? _text(
               context,
-              'These files differ from the copies on this phone. Choose per file; contents are never shown.',
-              '这些文件与本机不同。逐项选择；不会显示文件内容。',
+              'New provider IDs are merged. Choose which definition to keep for conflicts; other local settings are preserved.',
+              '新的供应商 ID 会自动合并；同一 ID 冲突时选择保留哪一方，本机其他设置不受影响。',
             )
           : _text(
               context,

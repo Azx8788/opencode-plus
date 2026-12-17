@@ -148,9 +148,9 @@ void main() {
         bundle.entries.map((entry) => entry.name),
         contains('config/server-files.json'),
       );
-      final manifest =
-          jsonDecode(File('${staging.path}/manifest.json').readAsStringSync())
-              as Map<String, dynamic>;
+      final manifest = jsonDecode(
+        File('${staging.path}/manifest.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
       expect((manifest['counts'] as Map)['serverFiles'], 2);
     });
 
@@ -205,6 +205,91 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('new providers merge without replacing local config', () async {
+      final local = ServerFile(
+        path: configPath,
+        bytes: bytes(
+          jsonEncode({
+            'providers': {
+              'local': {'name': 'Local', 'models': {}},
+            },
+            'mcp': {
+              'local-server': {'type': 'local'},
+            },
+          }),
+        ),
+      );
+      final backup = ServerFile(
+        path: configPath,
+        bytes: bytes(
+          jsonEncode({
+            'providers': {
+              'archive': {'name': 'Archive', 'models': {}},
+            },
+            'mcp': {
+              'archive-server': {'type': 'remote'},
+            },
+          }),
+        ),
+      );
+
+      expect(serverFileHasConflict(local, backup), isFalse);
+      final merged = mergeServerProviderConfig(current: local, backup: backup);
+      expect(merged, isNotNull);
+      final config = jsonDecode(utf8.decode(merged!.bytes)) as Map;
+      expect(
+        (config['providers'] as Map).keys,
+        containsAll(['local', 'archive']),
+      );
+      expect(config['mcp'], {
+        'local-server': {'type': 'local'},
+      });
+      expect(merged.changed, isTrue);
+    });
+
+    test('only colliding provider definitions require a choice', () async {
+      final local = ServerFile(
+        path: configPath,
+        bytes: bytes(
+          jsonEncode({
+            'providers': {
+              'shared': {'name': 'Local'},
+              'local-only': {'name': 'Local only'},
+            },
+          }),
+        ),
+      );
+      final backup = ServerFile(
+        path: configPath,
+        bytes: bytes(
+          jsonEncode({
+            'providers': {
+              'shared': {'name': 'Archive'},
+              'archive-only': {'name': 'Archive only'},
+            },
+          }),
+        ),
+      );
+
+      expect(serverFileHasConflict(local, backup), isTrue);
+      final keepLocal = mergeServerProviderConfig(
+        current: local,
+        backup: backup,
+      );
+      final localConfig = jsonDecode(utf8.decode(keepLocal!.bytes)) as Map;
+      expect((localConfig['providers'] as Map)['shared']['name'], 'Local');
+      expect((localConfig['providers'] as Map).keys, contains('archive-only'));
+
+      final useBackup = mergeServerProviderConfig(
+        current: local,
+        backup: backup,
+        useBackupForConflicts: true,
+      );
+      final backupConfig = jsonDecode(utf8.decode(useBackup!.bytes)) as Map;
+      expect((backupConfig['providers'] as Map)['shared']['name'], 'Archive');
+      expect((backupConfig['providers'] as Map).keys, contains('local-only'));
     });
 
     test('a path outside the allowlist is damaged, not imported', () async {
@@ -317,6 +402,7 @@ void main() {
       expect(restore.restoredParts, contains(RestorePart.providerFiles));
       expect(utf8.decode(gateway.files[keyPath]!), 'sk-custom');
       expect(gateway.writes, 2);
+      expect(gateway.writeOrder.last, serverProviderConfigPaths.first);
       restore.dispose();
     });
 
@@ -389,6 +475,150 @@ void main() {
       restore.dispose();
     });
 
+    test(
+      'restore merges providers instead of treating config as all or none',
+      () async {
+        final archivedConfig = ServerFile(
+          path: serverProviderConfigPaths.first,
+          bytes: bytes(
+            jsonEncode({
+              'providers': {
+                'archive': {'name': 'Archive', 'models': {}},
+              },
+              'mcp': {
+                'archive-server': {'type': 'remote'},
+              },
+            }),
+          ),
+        );
+        gateway.files[serverProviderConfigPaths.first] = bytes(
+          jsonEncode({
+            'providers': {
+              'local': {'name': 'Local', 'models': {}},
+            },
+            'mcp': {
+              'local-server': {'type': 'local'},
+            },
+          }),
+        );
+        final source = _FakeSource(
+          uri: 'content://x/b.zip',
+          from: await archiveWith([archivedConfig]),
+        );
+        final restore = controller(source);
+
+        await restore.choose();
+        expect(restore.serverFileConflicts, isEmpty);
+        await restore.restore();
+
+        expect(restore.phase, RestorePhase.done);
+        final saved = jsonDecode(
+          utf8.decode(gateway.files[serverProviderConfigPaths.first]!),
+        ) as Map;
+        expect(
+          (saved['providers'] as Map).keys,
+          containsAll(['local', 'archive']),
+        );
+        expect(saved['mcp'], {
+          'local-server': {'type': 'local'},
+        });
+        expect(restore.serverFilesWritten, 1);
+        restore.dispose();
+      },
+    );
+
+    test(
+      'a conflicting provider can be kept while other providers merge',
+      () async {
+        final archivedConfig = ServerFile(
+          path: serverProviderConfigPaths.first,
+          bytes: bytes(
+            jsonEncode({
+              'providers': {
+                'shared': {'name': 'Archive'},
+                'archive-only': {'name': 'Archive only'},
+              },
+            }),
+          ),
+        );
+        gateway.files[serverProviderConfigPaths.first] = bytes(
+          jsonEncode({
+            'providers': {
+              'shared': {'name': 'Local'},
+              'local-only': {'name': 'Local only'},
+            },
+          }),
+        );
+        final source = _FakeSource(
+          uri: 'content://x/b.zip',
+          from: await archiveWith([archivedConfig]),
+        );
+        final restore = controller(source);
+
+        await restore.choose();
+        expect(restore.serverFileConflicts, [serverProviderConfigPaths.first]);
+        restore.chooseServerFileConflict(
+          serverProviderConfigPaths.first,
+          false,
+        );
+        await restore.restore();
+
+        final saved = jsonDecode(
+          utf8.decode(gateway.files[serverProviderConfigPaths.first]!),
+        ) as Map;
+        final providers = saved['providers'] as Map;
+        expect(providers['shared']['name'], 'Local');
+        expect(providers.keys, containsAll(['local-only', 'archive-only']));
+        expect(restore.serverFilesKept, 1);
+        expect(restore.serverFilesWritten, 1);
+        restore.dispose();
+      },
+    );
+
+    test('choosing backup replaces only the colliding provider', () async {
+      final archivedConfig = ServerFile(
+        path: serverProviderConfigPaths.first,
+        bytes: bytes(
+          jsonEncode({
+            'providers': {
+              'shared': {'name': 'Archive'},
+            },
+          }),
+        ),
+      );
+      gateway.files[serverProviderConfigPaths.first] = bytes(
+        jsonEncode({
+          'providers': {
+            'shared': {'name': 'Local'},
+            'local-only': {'name': 'Local only'},
+          },
+          'mcp': {
+            'local-server': {'type': 'local'},
+          },
+        }),
+      );
+      final source = _FakeSource(
+        uri: 'content://x/b.zip',
+        from: await archiveWith([archivedConfig]),
+      );
+      final restore = controller(source);
+
+      await restore.choose();
+      restore.chooseServerFileConflict(serverProviderConfigPaths.first, true);
+      await restore.restore();
+
+      final saved = jsonDecode(
+        utf8.decode(gateway.files[serverProviderConfigPaths.first]!),
+      ) as Map;
+      final providers = saved['providers'] as Map;
+      expect(providers['shared']['name'], 'Archive');
+      expect(providers.keys, contains('local-only'));
+      expect(saved['mcp'], {
+        'local-server': {'type': 'local'},
+      });
+      restore.dispose();
+    });
+
     test('a write that does not persist is reported, not claimed', () async {
       gateway.persist = false;
       final source = _FakeSource(
@@ -430,6 +660,7 @@ void main() {
 
 class _FakeServerFiles implements ServerFileGateway {
   final Map<String, Uint8List> files = {};
+  final List<String> writeOrder = [];
   int writes = 0;
   bool persist = true;
 
@@ -448,6 +679,7 @@ class _FakeServerFiles implements ServerFileGateway {
   @override
   Future<void> write(List<ServerFile> values) async {
     writes += values.length;
+    writeOrder.addAll(values.map((file) => file.path));
     if (!persist) return;
     for (final file in values) {
       files[file.path] = file.bytes;

@@ -58,6 +58,132 @@ class ServerFile {
       path == other.path && _bytesEqual(bytes, other.bytes);
 }
 
+/// A safely merged provider config. Only provider definitions are merged;
+/// existing MCP, plugin and other local config is kept intact.
+class ServerProviderConfigMerge {
+  const ServerProviderConfigMerge({
+    required this.bytes,
+    required this.changed,
+    required this.conflicts,
+    required this.keptConflicts,
+  });
+
+  final Uint8List bytes;
+  final bool changed;
+  final int conflicts;
+  final int keptConflicts;
+}
+
+/// Merge the incoming providers into the current server config. A provider ID
+/// collision is the only provider-level conflict: by default the local
+/// definition wins, or [useBackupForConflicts] selects the archived version.
+/// Non-provider fields from the backup are added only when absent locally.
+/// Returns null for JSONC or a malformed document, where a file-level choice is
+/// safer than trying to edit a format we do not understand.
+ServerProviderConfigMerge? mergeServerProviderConfig({
+  required ServerFile current,
+  required ServerFile backup,
+  bool useBackupForConflicts = false,
+}) {
+  if (current.path != backup.path ||
+      !serverProviderConfigPaths.contains(current.path)) {
+    return null;
+  }
+  final Map<String, dynamic> local;
+  final Map<String, dynamic> incoming;
+  try {
+    final localValue = jsonDecode(utf8.decode(current.bytes));
+    final incomingValue = jsonDecode(utf8.decode(backup.bytes));
+    if (localValue is! Map || incomingValue is! Map) return null;
+    local = Map<String, dynamic>.from(localValue);
+    incoming = Map<String, dynamic>.from(incomingValue);
+  } on Object {
+    return null;
+  }
+
+  final localRaw = local['providers'];
+  final incomingRaw = incoming['providers'];
+  if ((localRaw != null && localRaw is! Map) ||
+      (incomingRaw != null && incomingRaw is! Map)) {
+    return null;
+  }
+  final localProviders = localRaw is Map
+      ? Map<String, dynamic>.from(localRaw)
+      : <String, dynamic>{};
+  final incomingProviders = incomingRaw is Map
+      ? Map<String, dynamic>.from(incomingRaw)
+      : <String, dynamic>{};
+  final providers = Map<String, dynamic>.from(localProviders);
+  var conflicts = 0;
+  var keptConflicts = 0;
+  for (final entry in incomingProviders.entries) {
+    if (!providers.containsKey(entry.key)) {
+      providers[entry.key] = entry.value;
+      continue;
+    }
+    if (_sameJsonValue(providers[entry.key], entry.value)) continue;
+    conflicts++;
+    if (useBackupForConflicts) {
+      providers[entry.key] = entry.value;
+    } else {
+      keptConflicts++;
+    }
+  }
+
+  final merged = Map<String, dynamic>.from(local);
+  for (final entry in incoming.entries) {
+    if (entry.key != 'providers' && !merged.containsKey(entry.key)) {
+      merged[entry.key] = entry.value;
+    }
+  }
+  if (incoming.containsKey('providers') || local.containsKey('providers')) {
+    merged['providers'] = providers;
+  }
+  final changed = !_sameJsonValue(local, merged);
+  return ServerProviderConfigMerge(
+    bytes: changed
+        ? Uint8List.fromList(
+            utf8.encode(const JsonEncoder.withIndent('  ').convert(merged)),
+          )
+        : current.bytes,
+    changed: changed,
+    conflicts: conflicts,
+    keptConflicts: keptConflicts,
+  );
+}
+
+/// Whether a whole-file conflict needs a choice. New provider IDs in an
+/// existing config can merge automatically; conflicting definitions still
+/// use the per-file choice shown by the restore page.
+bool serverFileHasConflict(ServerFile current, ServerFile backup) {
+  if (current.sameAs(backup)) return false;
+  final providerMerge = mergeServerProviderConfig(
+    current: current,
+    backup: backup,
+  );
+  return providerMerge == null || providerMerge.conflicts > 0;
+}
+
+bool _sameJsonValue(Object? left, Object? right) {
+  if (left is Map && right is Map) {
+    if (left.length != right.length) return false;
+    for (final key in left.keys) {
+      if (!right.containsKey(key) || !_sameJsonValue(left[key], right[key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (left is List && right is List) {
+    if (left.length != right.length) return false;
+    for (var index = 0; index < left.length; index++) {
+      if (!_sameJsonValue(left[index], right[index])) return false;
+    }
+    return true;
+  }
+  return left == right;
+}
+
 bool _bytesEqual(Uint8List a, Uint8List b) {
   if (a.length != b.length) return false;
   for (var index = 0; index < a.length; index++) {
