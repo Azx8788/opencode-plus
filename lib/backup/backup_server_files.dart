@@ -77,7 +77,7 @@ class ServerProviderConfigMerge {
 /// Merge the incoming providers into the current server config. A provider ID
 /// collision is the only provider-level conflict: by default the local
 /// definition wins, or [useBackupForConflicts] selects the archived version.
-/// Non-provider fields from the backup are added only when absent locally.
+/// All non-provider fields remain local-only and are never changed.
 /// Returns null for JSONC or a malformed document, where a file-level choice is
 /// safer than trying to edit a format we do not understand.
 ServerProviderConfigMerge? mergeServerProviderConfig({
@@ -101,8 +101,15 @@ ServerProviderConfigMerge? mergeServerProviderConfig({
     return null;
   }
 
-  final localRaw = local['providers'];
-  final incomingRaw = incoming['providers'];
+  final localProviderKey = _providerKey(local);
+  final incomingProviderKey = _providerKey(incoming);
+  if (localProviderKey == null || incomingProviderKey == null ||
+      localProviderKey != incomingProviderKey) {
+    return null;
+  }
+
+  final localRaw = local[localProviderKey];
+  final incomingRaw = incoming[incomingProviderKey];
   if ((localRaw != null && localRaw is! Map) ||
       (incomingRaw != null && incomingRaw is! Map)) {
     return null;
@@ -131,14 +138,7 @@ ServerProviderConfigMerge? mergeServerProviderConfig({
   }
 
   final merged = Map<String, dynamic>.from(local);
-  for (final entry in incoming.entries) {
-    if (entry.key != 'providers' && !merged.containsKey(entry.key)) {
-      merged[entry.key] = entry.value;
-    }
-  }
-  if (incoming.containsKey('providers') || local.containsKey('providers')) {
-    merged['providers'] = providers;
-  }
+  merged[localProviderKey] = providers;
   final changed = !_sameJsonValue(local, merged);
   return ServerProviderConfigMerge(
     bytes: changed
@@ -162,6 +162,15 @@ bool serverFileHasConflict(ServerFile current, ServerFile backup) {
     backup: backup,
   );
   return providerMerge == null || providerMerge.conflicts > 0;
+}
+
+String? _providerKey(Map<String, dynamic> config) {
+  if (config.containsKey('providers') && config.containsKey('provider')) {
+    return null;
+  }
+  if (config.containsKey('providers')) return 'providers';
+  if (config.containsKey('provider')) return 'provider';
+  return null;
 }
 
 bool _sameJsonValue(Object? left, Object? right) {

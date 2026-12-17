@@ -2,7 +2,7 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
-## 4.0.1+64 — 2026-12-17
+## 4.0.1+64 — 2026-12-18
 
   * **Restore provider configurations by merging provider IDs.** New providers
     from a backup are added without replacing the configuration already on the
@@ -11,7 +11,7 @@ This project is in public alpha. Use the latest official release unless you are 
     intact. This also prevents a successful key-file restore from leaving the
     provider definitions behind.
 
-## 4.0.0+63 — 2026-12-18
+## 4.0.0+63 — 2026-12-17
 
   * **Version 4.0.** Preview and official builds now share one 4.0 version
     line. This release merges every pending feature branch: full-screen chat

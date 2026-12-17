@@ -249,6 +249,39 @@ void main() {
       expect(merged.changed, isTrue);
     });
 
+    test('does not merge backup-only top-level settings', () async {
+      final local = ServerFile(
+        path: configPath,
+        bytes: bytes(jsonEncode({
+          'providers': {
+            'local': {'name': 'Local'},
+          },
+          'model': 'local/model',
+        })),
+      );
+      final backup = ServerFile(
+        path: configPath,
+        bytes: bytes(jsonEncode({
+          'providers': {
+            'archive': {'name': 'Archive'},
+          },
+          'mcp': {
+            'archive-server': {'type': 'remote'},
+          },
+          'model': 'archive/model',
+        })),
+      );
+
+      final merged = mergeServerProviderConfig(
+        current: local,
+        backup: backup,
+      );
+      final config = jsonDecode(utf8.decode(merged!.bytes)) as Map;
+      expect(config.containsKey('mcp'), isFalse);
+      expect(config['model'], 'local/model');
+      expect((config['providers'] as Map).keys, containsAll(['local', 'archive']));
+    });
+
     test('only colliding provider definitions require a choice', () async {
       final local = ServerFile(
         path: configPath,
@@ -290,6 +323,70 @@ void main() {
       final backupConfig = jsonDecode(utf8.decode(useBackup!.bytes)) as Map;
       expect((backupConfig['providers'] as Map)['shared']['name'], 'Archive');
       expect((backupConfig['providers'] as Map).keys, contains('local-only'));
+    });
+
+    test('supports the v1 singular provider key', () async {
+      final local = ServerFile(
+        path: configPath,
+        bytes: bytes(jsonEncode({
+          'provider': {
+            'local': {'npm': '@ai-sdk/openai'},
+          },
+        })),
+      );
+      final backup = ServerFile(
+        path: configPath,
+        bytes: bytes(jsonEncode({
+          'provider': {
+            'archive': {'npm': '@ai-sdk/anthropic'},
+          },
+        })),
+      );
+
+      final merged = mergeServerProviderConfig(
+        current: local,
+        backup: backup,
+      );
+      expect(merged, isNotNull);
+      final config = jsonDecode(utf8.decode(merged!.bytes)) as Map;
+      expect((config['provider'] as Map).keys, containsAll(['local', 'archive']));
+    });
+
+    test('rejects JSONC, malformed JSON and non-map provider fields', () async {
+      final cases = [
+        '{providers:{}}',
+        '{"providers":',
+        '{"providers":[]}',
+      ];
+      for (final raw in cases) {
+        final merge = mergeServerProviderConfig(
+          current: ServerFile(path: configPath, bytes: bytes(raw)),
+          backup: ServerFile(
+            path: configPath,
+            bytes: bytes('{"providers":{}}'),
+          ),
+        );
+        expect(merge, isNull, reason: raw);
+      }
+    });
+
+    test('semantic JSON equality ignores formatting and key order', () async {
+      final local = ServerFile(
+        path: configPath,
+        bytes: bytes('{\n  "providers": {"a": {"name": "A"}},\n  "mcp": {}\n}'),
+      );
+      final backup = ServerFile(
+        path: configPath,
+        bytes: bytes('{"mcp":{},"providers":{"a":{"name":"A"}}}'),
+      );
+
+      final merged = mergeServerProviderConfig(
+        current: local,
+        backup: backup,
+      );
+      expect(merged, isNotNull);
+      expect(merged!.changed, isFalse);
+      expect(identical(merged.bytes, local.bytes), isTrue);
     });
 
     test('a path outside the allowlist is damaged, not imported', () async {
@@ -569,7 +666,8 @@ void main() {
         final providers = saved['providers'] as Map;
         expect(providers['shared']['name'], 'Local');
         expect(providers.keys, containsAll(['local-only', 'archive-only']));
-        expect(restore.serverFilesKept, 1);
+        expect(restore.serverFilesKept, 0);
+        expect(restore.serverProviderConflictsKept, 1);
         expect(restore.serverFilesWritten, 1);
         restore.dispose();
       },

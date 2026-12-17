@@ -498,8 +498,8 @@ class BackupPage extends StatelessWidget {
           if (restore.serverFilesWritten > 0)
             _text(
               context,
-              '${restore.serverFilesWritten} provider files',
-              '${restore.serverFilesWritten} 个供应商文件',
+              '${restore.serverFilesWritten} provider files updated',
+              '${restore.serverFilesWritten} 个供应商文件已更新',
             ),
           if (restore.chatsImported > 0)
             _text(
@@ -997,8 +997,8 @@ class _RestoreSection extends StatelessWidget {
       subtitle: providerFiles
           ? _text(
               context,
-              'New provider IDs are merged. Choose which definition to keep for conflicts; other local settings are preserved.',
-              '新的供应商 ID 会自动合并；同一 ID 冲突时选择保留哪一方，本机其他设置不受影响。',
+              'New provider IDs are merged per file. Choose which definition to keep for conflicts; all existing local settings are preserved.',
+              '供应商 ID 会按文件逐项合并；同一冲突可选择保留哪一方，现有本机设置均保持不变。',
             )
           : _text(
               context,

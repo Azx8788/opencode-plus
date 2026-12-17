@@ -124,6 +124,8 @@ class RestoreController extends ChangeNotifier {
   int serverFilesWritten = 0;
   int serverFilesUnchanged = 0;
   int serverFilesKept = 0;
+  /// Provider definitions kept local while their config file was still merged.
+  int serverProviderConflictsKept = 0;
   final Set<RestorePart> restoredParts = {};
   final Map<RestorePart, String> restoreErrors = {};
   final List<String> restoreWarnings = [];
@@ -256,6 +258,7 @@ class RestoreController extends ChangeNotifier {
     serverFilesWritten = 0;
     serverFilesUnchanged = 0;
     serverFilesKept = 0;
+    serverProviderConflictsKept = 0;
     currentServerFiles = const {};
     settingConflictChoices.clear();
     secretConflictChoices.clear();
@@ -427,6 +430,7 @@ class RestoreController extends ChangeNotifier {
     serverFilesWritten = 0;
     serverFilesUnchanged = 0;
     serverFilesKept = 0;
+    serverProviderConflictsKept = 0;
     _applying = true;
     _changed();
     try {
@@ -672,7 +676,9 @@ class RestoreController extends ChangeNotifier {
               serverFileConflictChoices[file.path] == null) {
             throw StateError('Unresolved provider definition conflict');
           }
-          if (providerMerge.keptConflicts > 0) serverFilesKept++;
+          if (providerMerge.keptConflicts > 0) {
+            serverProviderConflictsKept += providerMerge.keptConflicts;
+          }
           if (!providerMerge.changed) {
             serverFilesUnchanged++;
             continue;
