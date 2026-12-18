@@ -48,7 +48,7 @@ const paseoServerCapabilities = ServerCapabilities(
   webSearch: false,
   sessionShare: false,
   sessionArchive: true,
-  sessionDelete: false,
+  sessionDelete: true,
   sessionTodos: false,
   messageDelete: false,
   workspaceSymbols: false,
@@ -74,7 +74,7 @@ const paseoServerCapabilities = ServerCapabilities(
 );
 
 /// The runtime a conversation uses when the composer names no model.
-const paseoDefaultProvider = 'claude';
+const paseoDefaultProvider = 'codex';
 
 /// How long [PaseoGateway] waits for a starting daemon to finish listing its
 /// runtimes' models. Overridable so tests do not sleep.

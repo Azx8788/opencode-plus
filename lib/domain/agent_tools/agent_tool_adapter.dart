@@ -33,18 +33,18 @@ final class PhoneTool {
 /// transcript and permission requests. Taken from captured runtime fixtures,
 /// never guessed.
 enum McpToolNaming {
-  /// `mcp__oc-ui__show` (Claude Code).
-  mcpPrefixed,
-
   /// `oc-ui_show` (OpenCode 2).
   serverUnderscore,
+
+  /// `oc-ui.show` (Codex app-server MCP tool calls).
+  serverDot,
 }
 
 /// Where and how an agent keeps its MCP server list. The installer has one
 /// writer per format; a new format needs a new writer and its tests.
 enum McpConfigFormat {
-  /// `claude mcp add --scope user` in the profile's CLAUDE_CONFIG_DIR.
-  claudeCli,
+  /// Codex: `codex mcp add/remove` in the profile's CODEX_HOME.
+  codexCli,
 
   /// OpenCode 2: `mcp.servers.<name>` in its isolated config directory.
   openCodeV2,
@@ -62,10 +62,7 @@ enum AgentRunUser {
 
 /// How an agent's own multi-question tool expects its answers keyed.
 enum NativeAnswerKeys {
-  /// By the question text (Claude Code's AskUserQuestion).
-  questionText,
-
-  /// By the prompt header (Pi and Oh My Pi's ask_user).
+  /// By the prompt header (Codex request_user_input).
   header,
 }
 
@@ -117,11 +114,11 @@ final class AgentToolAdapter {
   final NativeAnswerKeys? answerKeys;
 
   /// The agent's own question tool, when its requests name one
-  /// ("AskUserQuestion"); null accepts the agent's question requests as sent.
+  /// ("request_user_input"); null accepts the agent's question requests as sent.
   final String? questionToolName;
 
-  /// The agent's plan-approval tool ("ExitPlanMode"); null when the agent
-  /// has none the app answers.
+  /// The agent's plan-approval tool; null when the agent has none the app
+  /// answers.
   final String? planToolName;
 
   /// True when the app answers this agent's own questions with its sheet.
@@ -135,8 +132,8 @@ final class AgentToolAdapter {
 
   /// The name this agent gives [tool] of [phoneTool]; null without MCP.
   String? toolName(PhoneTool phoneTool, String tool) => switch (naming) {
-    McpToolNaming.mcpPrefixed => 'mcp__${phoneTool.server}__$tool',
     McpToolNaming.serverUnderscore => '${phoneTool.server}_$tool',
+    McpToolNaming.serverDot => '${phoneTool.server}.$tool',
     null => null,
   };
 
@@ -150,17 +147,16 @@ final class AgentToolAdapter {
   /// Explicit, user-reviewed memory proposals over the same MCP transport.
   String? get memoryWriteName => toolName(PhoneTool.cards, 'memory_write');
 
-  static const claude = AgentToolAdapter._(
-    id: 'claude',
-    displayName: 'Claude Code',
-    paseoProvider: 'claude',
-    naming: McpToolNaming.mcpPrefixed,
-    config: McpConfigFormat.claudeCli,
-    cardsQualified: true,
-    preAllowsCards: true,
-    answerKeys: NativeAnswerKeys.questionText,
-    questionToolName: 'AskUserQuestion',
-    planToolName: 'ExitPlanMode',
+  static const codex = AgentToolAdapter._(
+    id: 'codex',
+    displayName: 'Codex',
+    paseoProvider: 'codex',
+    naming: McpToolNaming.serverDot,
+    config: McpConfigFormat.codexCli,
+    cardsQualified: false,
+    preAllowsCards: false,
+    answerKeys: NativeAnswerKeys.header,
+    questionToolName: 'request_user_input',
   );
 
   static const openCode2 = AgentToolAdapter._(
@@ -169,25 +165,13 @@ final class AgentToolAdapter {
     naming: McpToolNaming.serverUnderscore,
     config: McpConfigFormat.openCodeV2,
     runsAs: AgentRunUser.root,
+    cardsQualified: false,
+    preAllowsCards: false,
+    planToolName: null,
   );
 
-  /// Pi: no MCP; its ask_user questions are answered by header.
-  static const pi = AgentToolAdapter._(
-    id: 'pi',
-    displayName: 'Pi',
-    paseoProvider: 'pi',
-    answerKeys: NativeAnswerKeys.header,
-  );
-
-  static const ohMyPi = AgentToolAdapter._(
-    id: 'omp',
-    displayName: 'Oh My Pi',
-    paseoProvider: 'omp',
-    answerKeys: NativeAnswerKeys.header,
-  );
-
-  /// Agents the phone tools can be registered for (former enum values).
-  static const List<AgentToolAdapter> values = [claude, openCode2];
+  /// Agents the phone tools can be registered for.
+  static const List<AgentToolAdapter> values = [codex, openCode2];
 
   @override
   String toString() => 'AgentToolAdapter($id)';
@@ -196,10 +180,8 @@ final class AgentToolAdapter {
 /// The registry every caller asks; no other file names an agent.
 abstract final class AgentToolAdapters {
   static const List<AgentToolAdapter> all = [
-    AgentToolAdapter.claude,
+    AgentToolAdapter.codex,
     AgentToolAdapter.openCode2,
-    AgentToolAdapter.pi,
-    AgentToolAdapter.ohMyPi,
   ];
 
   /// Agents the app registers phone tools for.

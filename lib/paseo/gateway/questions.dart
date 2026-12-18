@@ -128,7 +128,7 @@ extension _PaseoQuestions on PaseoGateway {
         ]) {
           if (value[flag] != null && value[flag] is! bool) return null;
         }
-        final key = keysBy == NativeAnswerKeys.questionText ? question : header;
+        final key = header;
         if (keys.contains(key)) return null;
         keys.add(key);
         final options = <Map<String, String>>[];

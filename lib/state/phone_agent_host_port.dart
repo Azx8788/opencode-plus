@@ -69,10 +69,6 @@ abstract interface class PhoneAgentIdleHostPort {
   });
 }
 
-abstract interface class PhoneAgentRecoveryPort {
-  Future<AgentPhoneCheckResult> usePreviousVersion(String agentId);
-}
-
 abstract interface class PhoneAgentRemovalPort {
   Future<AgentRemovalResult> removeAgent(String agentId);
 }
@@ -85,14 +81,10 @@ final class BuiltinPhoneAgentHostPort
         PhoneAgentDaemonHealthPort,
         PhoneAgentDiagnosticsPort,
         PhoneAgentRemovalPort,
-        PhoneAgentRecoveryPort,
         PhoneAgentIdleHostPort,
         PhoneAgentGuardedStartPort {
   BuiltinPhoneAgentHostPort(this._host);
   final BuiltinPhoneAgents _host;
-  @override
-  Future<AgentPhoneCheckResult> usePreviousVersion(String agentId) =>
-      _host.usePreviousVersion(agentId);
   @override
   Future<void> startWhileCurrent({required bool Function() stillCurrent}) =>
       _host.start(stillCurrent: stillCurrent);

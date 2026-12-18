@@ -46,10 +46,15 @@ final class AgentAuthorizationUrl {
         uri.scheme != 'https' ||
         uri.userInfo.isNotEmpty ||
         uri.hasPort ||
-        uri.fragment.isNotEmpty ||
-        agentId != 'claude' ||
-        uri.host != 'claude.com' ||
-        uri.path != '/cai/oauth/authorize') {
+        uri.fragment.isNotEmpty) {
+      throw const AgentSignInException(AgentSignInFailure.invalidChallenge);
+    }
+    final trusted = switch (agentId) {
+      'codex' =>
+        uri.host == 'auth.openai.com' && uri.path == '/codex/device',
+      _ => false,
+    };
+    if (!trusted) {
       throw const AgentSignInException(AgentSignInFailure.invalidChallenge);
     }
     return AgentAuthorizationUrl._(uri);

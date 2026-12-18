@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import '../../domain/agent_catalog.dart';
 import '../../domain/genui/gen_ui_status.dart';
-import '../../paseo/tested_versions.dart';
 import 'gen_ui_server.dart';
 import 'paseo_scripts.dart';
 
@@ -39,20 +38,20 @@ String _genUiManagedScript({
     throw ArgumentError('${agent.id} has no MCP registration yet');
   }
   // The installer's writers are keyed by config format, not by agent.
-  final claude = format == McpConfigFormat.claudeCli;
-  if (claude != (agent.runsAs == AgentRunUser.agentUser)) {
+  final agentUser = format == McpConfigFormat.codexCli;
+  if (agentUser != (agent.runsAs == AgentRunUser.agentUser)) {
     throw ArgumentError('${agent.id}: format and run user disagree');
   }
-  final claudeVersion = AgentCatalog.builtIn.byId('claude')!.recipe!.version;
+  final codexVersion = AgentCatalog.builtIn.byId('codex')!.recipe!.version;
   final home = '/home/oc/.oc-profiles/$profileId';
-  final directory = claude ? '$home/.oc-genui' : '/root/.oc-genui/${agent.id}';
+  final directory = agentUser ? '$home/.oc-genui' : '/root/.oc-genui/${agent.id}';
   final config = switch (format) {
-    McpConfigFormat.claudeCli => '$home/claude/.claude.json',
+    McpConfigFormat.codexCli => '$home/codex/config.toml',
     McpConfigFormat.openCodeV2 =>
       '/root/.oc-opencode2/config/opencode/opencode.json',
   };
   final kind = switch (format) {
-    McpConfigFormat.claudeCli => 'claude',
+    McpConfigFormat.codexCli => 'codex',
     McpConfigFormat.openCodeV2 => 'openCode2',
   };
   final data = base64.encode(
@@ -62,20 +61,16 @@ String _genUiManagedScript({
         'kind': kind,
         'enable': enabled,
         'verify': verify,
-        'claudeVersion': claudeVersion,
+        'codexVersion': codexVersion,
         'nodeVersion': PaseoPhoneScripts.nodeVersion,
         // Transport qualification is version-specific, not inherited by a
         // future catalog update. Refresh these only with new runtime evidence.
-        'qualifiedPins':
-            claudeCodeSupports(claudeVersion) &&
-            paseoSupports(PaseoPhoneScripts.version) &&
-            PaseoPhoneScripts.nodeVersion == 'v24.22.2',
+        'qualifiedPins': false,
         'home': home,
         'directory': directory,
         'config': config,
-        'cli':
-            '/home/oc/.local/share/oc-agents/claude/$claudeVersion/payload/claude',
-        'node': claude ? '/home/oc/.local/node/bin/node' : '/usr/bin/node',
+        'cli': '/home/oc/.local/share/oc-agents/codex/$codexVersion/launch',
+        'node': agentUser ? '/home/oc/.local/node/bin/node' : '/usr/bin/node',
         'helper': genUiServerScript(enabledMarkerPath: '$directory/enabled'),
       }),
     ),
@@ -92,11 +87,12 @@ OC_GENUI_SETUP
 }
 
 const _installer = r'''
-import os, sys, json, re, stat, base64, pathlib, tempfile, hashlib, fcntl, subprocess
+import os, sys, json, stat, base64, pathlib, tempfile, hashlib, fcntl, subprocess
 class SetupError(Exception):
     def __init__(self, code): self.code = code
 
 def fail(code): raise SetupError(code)
+
 def safe(path, directory=False, create=False):
     path = pathlib.Path(path)
     for part in [*reversed(path.parents), path]:
@@ -150,59 +146,62 @@ def save_json(path, value):
 def remove(path):
     if safe(path): os.unlink(path)
 
-def slot(config, kind, create=False):
-    key = 'mcpServers' if kind == 'claude' else 'mcp'
-    if key not in config:
+def run_cli(args, environment, capture=False):
+    if not safe(args[0]) or not os.access(args[0], os.X_OK):
+        return (False, b'') if capture else False
+    try:
+        result = subprocess.run(args, env=environment, stdin=subprocess.DEVNULL,
+          stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL, timeout=30)
+    except Exception:
+        return (False, b'') if capture else False
+    if capture:
+        return result.returncode == 0, result.stdout if len(result.stdout) <= 65536 else b''
+    return result.returncode == 0
+
+def codex_env(d, config_parent):
+    return dict(os.environ, HOME=d['home'], CODEX_HOME=config_parent)
+
+def codex_expected(d, helper):
+    return {'type': 'stdio', 'command': d['node'], 'args': [helper]}
+
+def codex_get(d, environment):
+    ok, output = run_cli([d['cli'], 'mcp', 'get', '--json', 'oc-ui'], environment, capture=True)
+    if not ok: return None
+    try: value = json.loads(output)
+    except Exception: fail(21)
+    transport = value.get('transport') if isinstance(value, dict) else None
+    if not isinstance(transport, dict): fail(21)
+    command = transport.get('command')
+    args = transport.get('args')
+    if not isinstance(command, str) or not isinstance(args, list) or any(not isinstance(x, str) for x in args):
+        fail(21)
+    return {'type': 'stdio', 'command': command, 'args': args}
+
+def codex_mutate(d, environment, args):
+    return run_cli([d['cli'], 'mcp'] + args, environment)
+
+def verify_codex(d, helper, config_parent, environment):
+    if not safe(d['cli']) or not os.access(d['cli'], os.X_OK): fail(20)
+    if not safe(d['node']) or not os.access(d['node'], os.X_OK): fail(20)
+    ok, output = run_cli([d['cli'], '--version'], environment, capture=True)
+    if not ok or d['codexVersion'].encode() not in output: fail(24)
+    ok, output = run_cli([d['node'], '--version'], environment, capture=True)
+    if not ok or output.decode('utf-8', 'replace').strip() != d['nodeVersion']: fail(24)
+    if codex_get(d, environment) != codex_expected(d, helper): fail(24)
+
+def slot(config, create=False):
+    if 'mcp' not in config:
         if not create: return {}
-        config[key] = {}
-    result = config[key]
+        config['mcp'] = {}
+    result = config['mcp']
     if not isinstance(result, dict): fail(21)
-    if kind == 'openCode2':
-        if 'servers' not in result:
-            if not create: return {}
-            result['servers'] = {}
-        result = result['servers']
-        if not isinstance(result, dict): fail(21)
+    if 'servers' not in result:
+        if not create: return {}
+        result['servers'] = {}
+    result = result['servers']
+    if not isinstance(result, dict): fail(21)
     return result
-
-# Only this display-only tool is permitted, never the whole MCP server.
-SHOW_PERMISSION = 'mcp__oc-ui__show'
-
-def show_permissions(settings, create=False):
-    if 'permissions' not in settings:
-        if not create: return []
-        settings['permissions'] = {}
-    permissions = settings['permissions']
-    if not isinstance(permissions, dict): fail(21)
-    if 'allow' not in permissions:
-        if not create: return []
-        permissions['allow'] = []
-    allowed = permissions['allow']
-    if not isinstance(allowed, list) or any(not isinstance(x, str) for x in allowed): fail(21)
-    return allowed
-
-def allow_show(path):
-    # Re-read immediately before writing to preserve unrelated CLI/user edits.
-    settings = read_json(path)
-    allowed = show_permissions(settings, True)
-    if SHOW_PERMISSION in allowed: return False
-    allowed.append(SHOW_PERMISSION)
-    save_json(path, settings)
-    return True
-
-def remove_show(path):
-    settings = read_json(path)
-    allowed = show_permissions(settings)
-    if SHOW_PERMISSION not in allowed: return
-    settings['permissions']['allow'] = [x for x in allowed if x != SHOW_PERMISSION]
-    if not settings['permissions']['allow']: settings['permissions'].pop('allow')
-    if not settings['permissions']: settings.pop('permissions')
-    save_json(path, settings)
-
-# Fixed app-owned candidate paths: the built-in setup installs the first;
-# distro-based installations may already provide the second. Never search
-# PATH or follow /usr/local/bin/node into agent-controlled locations.
-ROOT_NODES = ('/opt/node/bin/node', '/usr/bin/node')
 
 def root_owned(path):
     # Check existing ancestors before creating anything below them. Together
@@ -234,59 +233,24 @@ def root_node(manifest, helper):
         return candidate
     fail(20)
 
-def cli(args, environment):
-    if not safe(args[0]) or not os.access(args[0], os.X_OK): return False
-    try:
-        return subprocess.run(args, env=environment, stdin=subprocess.DEVNULL,
-          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30).returncode == 0
-    except Exception: return False
-
-def verify_claude(d, helper, config_parent):
-    if not d['qualifiedPins']: fail(24)
-    if not safe(d['cli']) or not safe(d['node']): fail(20)
-    env = dict(os.environ, HOME=d['home'], CLAUDE_CONFIG_DIR=config_parent,
-      NO_COLOR='1', FORCE_COLOR='0', TERM='dumb')
-    def output(args, data=None):
-        try:
-            result = subprocess.run(args, env=env, input=data, stdin=None if data is not None else subprocess.DEVNULL,
-              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
-        except Exception: fail(24)
-        if result.returncode != 0 or len(result.stdout) > 65536: fail(24)
-        return result.stdout
-    version = output([d['cli'], '--version']).decode('utf-8').strip().split(' ')[0]
-    if version != d['claudeVersion']: fail(24)
-    if output([d['node'], '--version']).decode('utf-8').strip() != d['nodeVersion']: fail(24)
-    # Only start the owned helper. `claude mcp list` would also launch
-    # unrelated servers from user config. The pinned CLI's registration
-    # semantics are qualified separately against a real fresh Claude session.
-    requests = [
-      {'jsonrpc':'2.0','id':1,'method':'initialize','params':{
-        'protocolVersion':'2024-11-05','capabilities':{},
-        'clientInfo':{'name':'oc-ui-check','version':'1'}}},
-      {'jsonrpc':'2.0','method':'notifications/initialized'},
-      {'jsonrpc':'2.0','id':2,'method':'tools/list','params':{}}]
-    payload = ('\n'.join(json.dumps(x, separators=(',',':')) for x in requests) + '\n').encode()
-    try:
-        responses = [json.loads(x) for x in output([d['node'], helper], payload).splitlines()]
-        if len(responses) != 2 or responses[0].get('id') != 1 or responses[1].get('id') != 2: fail(24)
-        tools = responses[1]['result']['tools']
-        if len(tools) != 3 or {t.get('name') for t in tools} != {'show', 'find_connectors', 'memory_write'}: fail(24)
-        if any(not isinstance(t.get('inputSchema'), dict) for t in tools): fail(24)
-    except SetupError: raise
-    except Exception: fail(24)
+# Fixed app-owned candidate paths: the built-in setup installs the first;
+# distro-based installations may already provide the second. Never search
+# PATH or follow /usr/local/bin/node into agent-controlled locations.
+ROOT_NODES = ('/opt/node/bin/node', '/usr/bin/node')
 
 def main():
     d = json.loads(base64.b64decode(sys.argv[1]))
     kind, owner = d['kind'], d['profile']
-    claude = kind == 'claude'
-    if os.getuid() != (1000 if claude else 0): fail(22)
-    if d['verify'] and not claude: fail(24)
+    agent_user = kind == 'codex'
+    if kind not in ('codex', 'openCode2'): fail(22)
+    if os.getuid() != (1000 if agent_user else 0): fail(22)
+    if d['verify'] and not agent_user: fail(24)
     directory, config_path = d['directory'], d['config']
     if not d['enable'] and not safe(directory, directory=True): sys.exit(11)
-    if not claude: root_owned(directory)
+    if not agent_user: root_owned(directory)
     if not safe(directory, directory=True, create=not d['verify']): fail(20)
     lock_path = directory + '/lock'
-    if not claude: root_owned(lock_path)
+    if not agent_user: root_owned(lock_path)
     safe(lock_path)
     lock = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -294,36 +258,41 @@ def main():
     marker, helper = directory + '/enabled', directory + '/server.cjs'
     manifest_path = directory + '/owners.json'
     for path in [marker, helper, manifest_path]:
-        if not claude: root_owned(path)
+        if not agent_user: root_owned(path)
         safe(path)
     manifest = read_json(manifest_path)
     if not d['enable'] and not manifest: sys.exit(11)
     config_parent = str(pathlib.Path(config_path).parent)
-    if not claude: root_owned(config_path)
+    if not agent_user: root_owned(config_path)
     if not safe(config_parent, directory=True, create=not d['verify']): fail(20)
-    if not claude and os.path.lexists(config_path + 'c'):
-        # Do not overwrite a user-managed config overlay.
-        fail(21)
-    current = read_json(config_path)
-    settings_path = config_parent + '/settings.json'
-    show_allowed = claude and d['enable'] and SHOW_PERMISSION in show_permissions(read_json(settings_path))
+    if agent_user:
+        environment = codex_env(d, config_parent)
+        if os.path.lexists(config_path) and not safe(config_path): fail(22)
+        existing = codex_get(d, environment) if os.path.lexists(config_path) else None
+    else:
+        if os.path.lexists(config_path + 'c'):
+            # Do not overwrite a user-managed config overlay.
+            fail(21)
+        current = read_json(config_path)
+        existing = slot(current).get('oc-ui')
     owned = bool(manifest)
-    if not claude: d['node'] = root_node(manifest, helper)
-    expected = ({'type':'stdio','command':d['node'],'args':[helper],'env':{}}
-      if claude else {'type':'local','command':[d['node'], helper],
-      'disabled':False,'codemode':False})
-    existing = slot(current, kind).get('oc-ui')
+    if not agent_user: d['node'] = root_node(manifest, helper)
+    expected = (codex_expected(d, helper) if agent_user else
+      {'type':'local','command':[d['node'], helper],'disabled':False,'codemode':False})
     helper_bytes = d['helper'].encode()
     if owned:
         keys = set(manifest)
-        if (keys not in ({'v','owners','entry','digest'},
-          {'v','owners','entry','digest','showPermissionAdded'} if claude else set())
+        # Older Claude manifests may still carry showPermissionAdded; it is
+        # inert after Claude was removed and is dropped on the next write.
+        allowed = ({'v','owners','entry','digest'},
+          {'v','owners','entry','digest','showPermissionAdded'})
+        if (keys not in allowed
           or manifest['v'] != 1
           or ('showPermissionAdded' in manifest and not isinstance(manifest['showPermissionAdded'], bool))
           or not isinstance(manifest['owners'], list)
           or any(not isinstance(x, str) for x in manifest['owners'])
           or manifest['entry'] != expected): fail(21)
-        if existing is not None and existing != manifest['entry']: fail(21)
+        if existing is not None and existing != expected: fail(21)
     else:
         # A pre-manifest interruption in an older installer can leave only
         # our exact current helper. Recover that narrow case; never adopt an
@@ -333,76 +302,67 @@ def main():
           or (orphan is not None and orphan != helper_bytes)): fail(21)
     owners = set(manifest.get('owners', []))
     if d['verify']:
-        if ((claude and not show_allowed) or not owned or owner not in owners or existing != expected
+        if (not owned or owner not in owners or existing != expected
           or read(marker) != b'enabled\n'
           or manifest['digest'] != hashlib.sha256(helper_bytes).hexdigest()
           or read(helper) != helper_bytes): fail(24)
-        verify_claude(d, helper, config_parent)
+        if agent_user: verify_codex(d, helper, config_parent, environment)
         sys.exit(0)
     if not d['enable']:
         if not owned: sys.exit(11)
         owners.discard(owner)
         if owners:
             manifest['owners'] = sorted(owners)
+            manifest.pop('showPermissionAdded', None)
             save_json(manifest_path, manifest)
             sys.exit(10)
         # Operational off is first, before CLI/config removal. Existing helper
         # processes then reject new calls even if the catalog remains loaded.
         remove(marker)
-        if claude:
-            if manifest.get('showPermissionAdded', False): remove_show(settings_path)
-            env = dict(os.environ, HOME=d['home'], CLAUDE_CONFIG_DIR=config_parent)
-            if existing is not None and not cli([d['cli'],
-              'mcp','remove','--scope','user','oc-ui'], env): fail(24)
-            if slot(read_json(config_path), kind).get('oc-ui') is not None: fail(24)
+        if agent_user:
+            if existing is not None and not codex_mutate(d, environment, ['remove', 'oc-ui']): fail(24)
+            if codex_get(d, environment) is not None: fail(24)
         else:
-            slot(current, kind, True).pop('oc-ui', None)
+            slot(current, True).pop('oc-ui', None)
             save_json(config_path, current)
         # Keep the inert script while already loaded clients may still refer
         # to it; profile deletion removes the private directory afterwards.
         manifest['owners'] = []
-        if claude: manifest['showPermissionAdded'] = False
+        manifest.pop('showPermissionAdded', None)
         save_json(manifest_path, manifest)
         sys.exit(10)
-    if claude:
-        if not safe(d['node']) or not os.access(d['node'], os.X_OK): fail(20)
-        # Invoke the catalog's pinned payload, not a mutable CLI launcher.
+    if agent_user:
         if not safe(d['cli']) or not os.access(d['cli'], os.X_OK): fail(20)
+        if not safe(d['node']) or not os.access(d['node'], os.X_OK): fail(20)
     else:
         root_executable(d['node'])
     new_manifest = {'v':1,'owners':sorted(owners | {owner}),
       'entry':expected,'digest':hashlib.sha256(helper_bytes).hexdigest()}
-    if claude:
-        # Persist ownership before adding the rule so interruption is repairable.
-        # A rule already present before our first install remains user-owned.
-        new_manifest['showPermissionAdded'] = manifest.get('showPermissionAdded', False) or not show_allowed
     old_manifest = read(manifest_path)
     old_helper = read(helper)
     old_marker = read(marker)
     if (owned and existing == expected and old_helper == helper_bytes
-      and manifest == new_manifest and old_marker == b'enabled\n'
-      and (not claude or show_allowed)):
+      and manifest == new_manifest and old_marker == b'enabled\n'):
         # Already installed. The caller still runs the independent readiness
         # verifier, without interrupting live helpers or rewriting files.
         sys.exit(0)
+    codex_added = False
     rollback_marker = old_marker if (owned and old_helper is not None
       and hashlib.sha256(old_helper).hexdigest() == manifest['digest']
       and old_marker == b'enabled\n') else None
-    permission_added = False
     try:
         remove(marker)
         # Establish ownership before replacing code, so every interrupted
         # update can be repaired even if its helper digest no longer matches.
         save_json(manifest_path, new_manifest)
         atomic(helper, helper_bytes)
-        if claude:
-            env = dict(os.environ, HOME=d['home'], CLAUDE_CONFIG_DIR=config_parent)
-            if existing is None and not cli([d['cli'],
-              'mcp','add','--scope','user','--transport','stdio','oc-ui','--',d['node'],helper], env): fail(24)
-            if slot(read_json(config_path), kind).get('oc-ui') != expected: fail(24)
-            permission_added = allow_show(settings_path)
+        if agent_user:
+            if existing is None:
+                if not codex_mutate(d, environment, ['add', 'oc-ui', '--', d['node'], helper]): fail(24)
+                codex_added = True
+            if codex_get(d, environment) != expected: fail(24)
         else:
-            slot(current, kind, True)['oc-ui'] = expected
+            slot(current, True)['oc-ui'] = expected
             save_json(config_path, current)
         # Protocol self-check has no agent payload and no credentials. A
         # persistent registration still does not establish runtime visibility.
@@ -410,7 +370,7 @@ def main():
         try:
             result = subprocess.run([d['node'], helper], input=initialize,
               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5,
-              env={'HOME':d['home'] if claude else '/root','PATH':'/usr/bin:/bin'})
+              env={'HOME':d['home'] if agent_user else '/root','PATH':'/usr/bin:/bin'})
             rows = result.stdout.splitlines()
             response = json.loads(rows[0]) if len(rows) == 1 and len(rows[0]) <= 65536 else {}
             if result.returncode != 0 or response.get('id') != 1 or 'result' not in response: fail(24)
@@ -421,13 +381,15 @@ def main():
         # Restore only the entry this attempt wrote, preserving other keys
         # if the CLI or another actor updated the config during this attempt.
         try:
-            if permission_added: remove_show(settings_path)
-            latest = read_json(config_path)
-            entries = slot(latest, kind, True)
-            if entries.get('oc-ui') == expected:
-                if existing is None: entries.pop('oc-ui', None)
-                else: entries['oc-ui'] = existing
-                save_json(config_path, latest)
+            if agent_user:
+                if codex_added: codex_mutate(d, environment, ['remove', 'oc-ui'])
+            else:
+                latest = read_json(config_path)
+                entries = slot(latest, True)
+                if entries.get('oc-ui') == expected:
+                    if existing is None: entries.pop('oc-ui', None)
+                    else: entries['oc-ui'] = existing
+                    save_json(config_path, latest)
             for path, previous in [(helper,old_helper),(manifest_path,old_manifest),(marker,rollback_marker)]:
                 if previous is None: remove(path)
                 else: atomic(path, previous)

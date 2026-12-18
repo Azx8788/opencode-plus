@@ -40694,24 +40694,6 @@ abstract class AppLocalizations {
   /// **'In a separate copy'**
   String get chatsNewSeparateCopy;
 
-  /// Agent persona: Claude Code's card line, at most 28 characters
-  ///
-  /// In en, this message translates to:
-  /// **'Careful with big changes'**
-  String get agentPersonaClaudeCodeStrength;
-
-  /// Agent persona: one sentence about Claude Code, for sheets and settings
-  ///
-  /// In en, this message translates to:
-  /// **'Plans before it edits; good for larger changes across files.'**
-  String get agentPersonaClaudeCodeAbout;
-
-  /// Agent persona: what a person needs to use Claude Code
-  ///
-  /// In en, this message translates to:
-  /// **'A Claude plan or an Anthropic key'**
-  String get agentPersonaClaudeCodeNeeds;
-
   /// Agent persona: Codex's card line, at most 28 characters
   ///
   /// In en, this message translates to:
@@ -40729,60 +40711,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A ChatGPT plan or an OpenAI key'**
   String get agentPersonaCodexNeeds;
-
-  /// Agent persona: Gemini's card line, at most 28 characters
-  ///
-  /// In en, this message translates to:
-  /// **'Reads a lot at once'**
-  String get agentPersonaGeminiStrength;
-
-  /// Agent persona: one sentence about Gemini, for sheets and settings
-  ///
-  /// In en, this message translates to:
-  /// **'Handles long files and wide questions well.'**
-  String get agentPersonaGeminiAbout;
-
-  /// Agent persona: what a person needs to use Gemini
-  ///
-  /// In en, this message translates to:
-  /// **'A Google account or a Gemini key'**
-  String get agentPersonaGeminiNeeds;
-
-  /// Agent persona: Kilo's card line, at most 28 characters
-  ///
-  /// In en, this message translates to:
-  /// **'Your choice of provider'**
-  String get agentPersonaKiloStrength;
-
-  /// Agent persona: one sentence about Kilo, for sheets and settings
-  ///
-  /// In en, this message translates to:
-  /// **'One agent that works with many model providers.'**
-  String get agentPersonaKiloAbout;
-
-  /// Agent persona: what a person needs to use Kilo
-  ///
-  /// In en, this message translates to:
-  /// **'A key from any supported provider'**
-  String get agentPersonaKiloNeeds;
-
-  /// Agent persona: Cline's card line, at most 28 characters
-  ///
-  /// In en, this message translates to:
-  /// **'Step by step, asks first'**
-  String get agentPersonaClineStrength;
-
-  /// Agent persona: one sentence about Cline, for sheets and settings
-  ///
-  /// In en, this message translates to:
-  /// **'Works in small steps and checks in with you.'**
-  String get agentPersonaClineAbout;
-
-  /// Agent persona: what a person needs to use Cline
-  ///
-  /// In en, this message translates to:
-  /// **'A key from any supported provider'**
-  String get agentPersonaClineNeeds;
 
   /// Agent persona: OpenCode's card line, at most 28 characters
   ///
@@ -40811,20 +40739,8 @@ abstract class AppLocalizations {
   /// Agent persona: maker line
   ///
   /// In en, this message translates to:
-  /// **'by Anthropic'**
-  String get agentMakerAnthropic;
-
-  /// Agent persona: maker line
-  ///
-  /// In en, this message translates to:
   /// **'by OpenAI'**
   String get agentMakerOpenAI;
-
-  /// Agent persona: maker line
-  ///
-  /// In en, this message translates to:
-  /// **'by Google'**
-  String get agentMakerGoogle;
 
   /// Agent persona: maker line
   ///

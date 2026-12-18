@@ -24238,15 +24238,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatsNewSeparateCopy => '在单独的副本中';
 
   @override
-  String get agentPersonaClaudeCodeStrength => '擅长大范围改动，谨慎稳妥';
-
-  @override
-  String get agentPersonaClaudeCodeAbout => '修改前先做计划；适合跨文件的大改动。';
-
-  @override
-  String get agentPersonaClaudeCodeNeeds => 'Claude 套餐或 Anthropic 密钥';
-
-  @override
   String get agentPersonaCodexStrength => '快速修改与审查';
 
   @override
@@ -24254,33 +24245,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentPersonaCodexNeeds => 'ChatGPT 套餐或 OpenAI 密钥';
-
-  @override
-  String get agentPersonaGeminiStrength => '一次能读很多内容';
-
-  @override
-  String get agentPersonaGeminiAbout => '擅长处理长文件和涉及面广的问题。';
-
-  @override
-  String get agentPersonaGeminiNeeds => 'Google 账号或 Gemini 密钥';
-
-  @override
-  String get agentPersonaKiloStrength => '供应商任你选';
-
-  @override
-  String get agentPersonaKiloAbout => '一个智能体，支持多家模型供应商。';
-
-  @override
-  String get agentPersonaKiloNeeds => '任一受支持供应商的密钥';
-
-  @override
-  String get agentPersonaClineStrength => '分步进行，先征询';
-
-  @override
-  String get agentPersonaClineAbout => '小步推进，并随时与你确认。';
-
-  @override
-  String get agentPersonaClineNeeds => '任一受支持供应商的密钥';
 
   @override
   String get agentPersonaOpenCodeStrength => '任意模型，包括免费的';
@@ -24295,13 +24259,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentPersonaOtherName => '其他智能体';
 
   @override
-  String get agentMakerAnthropic => 'Anthropic 出品';
-
-  @override
   String get agentMakerOpenAI => 'OpenAI 出品';
-
-  @override
-  String get agentMakerGoogle => 'Google 出品';
 
   @override
   String get agentMakerOpenSource => '开源';

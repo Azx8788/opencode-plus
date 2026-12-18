@@ -117,10 +117,8 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
         : null;
   }
 
-  /// Remove is offered only where the source says it can (never for Claude
-  /// Code, whose install and account this app does not manage).
-  bool _canRemove(String id) =>
-      id != 'claude' && (_removals?.canRemoveAgent(id) ?? false);
+  /// Remove is offered only where the source says it can.
+  bool _canRemove(String id) => _removals?.canRemoveAgent(id) ?? false;
 
   bool _isRemoving(String id) =>
       _removalPending || _removals?.removingAgentId == id;
@@ -415,7 +413,7 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
     }
   }
 
-  Future<void> _runCheck({bool previous = false}) async {
+  Future<void> _runCheck() async {
     final id = _agentId;
     if (id == null || _checking) return;
     setState(() {
@@ -425,12 +423,7 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
     });
     final AgentPhoneCheckResult result;
     try {
-      final agents = _agents;
-      result = previous && agents is PhoneAgentRecoverySource
-          ? await (agents as PhoneAgentRecoverySource).usePreviousAgentVersion(
-              id,
-            )
-          : await agents.runAgentPhoneCheck(id);
+      result = await _agents.runAgentPhoneCheck(id);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -480,8 +473,8 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
     }
   }
 
-  /// Claude's own sign-in on a terminal: the person signs in on Anthropic's
-  /// page and gives any code to Claude itself, never to this app.
+  /// The agent's own sign-in on a terminal: Codex's device sign-in prints a
+  /// page and one-time code, which the person completes on its own page.
   Future<void> _openSignIn() async {
     final id = _agentId;
     if (id == null) return;
@@ -920,9 +913,6 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
     final failed = _check != null && !_check!.passed;
     final needsSignIn = _check?.failure == AgentHostFailure.needsSignIn;
     final helperUpdate = _check?.failure == AgentHostFailure.helperVersion;
-    final previous = failed && _agents is PhoneAgentRecoverySource
-        ? _check?.previousVersion
-        : null;
     final progress = _agents.agentSetupProgress;
     final reason = _row(_agentId)?.checkRequiredReason;
     return KitSheet(
@@ -944,13 +934,6 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
                   : () => unawaited(_runCheck()),
             )
           : null,
-      secondary: previous == null
-          ? null
-          : KitAction(
-              key: const ValueKey('agents-check-previous'),
-              label: l10n.agentsCheckPrevious,
-              onPressed: () => unawaited(_runCheck(previous: true)),
-            ),
       tertiary: _checking ? const [] : _removeAction(_agentId ?? ''),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -971,15 +954,6 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
                 ? progress
                 : null,
           ),
-          if (previous != null)
-            Padding(
-              padding: EdgeInsets.only(top: KitTokens.of(context).space3),
-              child: KitText(
-                l10n.agentsCheckPreviousNote(KitBidi.ltr(previous)),
-                role: KitTextRole.secondary,
-                tone: KitTextTone.secondary,
-              ),
-            ),
           _noticeLine(context),
         ],
       ),
@@ -1071,9 +1045,7 @@ class _AgentSheetState extends ConsumerState<AgentSheet> {
     } else if (checking) {
       body = l10n.agentsSignInChecking;
     } else {
-      body = id == 'claude'
-          ? l10n.agentsSignInIntro(name)
-          : l10n.agentsSignInIntroOther(name);
+      body = l10n.agentsSignInIntroOther(name);
     }
 
     return KitSheet(

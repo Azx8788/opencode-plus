@@ -47,7 +47,7 @@ class LocalTerminal private constructor(private val context: Context) {
         val confined: Boolean,
         private val fd: Int,
         private val pty: ParcelFileDescriptor,
-        /** Set for an agent sign-in: where Claude's page request lands. */
+        /** Set for an agent sign-in: where the sign-in page request lands. */
         private val openRequest: java.io.File? = null,
     ) {
         private val lock = Object()
@@ -106,7 +106,7 @@ class LocalTerminal private constructor(private val context: Context) {
         }
 
         /**
-         * Claude asked the system to open its sign-in page: hand the address
+         * The agent asked the system to open its sign-in page: hand the address
          * to the screen, which checks it and opens the browser.
          */
         private fun watchOpenRequests(file: java.io.File) {
@@ -218,7 +218,7 @@ class LocalTerminal private constructor(private val context: Context) {
 
     /**
      * Starts `bash -l` in Ubuntu on a new PTY of [rows] x [cols], or, for
-     * [signInProfile], Claude's own sign-in for that profile's agent account.
+     * [signInProfile], the agent's own sign-in for that profile's agent account.
      */
     fun start(rows: Int, cols: Int, signInProfile: String? = null, signInProgram: List<String>? = null): Session {
         val linux = BuiltinLinux.get(context)
@@ -226,7 +226,7 @@ class LocalTerminal private constructor(private val context: Context) {
             synchronized(this) {
                 check(linux.installed) { "Ubuntu is not installed in the app yet" }
                 val signIn = signInProfile?.let {
-                    linux.agentSignInCommand(it, signInProgram ?: listOf("claude", "auth", "login", "--claudeai"))
+                    linux.agentSignInCommand(it, signInProgram ?: listOf("codex", "login", "--device-auth"))
                 }
                 val argv = signIn?.first ?: linux.prootCommand(listOf("/bin/bash", "-l"))
                 val env = (System.getenv() + linux.prootEnvironment())

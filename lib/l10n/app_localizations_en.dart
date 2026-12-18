@@ -25755,16 +25755,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatsNewSeparateCopy => 'In a separate copy';
 
   @override
-  String get agentPersonaClaudeCodeStrength => 'Careful with big changes';
-
-  @override
-  String get agentPersonaClaudeCodeAbout =>
-      'Plans before it edits; good for larger changes across files.';
-
-  @override
-  String get agentPersonaClaudeCodeNeeds => 'A Claude plan or an Anthropic key';
-
-  @override
   String get agentPersonaCodexStrength => 'Fast edits and reviews';
 
   @override
@@ -25773,36 +25763,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentPersonaCodexNeeds => 'A ChatGPT plan or an OpenAI key';
-
-  @override
-  String get agentPersonaGeminiStrength => 'Reads a lot at once';
-
-  @override
-  String get agentPersonaGeminiAbout =>
-      'Handles long files and wide questions well.';
-
-  @override
-  String get agentPersonaGeminiNeeds => 'A Google account or a Gemini key';
-
-  @override
-  String get agentPersonaKiloStrength => 'Your choice of provider';
-
-  @override
-  String get agentPersonaKiloAbout =>
-      'One agent that works with many model providers.';
-
-  @override
-  String get agentPersonaKiloNeeds => 'A key from any supported provider';
-
-  @override
-  String get agentPersonaClineStrength => 'Step by step, asks first';
-
-  @override
-  String get agentPersonaClineAbout =>
-      'Works in small steps and checks in with you.';
-
-  @override
-  String get agentPersonaClineNeeds => 'A key from any supported provider';
 
   @override
   String get agentPersonaOpenCodeStrength => 'Any model, free ones too';
@@ -25819,13 +25779,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentPersonaOtherName => 'Another agent';
 
   @override
-  String get agentMakerAnthropic => 'by Anthropic';
-
-  @override
   String get agentMakerOpenAI => 'by OpenAI';
-
-  @override
-  String get agentMakerGoogle => 'by Google';
 
   @override
   String get agentMakerOpenSource => 'open source';

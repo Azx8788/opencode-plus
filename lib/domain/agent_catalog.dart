@@ -211,13 +211,6 @@ final class AgentCatalog {
 }
 
 AgentCatalog _builtInCatalog() {
-  AgentArtifact binary(String url, String hash, int bytes) => AgentArtifact(
-    url: Uri.parse(url),
-    sha256: hash,
-    format: AgentArtifactFormat.executable,
-    downloadBytes: bytes,
-    installedBytes: bytes,
-  );
   AgentArtifact archive(
     String url,
     String hash,
@@ -254,22 +247,6 @@ AgentCatalog _builtInCatalog() {
   );
 
   const github = 'https://github.com';
-  final gemini = archive(
-    'https://registry.npmjs.org/@google/gemini-cli/-/gemini-cli-0.63.0.tgz',
-    '97a6edfc10645463b517f0518d46a8c72efbdc12558a9a948607f726284a0420',
-    'package/bundle/gemini.js',
-    bytes: 20810043,
-    installedBytes: 98439442,
-    format: AgentArtifactFormat.npmTarGz,
-  );
-  final qwen = archive(
-    'https://registry.npmjs.org/@qwen-code/qwen-code/-/qwen-code-0.25.0.tgz',
-    'afeab0c85d682f201101319ce05decf3302d7ed7fb6319baa6a592051ea1a1ba',
-    'package/cli-entry.js',
-    bytes: 33195960,
-    installedBytes: 116286799,
-    format: AgentArtifactFormat.npmTarGz,
-  );
   return AgentCatalog(
     agents: [
       entry(
@@ -297,242 +274,33 @@ AgentCatalog _builtInCatalog() {
         ),
       ),
       entry(
-        'claude',
-        'Claude Code',
-        AgentRoute.paseoNative,
-        'claude',
-        AgentSignInMethod.browserOAuthHost,
-        AgentInstallRecipe(
-          version: '2.1.319',
-          executable: 'claude',
-          artifacts: {
-            AgentArchitecture.arm64: binary(
-              'https://downloads.claude.ai/claude-code-releases/2.1.319/linux-arm64/claude',
-              'a7e687fd1cb054d651c7588223de3786c99d4c682365e3c3ae1e59ce7f3a591f',
-              339797432,
-            ),
-            AgentArchitecture.x64: binary(
-              'https://downloads.claude.ai/claude-code-releases/2.1.319/linux-x64/claude',
-              'dabafec82ca1319fa43d8be36a10fc61b1d11821cb98ad5df04ad95e199b8eed',
-              340226576,
-            ),
-          },
-          signInArgs: ['auth', 'login', '--claudeai'],
-        ),
-      ),
-      entry(
         'codex',
         'Codex',
         AgentRoute.paseoNative,
         'codex',
         AgentSignInMethod.browserOAuthHost,
         AgentInstallRecipe(
-          version: '0.167.0',
+          version: '0.179.0',
           executable: 'codex',
           artifacts: {
             AgentArchitecture.arm64: archive(
-              '$github/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-unknown-linux-musl.tar.gz',
-              '843489acb4d4b1079745c36b03c5963b887b83155af208fd53584e33ee8eb281',
+              '$github/openai/codex/releases/download/rust-v0.179.0/codex-aarch64-unknown-linux-musl.tar.gz',
+              '822d7addc8c196cb61a6e34a6f5f95bbd8a60932c348784e70d6535582097a04',
               'codex-aarch64-unknown-linux-musl',
-              bytes: 114300898,
-              installedBytes: 278794648,
+              bytes: 127298425,
+              installedBytes: 309405088,
             ),
             AgentArchitecture.x64: archive(
-              '$github/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-unknown-linux-musl.tar.gz',
-              '9d64836106d5b374e90ee4454c7ebcde7ca7106558bd7e41a34b9f26ebda251a',
+              '$github/openai/codex/releases/download/rust-v0.179.0/codex-x86_64-unknown-linux-musl.tar.gz',
+              '8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74',
               'codex-x86_64-unknown-linux-musl',
-              bytes: 122587028,
-              installedBytes: 320575976,
+              bytes: 125716598,
+              installedBytes: 313966136,
             ),
           },
           launchArgs: ['app-server'],
           signInArgs: ['login', '--device-auth'],
         ),
-      ),
-      entry(
-        'gemini',
-        'Gemini CLI',
-        AgentRoute.acpPaseo,
-        'gemini',
-        AgentSignInMethod.browserOAuthHost,
-        AgentInstallRecipe(
-          version: '0.63.0',
-          executable: 'gemini',
-          artifacts: {
-            AgentArchitecture.arm64: gemini,
-            AgentArchitecture.x64: gemini,
-          },
-          launchArgs: ['--acp'],
-        ),
-        limitation:
-            'Needs host sign-in and a phone check. Optional terminal extensions are not installed.',
-      ),
-      entry(
-        'qwen',
-        'Qwen Code',
-        AgentRoute.acpPaseo,
-        'qwen',
-        AgentSignInMethod.apiKeyHost,
-        AgentInstallRecipe(
-          version: '0.25.0',
-          executable: 'qwen',
-          artifacts: {
-            AgentArchitecture.arm64: qwen,
-            AgentArchitecture.x64: qwen,
-          },
-          launchArgs: ['--acp'],
-        ),
-        limitation:
-            'Set up a provider key on the host. The old Qwen sign-in option is discontinued.',
-      ),
-      entry(
-        'kilo',
-        'Kilo',
-        AgentRoute.acpPaseo,
-        'kilo',
-        AgentSignInMethod.browserOAuthHost,
-        AgentInstallRecipe(
-          version: '7.8.3',
-          executable: 'kilo',
-          artifacts: {
-            AgentArchitecture.arm64: archive(
-              'https://registry.npmjs.org/@kilocode/cli-linux-arm64/-/cli-linux-arm64-7.8.3.tgz',
-              'bd61f03eb14053fdcaf5245eb1740455b0447fe9d6d48b4adaeea6bb4ae53a90',
-              'package/bin/kilo',
-              bytes: 63881791,
-              installedBytes: 169322640,
-            ),
-            AgentArchitecture.x64: archive(
-              'https://registry.npmjs.org/@kilocode/cli-linux-x64/-/cli-linux-x64-7.8.3.tgz',
-              '03b963726d8002ea6bee21d8db6121201e6ed8230a0e1fce8857f4c8d091333c',
-              'package/bin/kilo',
-              bytes: 64190979,
-              installedBytes: 170363008,
-            ),
-          },
-          launchArgs: ['acp'],
-          signInArgs: ['auth', 'login'],
-        ),
-        limitation:
-            'Sign in or add a provider key, then check it on your phone. Large download.',
-      ),
-      entry(
-        'cline',
-        'Cline',
-        AgentRoute.acpPaseo,
-        'cline',
-        AgentSignInMethod.browserOAuthHost,
-        AgentInstallRecipe(
-          version: '3.0.68',
-          executable: 'cline',
-          artifacts: {
-            AgentArchitecture.arm64: archive(
-              'https://registry.npmjs.org/@cline/cli-linux-arm64/-/cli-linux-arm64-3.0.68.tgz',
-              '5e0ad56ba4c494c437f6dcdc2557c165478e05e1800e1fe6f7d476e4fd4c84f2',
-              'package/bin/cline',
-              bytes: 49689972,
-              installedBytes: 130861352,
-            ),
-            AgentArchitecture.x64: archive(
-              'https://registry.npmjs.org/@cline/cli-linux-x64/-/cli-linux-x64-3.0.68.tgz',
-              'a979929090eb9a934b3907e2cf519368964d6a35e96079d6db4fc89caad98ab1',
-              'package/bin/cline',
-              bytes: 49918778,
-              installedBytes: 130434528,
-            ),
-          },
-          launchArgs: ['--acp'],
-          signInArgs: ['auth'],
-        ),
-        limitation: 'Sign in on this phone, then check it. Large download.',
-      ),
-      entry(
-        'goose',
-        'Goose',
-        AgentRoute.acpPaseo,
-        'goose',
-        AgentSignInMethod.apiKeyHost,
-        AgentInstallRecipe(
-          version: '1.54.0',
-          executable: 'goose',
-          artifacts: {
-            AgentArchitecture.arm64: archive(
-              '$github/aaif-goose/goose/releases/download/v1.54.0/goose-aarch64-unknown-linux-gnu.tar.gz',
-              '0f174b5118a53888cd4e65b7ca9a4b72dd0b887e89142c8ce41e2409205e40d5',
-              './goose',
-              bytes: 93850226,
-              installedBytes: 294298272,
-            ),
-            AgentArchitecture.x64: archive(
-              '$github/aaif-goose/goose/releases/download/v1.54.0/goose-x86_64-unknown-linux-gnu.tar.gz',
-              'ab396c95aebbd28b4d38c175234be8d4a3ea0c96e7ccb24c307e4618c9be57e1',
-              './goose',
-              bytes: 90912367,
-              installedBytes: 307756800,
-            ),
-          },
-          launchArgs: ['acp'],
-          signInArgs: ['configure'],
-        ),
-        limitation:
-            'Configure a provider on the host. Credential storage needs a phone check.',
-      ),
-      entry(
-        'omp-acp',
-        'Oh My Pi',
-        AgentRoute.acpPaseo,
-        'omp-acp',
-        AgentSignInMethod.browserOAuthHost,
-        AgentInstallRecipe(
-          version: '18.5.1',
-          executable: 'omp',
-          artifacts: {
-            AgentArchitecture.arm64: binary(
-              '$github/can1357/oh-my-pi/releases/download/v18.5.1/omp-linux-arm64',
-              'e7b81b96b3f9f391ec8afc7ee64c052ce1783290f88bbb59ba36d15b3b4e927c',
-              230476072,
-            ),
-            AgentArchitecture.x64: binary(
-              '$github/can1357/oh-my-pi/releases/download/v18.5.1/omp-linux-x64',
-              'fb7638e82f0c9d087e96e15d3eb83a662d92374cd907187d6d4d2605e39f1e3a',
-              280536544,
-            ),
-          },
-          launchArgs: ['acp'],
-        ),
-        limitation:
-            'Run /login on the host and choose a provider. Needs a phone check.',
-      ),
-      entry(
-        'fx',
-        'fx',
-        AgentRoute.acpPaseo,
-        'fx',
-        AgentSignInMethod.browserOAuthHost,
-        AgentInstallRecipe(
-          version: '0.0.13',
-          executable: 'fx',
-          artifacts: {
-            AgentArchitecture.arm64: archive(
-              '$github/vercel-labs/fx/releases/download/v0.0.13/fx-linux-aarch64.tar.gz',
-              '78f6a8171193a1d2033f93d1b5a2940ea4a62147daf60a37ae670a9bf85f12e9',
-              'fx',
-              bytes: 5692736,
-              installedBytes: 11167446,
-            ),
-            AgentArchitecture.x64: archive(
-              '$github/vercel-labs/fx/releases/download/v0.0.13/fx-linux-x86_64.tar.gz',
-              '53a3b30ce1541048f8fa4b42b7bc68161466bb2e3708db104449a58af3807430',
-              'fx',
-              bytes: 5787883,
-              installedBytes: 13194918,
-            ),
-          },
-          launchArgs: ['acp'],
-          signInArgs: ['login'],
-        ),
-        limitation:
-            'Choose and sign in to a provider on the host. Needs a phone check.',
       ),
     ],
   );

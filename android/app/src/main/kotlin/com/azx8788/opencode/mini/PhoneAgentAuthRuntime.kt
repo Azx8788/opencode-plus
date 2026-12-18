@@ -1,6 +1,5 @@
 package com.azx8788.opencode.mini
 
-import android.app.ActivityManager
 import android.content.Context
 import android.os.Process as AndroidProcess
 import android.system.Os
@@ -11,7 +10,6 @@ import java.util.concurrent.TimeUnit
 internal class PhoneAgentAuthRuntime(
     context: Context,
     launch: (String, List<String>) -> Process,
-    clearLock: (String, () -> Boolean) -> Unit,
     otherAgentOwners: () -> Set<Pair<Int, String>> = { emptySet() },
 ) {
     private companion object {
@@ -36,7 +34,6 @@ internal class PhoneAgentAuthRuntime(
         prepare = { profile, agent ->
             val home = PhoneAgentPaths.resolve(context.filesDir, "linux/ubuntu/home/oc/.oc-profiles/$profile")
             check(home.isDirectory)
-            if (agent == "claude") clearLock(profile) { coldQuiescent(context) }
             before.set(inventory().map { it.pid to it.start }.toSet())
             true
         },
@@ -72,20 +69,6 @@ internal class PhoneAgentAuthRuntime(
     } catch (_: Exception) { null }
 
     private fun inventory(): List<PhoneAgentAuthProcessIdentity> = processInventory.snapshot()
-
-    /** Conservative across app restart: any other same-UID task keeps the lock. */
-    private fun coldQuiescent(context: Context): Boolean {
-        val manager = context.getSystemService(ActivityManager::class.java)
-        val registered = manager?.runningAppProcesses.orEmpty().filter {
-            it.uid == AndroidProcess.myUid() && it.pkgList?.contains(context.packageName) == true
-        }.map { it.pid }.toSet()
-        return PhoneAgentAuthColdOwner.permitsLockCleanup(registered, AndroidProcess.myPid()) {
-            val directories = File("/proc").listFiles() ?: error("Private inventory unavailable")
-            directories.mapNotNull { directory ->
-                directory.name.toIntOrNull()?.takeIf { sameUid(directory) }
-            }.toSet()
-        }
-    }
 
     private fun sameUid(directory: File): Boolean = try {
         val uid = Os.stat(directory.absolutePath).st_uid

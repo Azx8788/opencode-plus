@@ -93,7 +93,7 @@ mixin _ConnectionControllerSideConnections on ChangeNotifier
       if (_self.phoneAgentsAvailable && _agentsSourceId != null)
         ChatListSource(
           id: _agentsSourceId!,
-          name: _self._paCatalog.byId('claude')?.name ?? 'Claude Code',
+          name: _self._paCatalog.byId('codex')?.name ?? 'Codex',
           kind: ChatListSourceKind.agents,
           shown: _agentsShown,
         ),

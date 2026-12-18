@@ -169,14 +169,10 @@ extension _PaseoPermissions on PaseoGateway {
   }
 
   /// A permission request for the display-only card tool, from an agent
-  /// whose adapter allows showing cards without asking. A request with no
-  /// provider is attributed to Claude Code, the only agent the daemon omits
-  /// it for.
+  /// whose adapter allows showing cards without asking.
   bool _isCardShowRequest(Map<String, dynamic> request) {
-    final provider = request.containsKey('provider')
-        ? request['provider']
-        : AgentToolAdapter.claude.paseoProvider;
-    final agent = AgentToolAdapters.forPaseoProvider(provider);
+    if (!request.containsKey('provider')) return false;
+    final agent = AgentToolAdapters.forPaseoProvider(request['provider']);
     return agent != null &&
         agent.preAllowsCards &&
         request['kind'] == 'tool' &&

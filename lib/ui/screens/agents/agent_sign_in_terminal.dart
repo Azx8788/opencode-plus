@@ -18,16 +18,12 @@ import '../../kit/kit.dart';
 import '../../kit/terminal_key_bar.dart';
 import '../../widgets/external_link.dart';
 
-/// Claude's own sign-in, on a terminal: `claude auth login` for the agents'
-/// account on this phone. Claude asks the system for its sign-in page and
-/// the app opens it; the person signs in on Anthropic's page and, when
-/// Claude asks for a code, pastes it into Claude itself. The app never reads
-/// or passes on the code (Anthropic's terms: sign-in completes in its own
-/// flow). Pops true once the agent is signed in.
+/// The agent's own sign-in, on a terminal, as the catalog defines it. Pops
+/// true once the agent reports itself signed in.
 ///
-/// A device sign-in (Codex, fx) prints its page and a one-time code instead;
-/// what the terminal shows is read for them ([readAgentSignInOutput]) and
-/// they become "Open sign-in page" and "Copy code" buttons above it.
+/// Codex's device sign-in prints its page and a one-time code; what the
+/// terminal shows is read ([readAgentSignInOutput]) and they become "Open
+/// sign-in page" and "Copy code" buttons above it.
 class AgentSignInTerminalScreen extends ConsumerStatefulWidget {
   const AgentSignInTerminalScreen({
     super.key,
@@ -45,7 +41,7 @@ class AgentSignInTerminalScreen extends ConsumerStatefulWidget {
   /// The terminal owner; the app's one by default.
   final LocalTerminalSessions? sessions;
 
-  /// Opens Claude's page; the checked sign-in opener by default.
+  /// Opens the agent's sign-in page; the checked opener by default.
   final Future<void> Function(BuildContext context, String url)? openPage;
 
   @override
@@ -69,12 +65,6 @@ class _AgentSignInTerminalScreenState
   bool _stopFailed = false;
   AgentSignInOutput _found = const AgentSignInOutput();
 
-  /// The page the agent asked the system to open (its `BROWSER` hand-off),
-  /// kept in memory only, never logged. Claude gives that page a redirect
-  /// back to a port on this phone, so signing in there finishes without a
-  /// code; the page it prints for people to copy asks for a code instead.
-  String? _handedOver;
-
   AppLocalizations get _l10n =>
       lookupAppLocalizations(Localizations.localeOf(context));
 
@@ -96,7 +86,6 @@ class _AgentSignInTerminalScreenState
       _shell = shell;
       _notYet = false;
       _found = const AgentSignInOutput();
-      _handedOver = null;
     });
   }
 
@@ -141,15 +130,12 @@ class _AgentSignInTerminalScreenState
   /// sign-in arguments, or the program alone where it signs in on start.
   List<String> get _program {
     final recipe = AgentCatalog.builtIn.byId(widget.agentId)?.recipe;
-    if (recipe == null) return const ['claude', 'auth', 'login', '--claudeai'];
+    if (recipe == null) return const [];
     return [recipe.executable, ...recipe.signInArgs];
   }
 
   void _openPage(String url) {
     if (!mounted) return;
-    if (widget.agentId == 'claude' && _handedOver != url) {
-      setState(() => _handedOver = url);
-    }
     final open = widget.openPage;
     unawaited(
       open != null ? open(context, url) : openAgentSignInPage(context, url),
@@ -280,9 +266,7 @@ class _AgentSignInTerminalScreenState
             tokens.space2,
           ),
           child: KitText(
-            widget.agentId == 'claude'
-                ? l10n.agentsSignInTerminalIntro(name)
-                : l10n.agentsSignInTerminalIntroOther(name),
+            l10n.agentsSignInTerminalIntroOther(name),
             key: const ValueKey('agents-sign-in-terminal-intro'),
             tone: KitTextTone.secondary,
           ),
@@ -328,10 +312,9 @@ class _AgentSignInTerminalScreenState
       );
     }
     final found = _found;
-    final handedOver = _handedOver;
-    final page = handedOver != null ? Uri.tryParse(handedOver) : found.page;
+    final page = found.page;
     final code = found.code;
-    final showActions = shell.running && (!found.isEmpty || handedOver != null);
+    final showActions = shell.running && !found.isEmpty;
     final tokens = KitTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

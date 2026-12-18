@@ -931,7 +931,6 @@ class BuiltinLinux(private val context: Context) {
         check(program.isNotEmpty() && program.size <= 5 && program.first() in SIGN_IN_PROGRAMS &&
             program.drop(1).all { Regex("^[A-Za-z0-9-]{1,32}$").matches(it) }) { "That sign-in can't run here." }
         val profileHome = prepareAgentProfileHome(profileId)
-        shareClaudeSignIn(profileId)
         val guestHome = "/home/oc/.oc-profiles/$profileId"
         val bin = File(profileHome, ".oc-bin").apply { mkdirs() }
         val opener = "#!/bin/sh\n" +
@@ -945,23 +944,19 @@ class BuiltinLinux(private val context: Context) {
             }
         }
         val request = File(profileHome, ".oc-open-url").apply { delete() }
-        // CLAUDE_HOME: Paseo's usage reader looks for Claude's sign-in there
-        // (or ~/.claude), not in CLAUDE_CONFIG_DIR.
-        val command = listOf("/usr/bin/env", "HOME=$guestHome", "CLAUDE_CONFIG_DIR=$guestHome/claude",
-            "CLAUDE_HOME=$guestHome/claude",
+        val command = listOf("/usr/bin/env", "HOME=$guestHome",
             "BROWSER=$guestHome/.oc-bin/open-url",
             "PATH=$guestHome/.oc-bin:/home/oc/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "CODEX_HOME=$guestHome/codex",
-            "TERM=xterm-256color", "LANG=C.UTF-8",
-            "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1") + program
+            "TERM=xterm-256color", "LANG=C.UTF-8") + program
         return prootCommand(command, agentUser = true) to request
     }
 
     /**
-     * [profileId]'s private agent home, with the folders its agents are
-     * pointed at by environment. Codex refuses to run at all, sign-in and
-     * `app-server` included, when `CODEX_HOME` names a folder that does not
-     * exist (issue #95: Codex never worked on the phone).
+     * [profileId]'s private agent home, with the folder Codex is pointed at by
+     * environment. Codex refuses to run at all, sign-in and `app-server`
+     * included, when `CODEX_HOME` names a folder that does not exist (issue
+     * #95: Codex never worked on the phone).
      */
     private fun prepareAgentProfileHome(profileId: String): File {
         val profileHome = PhoneAgentPaths.prepare(context.filesDir, "linux/ubuntu/home/oc/.oc-profiles/$profileId")
@@ -969,39 +964,6 @@ class BuiltinLinux(private val context: Context) {
         val codexHome = PhoneAgentPaths.prepare(context.filesDir, "linux/ubuntu/home/oc/.oc-profiles/$profileId/codex")
         Os.chmod(codexHome.absolutePath, 448)
         return profileHome
-    }
-
-    /**
-     * One Claude sign-in for the app and the Terminal: `/home/oc/.claude`
-     * becomes a link to [profileId]'s Claude folder, and a sign-in made in the
-     * Terminal before is adopted (PhoneAgentClaudeHome). Best effort: a
-     * failure leaves the profile's own folder as it was and never blocks the
-     * launch.
-     */
-    private fun shareClaudeSignIn(profileId: String) {
-        try {
-            val steps = PhoneAgentClaudeHome.prepare(File(rootfs, "home/oc"), profileId, File(rootfs, "root"))
-            if (steps.isNotEmpty()) Log.i(TAG, "Claude sign-in folder: ${steps.joinToString()}")
-        } catch (error: Exception) {
-            Log.w(TAG, "Claude sign-in folder not shared: ${error.javaClass.simpleName}")
-        }
-    }
-
-    /**
-     * Removes Claude's OAuth refresh lock (`<config dir>/.oauth_refresh.lock`,
-     * an empty folder) for [profileId] when none of that profile's agent
-     * processes runs: one Android stopped mid-refresh never releases it.
-     */
-    @Synchronized
-    fun clearStaleAgentLoginLock(profileId: String) {
-        check(Regex("^[A-Za-z0-9_-]{1,80}$").matches(profileId)) { "The agent host is unavailable." }
-        val busy = agentProcessProfiles.any { (process, owner) -> owner == profileId && process.isAlive }
-        if (busy) return
-        val lock = File(context.filesDir, "linux/ubuntu/home/oc/.oc-profiles/$profileId/claude/.oauth_refresh.lock")
-        if (lock.isDirectory && lock.canonicalFile.parentFile?.name == "claude") {
-            lock.listFiles()?.forEach { it.delete() }
-            if (lock.delete()) Log.i(TAG, "cleared a stale agent login lock")
-        }
     }
 
     /** [profileId]'s private Paseo home, where the helper keeps its config and supervisor lock. */
@@ -1017,15 +979,15 @@ class BuiltinLinux(private val context: Context) {
     /** Private agent process: fixed uid, private host home, no transcript/log. */
     @Synchronized
     fun startAgentProcess(profileId: String, argv: List<String>, foreground: Boolean = false,
-        privateOutput: Boolean = false, inheritClaudeSettings: Boolean = true): Process =
-        startPrivateAgentProcess(profileId, argv, foreground, privateOutput, null, inheritClaudeSettings)
+        privateOutput: Boolean = false): Process =
+        startPrivateAgentProcess(profileId, argv, foreground, privateOutput, null)
 
     @Synchronized
     internal fun startSignInProcess(profileId: String, argv: List<String>, foreground: Boolean): Process =
         startPrivateAgentProcess(profileId, argv, foreground, false, WorkLeases.Kind.SIGN_IN)
 
     private fun startPrivateAgentProcess(profileId: String, argv: List<String>, foreground: Boolean,
-        privateOutput: Boolean, workKind: WorkLeases.Kind?, inheritClaudeSettings: Boolean = true): Process {
+        privateOutput: Boolean, workKind: WorkLeases.Kind?): Process {
         check(Regex("^[A-Za-z0-9_-]{1,80}$").matches(profileId)) { "The agent host is unavailable." }
         check(installed && argv.isNotEmpty() && profileId !in blockedAgentProfiles) { "The agent host is unavailable." }
         val hostTicket = agentHostTicket.get()
@@ -1035,20 +997,9 @@ class BuiltinLinux(private val context: Context) {
         val workGeneration = if (synchronized(recoveryLock) { activityResumed })
             workLeases.foregroundGeneration() else null
         prepareAgentProfileHome(profileId)
-        shareClaudeSignIn(profileId)
         val guestHome = "/home/oc/.oc-profiles/$profileId"
-        // CLAUDE_HOME: Paseo's usage reader looks for Claude's sign-in there
-        // (or ~/.claude), not in CLAUDE_CONFIG_DIR; without it the Usage
-        // widget never shows Claude.
-        val profileRoot = File(rootfs, "home/oc/.oc-profiles/$profileId")
-        val launched = if (inheritClaudeSettings && PhoneAgentClaudeEnvironment.hasSettings(profileRoot)) {
-            listOf("/usr/bin/python3", "-c", PhoneAgentClaudeEnvironment.launcher) + argv
-        } else {
-            argv
-        }
-        val command = listOf("/usr/bin/env", "HOME=$guestHome", "CLAUDE_CONFIG_DIR=$guestHome/claude",
-            "CLAUDE_HOME=$guestHome/claude",
-            "CODEX_HOME=$guestHome/codex", "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1") + launched
+        val command = listOf("/usr/bin/env", "HOME=$guestHome",
+            "CODEX_HOME=$guestHome/codex") + argv
         val builder = ProcessBuilder(prootCommand(command, agentUser = true)).apply {
             environment().clear()
             environment().putAll(prootEnvironment())
@@ -1198,15 +1149,12 @@ class BuiltinLinux(private val context: Context) {
     private val privateAgentAuth by lazy {
         PhoneAgentAuthRuntime(context,
             { profile, argv -> startAgentProcess(profile, argv, privateOutput = true) },
-            { profile, quiet -> synchronized(this) {
-                if (quiet()) PhoneAgentAuthLock.clear(context.filesDir, profile)
-            } }, authOtherOwners::snapshot)
+            authOtherOwners = authOtherOwners::snapshot)
     }
 
     /** Private auth output bypasses neither the generic receipt filter nor owner checks. */
     fun agentAuthProbe(arguments: Map<*, *>): Map<String, Any?> = privateAgentAuth.run(arguments)
 
-    val agentSignIn by lazy { PhoneAgentSignIn(this) }
     val agentHost by lazy { PhoneAgentHost(this) }
 
     fun blockAgentProfile(profileId: String) {
@@ -1226,10 +1174,6 @@ class BuiltinLinux(private val context: Context) {
         check(data.optInt("version") == 1)
         val dir = PhoneAgentPaths.prepare(context.filesDir, "linux/ubuntu/home/oc/.oc-profiles/$profileId/paseo")
         Os.chmod(dir.absolutePath, 448)
-        // The adapter follows the daemon worker's lifetime. It is app code,
-        // not taken from the project's files or the provider's configuration.
-        val claudeBridge = context.assets.open("oc-claude-bridge.cjs").use { it.readBytes() }
-        check(GuestFileWriter.write(dir, "oc-claude-bridge.cjs", claudeBridge))
         val temp = File(dir, "config.json.tmp")
         check(temp.canonicalFile == temp.absoluteFile && !File(dir, "config.json").let { it.canonicalFile != it.absoluteFile })
         temp.writeText(config)
@@ -1253,8 +1197,6 @@ class BuiltinLinux(private val context: Context) {
         check(names.none { services[it]?.process?.isAlive == true }) {
             "Stop the agent before removing its sign-in."
         }
-        // The Terminal's ~/.claude link to this profile goes with it.
-        PhoneAgentClaudeHome.forget(File(rootfs, "home/oc"), profileId)
         erase(target)
         names.forEach { removeStoppedService(it) }
         val retained = diagnosticsPreferences.getStringSet("names", emptySet()).orEmpty() - names
@@ -2612,14 +2554,11 @@ class BuiltinLinux(private val context: Context) {
         return next
     }
     private fun componentRecoveryPending(): Boolean {
-        val targets = listOf("opt/opencode", "opt/opencode2", "opt/oc-claude/claude",
-            "home/oc/.local/share/oc-paseo/0.9.2-82d16f9c432d", "home/oc/.local/share/oc-agents/claude/2.1.283",
-            "home/oc/.local/share/oc-agents/claude/2.1.319")
+        val targets = listOf("opt/opencode", "opt/opencode2",
+            "home/oc/.local/share/oc-paseo/0.9.2-82d16f9c432d")
         val paths = targets.map { "$it.oc-pending" } + listOf(
             "usr/local/bin/opencode.oc-pending", "usr/local/bin/opencode2.oc-pending",
-            "usr/local/bin/claude.oc-pending",
-            "home/oc/.local/bin/paseo.oc-pending", "home/oc/.local/bin/claude.oc-pending",
-            "home/oc/.local/share/oc-agents/.lock-claude")
+            "home/oc/.local/bin/paseo.oc-pending")
         return paths.any { path ->
             try { Os.lstat(File(rootfs, path).absolutePath); true }
             catch (e: ErrnoException) { e.errno != OsConstants.ENOENT }
@@ -4737,7 +4676,7 @@ class BuiltinLinux(private val context: Context) {
         const val TAG = "OcLinux"
 
         /** The agent programs a sign-in terminal may run (the agent catalog's). */
-        val SIGN_IN_PROGRAMS = setOf("claude", "codex", "gemini", "qwen", "goose", "omp", "fx", "kilo", "cline")
+        val SIGN_IN_PROGRAMS = setOf("codex")
 
         /** The longest one wake-lock hold for a reply lasts before renewal. */
         const val MAX_WORK_HOLD_MS = 15 * 60 * 1000L

@@ -1,5 +1,5 @@
-/// What the UI reads and calls to run other agents on this phone (Claude Code
-/// and friends through the phone's Paseo host) inside the current profile.
+/// What the UI reads and calls to run other agents on this phone (Codex
+/// through the phone's Paseo host) inside the current profile.
 ///
 /// `ConnectionController` implements [PhoneAgentsSource] and
 /// [AgentChatFeedSource]; the UI never touches `lib/api/`, `lib/api2/`,
@@ -237,9 +237,4 @@ abstract interface class PhoneAgentsSource {
   /// owned setup, stops and disposes the host and feed sources. Afterwards
   /// [phoneAgentsNeedRestart] is true.
   Future<void> closePhoneAgentsForSignInReset();
-}
-
-/// Optional recovery offered only for a verified retained local artifact.
-abstract interface class PhoneAgentRecoverySource {
-  Future<AgentPhoneCheckResult> usePreviousAgentVersion(String agentId);
 }

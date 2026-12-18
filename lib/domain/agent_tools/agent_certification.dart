@@ -82,17 +82,14 @@ final class AgentCertificationMatrix {
   static const _chatCells = {'install', 'smoke'};
 
   /// A record is exact for every agent except through the shared tested-version
-  /// sets: evidence recorded on one tested Paseo or Claude Code release carries
-  /// to the others until the matrix is re-run on the new pair.
+  /// sets: evidence recorded on one tested Paseo release carries to the others
+  /// until the matrix is re-run on the new pair.
   static bool _sameHelperVersion(String recorded, String current) =>
       recorded == current ||
       (paseoSupports(recorded) && paseoSupports(current));
 
   static bool _sameAgentVersion(String id, String recorded, String? current) =>
-      recorded == current ||
-      (id == 'claude' &&
-          claudeCodeSupports(recorded) &&
-          claudeCodeSupports(current));
+      recorded == current;
 }
 
 final class _CertificationRecord {

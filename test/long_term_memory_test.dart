@@ -208,7 +208,7 @@ void main() {
         },
       ),
     );
-    for (final name in ['oc-ui_memory_write', 'mcp__oc-ui__memory_write']) {
+    for (final name in ['oc-ui_memory_write', 'oc-ui.memory_write']) {
       expect(MemoryWriteRequest.fromPart(part(name: name))!.memories, ['中文回答']);
     }
     for (final invalid in [

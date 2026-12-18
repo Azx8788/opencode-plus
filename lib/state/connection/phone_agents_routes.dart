@@ -2,16 +2,7 @@ part of '../connection.dart';
 
 // Opening and replacing feed rows retains their captured source and directory.
 extension _PhoneAgentRoutes on _ConnectionControllerPhoneAgents {
-  static const _removableAgents = {
-    'codex',
-    'gemini',
-    'qwen',
-    'kilo',
-    'cline',
-    'goose',
-    'omp-acp',
-    'fx',
-  };
+  static const _removableAgents = {'codex'};
   static const _signInStopFailed = ProductException(
     'Sign-in could not be stopped. Keep the app open and try again.',
   );

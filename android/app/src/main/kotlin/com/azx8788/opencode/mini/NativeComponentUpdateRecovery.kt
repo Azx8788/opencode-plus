@@ -36,16 +36,12 @@ internal class NativeComponentUpdateRecovery(
     private val code = listOf(
         Target("/opt/opencode", Kind.DIRECTORY),
         Target("/opt/opencode2", Kind.DIRECTORY),
-        Target("/opt/oc-claude/claude", Kind.REGULAR),
         Target("/home/oc/.local/share/oc-paseo/0.9.2-82d16f9c432d", Kind.DIRECTORY),
-        Target("/home/oc/.local/share/oc-agents/claude/2.1.283", Kind.DIRECTORY),
-        Target("/home/oc/.local/share/oc-agents/claude/2.1.319", Kind.DIRECTORY),
     )
     private val links = listOf("/usr/local/bin/opencode", "/usr/local/bin/opencode2",
-        "/usr/local/bin/claude", "/home/oc/.local/bin/paseo", "/home/oc/.local/bin/claude")
+        "/home/oc/.local/bin/paseo")
         .map { Target(it, Kind.REGULAR, link = true) }
     private val paths = Paths(filesDir, home, rootfs, fs)
-    private val legacyLock = "/home/oc/.local/share/oc-agents/.lock-claude"
 
     /** Refuses unsafe ancestry/code roots even when there is no reachable journal. */
     fun hasPending(): Boolean = safe {
@@ -53,9 +49,7 @@ internal class NativeComponentUpdateRecovery(
         val pending = (code + links).any { target ->
             paths.resolve(target.guest)?.let { fs.lstat(paths.sibling(it, ".oc-pending")) != null } == true
         }
-        val lock = paths.resolve(legacyLock)?.let { fs.lstat(it) }
-        check(lock == null || lock.kind == Kind.DIRECTORY)
-        pending || lock != null
+        pending
     }
 
     /** Re-check the caller's exact quiescence proof before every filesystem write. */
@@ -63,21 +57,8 @@ internal class NativeComponentUpdateRecovery(
         validateCode()
         if (!hasPending()) return@safe
         check(isQuiescent())
-        val lock = paths.resolve(legacyLock)
-        val legacy = lock?.let { fs.lstat(it) }
-        if (lock != null && legacy != null) {
-            check(legacy.kind == Kind.DIRECTORY && paths.checkedChildren(lock, legacy).isEmpty())
-        }
         // Recover installed code before exposing/restoring any command link.
         for (target in code + links) recover(target, isQuiescent)
-        if (lock != null) {
-            val before = fs.lstat(lock)
-            if (before != null) {
-                check(before.kind == Kind.DIRECTORY && paths.checkedChildren(lock, before).isEmpty())
-                mutate(lock, isQuiescent) { check(before.sameObject(fs.lstat(lock))); fs.rmdir(lock) }
-                sync(lock.parentFile ?: error(FAILURE), isQuiescent)
-            }
-        }
     }
 
     private fun validateCode() {

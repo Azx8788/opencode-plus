@@ -141,7 +141,6 @@ extension _PaseoLifecycle on PaseoGateway {
     _browserRequested.clear();
     _browserRevisions.clear();
     _closed = true;
-    _flushClaudeDelta(); // cancel the frame timer; a closed view has no receiver
     _localWork.invalidate();
     unawaited(_localWork.changes.close());
     _listening = false;

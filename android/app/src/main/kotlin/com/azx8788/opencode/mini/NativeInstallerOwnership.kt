@@ -65,7 +65,6 @@ internal object NativeInstallerOwnership {
     fun targetsForComponent(id: String): Set<InstallerTarget> = when (id) {
         "opencode" -> setOf(InstallerTarget.OPENCODE1, InstallerTarget.OPENCODE2)
         "agent-paseo" -> setOf(InstallerTarget.PASEO)
-        "agent-claude" -> setOf(InstallerTarget.CLAUDE)
         else -> InstallerTarget.entries.toSet()
     }
 

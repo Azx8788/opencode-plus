@@ -174,7 +174,6 @@ import '../domain/agent_auth_probe.dart';
 import '../domain/turn_stall.dart';
 import '../paseo/chat_feed_source.dart';
 import '../builtin/agents/phone_agents_host.dart' show BuiltinPhoneAgents;
-import '../builtin/agents/agent_sign_in.dart' show ChannelAgentSignInHost;
 import 'phone_agent_host_port.dart';
 import 'conversation_title_memory.dart';
 import '../domain/long_term_memory.dart';
@@ -553,7 +552,6 @@ class ConnectionController extends ChangeNotifier
 
   final PhoneAgentHostPort Function(ServerProfile profile)?
   _phoneAgentHostFactory;
-  final AgentSignInHost Function()? _agentSignInHostFactory;
   final EventStreamFactory _eventStreamFactory;
   final EventStreamFactory? _globalEventStreamFactory;
   final LocalWakeLockEnsurer _localWakeLockEnsurer;
@@ -779,7 +777,6 @@ class ConnectionController extends ChangeNotifier
     PhoneProjectEngineBridge? phoneEngineBridge,
     PhoneEngineGatewayBuilder? phoneEngineGatewayBuilder,
     PhoneAgentHostPort Function(ServerProfile profile)? phoneAgentHostFactory,
-    AgentSignInHost Function()? agentSignInHostFactory,
     GenUiInstaller? genUiInstaller,
     GenUiSearchPublisher? genUiSearchPublisher,
     BrowserClaudeLaunchRegistry? browserClaudeLaunchRegistry,
@@ -787,7 +784,6 @@ class ConnectionController extends ChangeNotifier
            browserClaudeLaunchRegistry ?? BrowserClaudeLaunchRegistry(),
        _ownsBrowserLaunches = browserClaudeLaunchRegistry == null,
        _phoneAgentHostFactory = phoneAgentHostFactory,
-       _agentSignInHostFactory = agentSignInHostFactory,
        _phoneEngineBridge = phoneEngineBridge,
        _phoneEngineGatewayBuilder = phoneEngineGatewayBuilder,
        _monitorGatewayFactory = monitorGatewayFactory,

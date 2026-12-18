@@ -3,16 +3,7 @@ import '../../domain/agent_catalog.dart';
 /// Catalog-authored payload removal in the fixed oc setup view. This never
 /// signs out, deletes a profile home, stops a helper, or kills a process.
 abstract final class AgentRemovalScripts {
-  static const _executables = {
-    'codex': 'codex',
-    'gemini': 'gemini',
-    'qwen': 'qwen',
-    'kilo': 'kilo',
-    'cline': 'cline',
-    'goose': 'goose',
-    'omp-acp': 'omp',
-    'fx': 'fx',
-  };
+  static const _executables = {'codex': 'codex'};
 
   /// Exit codes are stable: 0 absent/removed, 16 busy, 17 unsafe, 18 failed.
   /// Only native-whitelisted check receipts cross the setup channel.
@@ -53,8 +44,7 @@ exit "\$oc_result"
   static const _remove = r'''
 import json, os, pathlib, re, shutil, stat, sys
 agent, executable, version, receipt_id = sys.argv[1:]
-allowed = {'codex': 'codex', 'gemini': 'gemini', 'qwen': 'qwen',
-           'kilo': 'kilo', 'cline': 'cline', 'goose': 'goose', 'omp-acp': 'omp', 'fx': 'fx'}
+allowed = {'codex': 'codex'}
 if (allowed.get(agent) != executable or
     not re.fullmatch(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,79}', version) or
     not re.fullmatch(r'[a-f0-9]{32}', receipt_id) or

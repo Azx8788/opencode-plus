@@ -1,7 +1,7 @@
 /// The Paseo gateway (protocol 1). The daemon runs beside the agent CLIs and
-/// drives Claude Code, Pi, Codex and others; one daemon *agent* is one
-/// conversation, shown as a session. The model picker's provider chooses the
-/// runtime; the daemon's modes are offered where OpenCode offers agents.
+/// drives Codex; one daemon *agent* is one conversation, shown as a session.
+/// The model picker's provider chooses the runtime; the daemon's modes are
+/// offered where OpenCode offers agents.
 library;
 
 import 'dart:async';
@@ -11,7 +11,6 @@ import 'dart:math';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 
-import '../domain/agent_endpoint.dart' show ClaudeEndpointModels;
 import '../domain/models.dart';
 import '../domain/agent_run_failure.dart';
 import '../domain/gen_ui_history_http.dart';
@@ -77,10 +76,6 @@ class PaseoGateway extends _PaseoWorkspace
   final PaseoTransport transport;
   final Future<void> Function()? _beforePayloadUse;
   final void Function()? _afterPayloadUse;
-  final Future<ClaudeEndpointModels?> Function()? _claudeModels;
-  bool _usingClaudeLineup = false;
-  _PaseoTextDelta? _claudeDelta;
-  Timer? _claudeDeltaTimer;
   BrowserClaudeLaunchRegistry? _browserLaunches;
   String? _browserProfileId, _browserSourceId;
   String Function(String directory)? _browserSourceForDirectory;
@@ -337,16 +332,13 @@ class PaseoGateway extends _PaseoWorkspace
     Map<String, String> defaultProviderModes = const {},
     Future<void> Function()? beforePayloadUse,
     void Function()? afterPayloadUse,
-    Future<ClaudeEndpointModels?> Function()? claudeModels,
   }) : _trackLocalWork = trackLocalWork,
        defaultProviderModes = Map.unmodifiable(defaultProviderModes),
        _beforePayloadUse = beforePayloadUse,
        _afterPayloadUse = afterPayloadUse,
-       _claudeModels = claudeModels,
        _directory = directory {
     _daemonEvents = transport.events.listen(_onEvent);
     _daemonDisconnects = transport.disconnects.listen((_) {
-      _flushClaudeDelta();
       _localWork.invalidate();
       unawaited(_revokeBrowserSource(clearRequests: false));
       _liveAgentSessions.clear();
@@ -445,7 +437,6 @@ class PaseoGateway extends _PaseoWorkspace
       throw PaseoFailure(PaseoFailureKind.unavailable);
     }
     if (_directory == directory) return;
-    _flushClaudeDelta();
     unawaited(_revokeBrowserSource(clearRequests: false));
     _browserRequested.clear();
     _browserRevisions.clear();
@@ -701,10 +692,11 @@ class PaseoGateway extends _PaseoWorkspace
   @override
   Future<Session> getSessionDetails(String id) => session(id);
 
-  /// Archives rather than deletes: the daemon keeps the provider's own
-  /// session, so the conversation can be restored from the computer.
+  /// Archives the conversation: the daemon keeps the provider's own session,
+  /// so it can be restored from the computer later.
   @override
-  Future<void> archiveSession(String id) => deleteSession(id);
+  Future<void> archiveSession(String id) =>
+      _retireSession(id, 'archive_agent_request');
 
   /// Drops a conversation that never reached the daemon (a start that
   /// failed). A conversation the daemon already has is left alone.
@@ -712,13 +704,18 @@ class PaseoGateway extends _PaseoWorkspace
     if (_drafts.contains(id)) _forget(id);
   }
 
+  /// Deletes the conversation from the daemon registry (Codex thread/delete
+  /// equivalent); unlike archive, it is not restorable from the app.
   @override
-  Future<void> deleteSession(String id) async {
+  Future<void> deleteSession(String id) =>
+      _retireSession(id, 'delete_agent_request');
+
+  Future<void> _retireSession(String id, String requestType) async {
     if (_isSubagent(id)) throw _PaseoSubagents._readOnly;
     await _revokeBrowserSession(id);
     if (!_drafts.contains(id)) {
       if (!_sessions.containsKey(id)) await _fetchAgent(id);
-      await transport.request('archive_agent_request', {
+      await transport.request(requestType, {
         'agentId': _real(id),
       }, mutation: true);
     }
@@ -1030,13 +1027,13 @@ class PaseoGateway extends _PaseoWorkspace
     }
   });
 
-  /// Paseo 0.9.1 steers Claude Code, Codex, OpenCode and Pi
-  /// (`steerActiveTurn`); its ACP agents (Copilot) are interrupted instead.
+  /// Paseo 0.9.1 steers Codex and OpenCode (`steerActiveTurn`); other
+  /// providers are interrupted instead.
   @override
   MidTurnPrompt? midTurnPrompt(String sessionID) {
     final provider = _agents[_app(sessionID)]?['provider'];
     if (provider is! String) return null;
-    return const {'claude', 'codex', 'opencode', 'pi'}.contains(provider)
+    return const {'codex', 'opencode'}.contains(provider)
         ? MidTurnPrompt.joinsTurn
         : MidTurnPrompt.restartsTurn;
   }
@@ -1228,7 +1225,6 @@ class PaseoGateway extends _PaseoWorkspace
   @override
   Future<ProvidersResponse> providers() async {
     final scope = _scope, epoch = _locationEpoch;
-    final lineup = await _readClaudeLineup();
     _checkLocation(scope, epoch);
     final providers = <ProviderInfo>[];
     String? defaultProvider;
@@ -1236,27 +1232,6 @@ class PaseoGateway extends _PaseoWorkspace
     for (final entry in await _providers()) {
       final id = entry['provider'];
       if (id is! String || !paseoProviderCanStart(entry)) continue;
-      if (id == 'claude' && lineup != null) {
-        if (lineup.ids.isEmpty) continue;
-        providers.add(
-          ProviderInfo(
-            id: id,
-            name: lineup.providerName ?? paseoHostAgentName(id),
-            modelIDs: lineup.ids,
-            modelData: {
-              for (final model in lineup.ids)
-                model: {
-                  'id': model,
-                  'name': model,
-                  'isDefault': model == lineup.defaultModel,
-                },
-            },
-          ),
-        );
-        defaultProvider = id; // Claude is Paseo's preferred runtime.
-        defaultModel = lineup.defaultModel;
-        continue;
-      }
       final modelIDs = <String>[];
       final modelData = <String, Map<String, dynamic>>{};
       String? providerDefault;
