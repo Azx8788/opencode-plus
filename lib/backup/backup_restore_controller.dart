@@ -110,7 +110,8 @@ class RestoreController extends ChangeNotifier {
   Map<String, ServerFile> currentServerFiles = const {};
   String? serverFilesReadError;
 
-  /// Per-file choice for provider files whose bytes differ.
+  /// Per-file choice: all conflicting provider IDs for a mergeable config,
+  /// or the whole file when provider-level merging is not safe.
   final Map<String, bool?> serverFileConflictChoices = {};
 
   /// What the last restore actually wrote.
@@ -124,6 +125,9 @@ class RestoreController extends ChangeNotifier {
   int serverFilesWritten = 0;
   int serverFilesUnchanged = 0;
   int serverFilesKept = 0;
+
+  /// Provider definitions kept local while their config file was still merged.
+  int serverProviderConflictsKept = 0;
   final Set<RestorePart> restoredParts = {};
   final Map<RestorePart, String> restoreErrors = {};
   final List<String> restoreWarnings = [];
@@ -162,13 +166,26 @@ class RestoreController extends ChangeNotifier {
         entry.key,
   ];
 
-  /// Provider files whose bytes differ from this phone's copy.
+  /// Files requiring a choice rather than just adding new provider IDs.
   List<String> get serverFileConflicts => [
     for (final file in archive?.serverFiles ?? const <ServerFile>[])
       if (currentServerFiles.containsKey(file.path) &&
-          !currentServerFiles[file.path]!.sameAs(file))
+          serverFileHasConflict(currentServerFiles[file.path]!, file))
         file.path,
   ];
+
+  /// Whether this file's choice applies only to conflicting provider IDs.
+  bool serverFileUsesProviderMerge(String path) {
+    final current = currentServerFiles[path];
+    if (current == null) return false;
+    for (final file in archive?.serverFiles ?? const <ServerFile>[]) {
+      if (file.path == path) {
+        return mergeServerProviderConfig(current: current, backup: file) !=
+            null;
+      }
+    }
+    return false;
+  }
 
   void chooseServerFileConflict(String path, bool useBackup) {
     if (busy) return;
@@ -256,6 +273,7 @@ class RestoreController extends ChangeNotifier {
     serverFilesWritten = 0;
     serverFilesUnchanged = 0;
     serverFilesKept = 0;
+    serverProviderConflictsKept = 0;
     currentServerFiles = const {};
     settingConflictChoices.clear();
     secretConflictChoices.clear();
@@ -427,6 +445,7 @@ class RestoreController extends ChangeNotifier {
     serverFilesWritten = 0;
     serverFilesUnchanged = 0;
     serverFilesKept = 0;
+    serverProviderConflictsKept = 0;
     _applying = true;
     _changed();
     try {
@@ -662,6 +681,28 @@ class RestoreController extends ChangeNotifier {
         continue;
       }
       if (existing != null) {
+        final providerMerge = mergeServerProviderConfig(
+          current: existing,
+          backup: file,
+          useBackupForConflicts: serverFileConflictChoices[file.path] ?? false,
+        );
+        if (providerMerge != null) {
+          if (providerMerge.conflicts > 0 &&
+              serverFileConflictChoices[file.path] == null) {
+            throw StateError('Unresolved provider definition conflict');
+          }
+          if (providerMerge.keptConflicts > 0) {
+            serverProviderConflictsKept += providerMerge.keptConflicts;
+          }
+          if (!providerMerge.changed) {
+            serverFilesUnchanged++;
+            continue;
+          }
+          write.add(ServerFile(path: file.path, bytes: providerMerge.bytes));
+          continue;
+        }
+      }
+      if (existing != null) {
         final useBackup = serverFileConflictChoices[file.path];
         if (useBackup == null) {
           throw StateError('Unresolved provider file conflict');
@@ -674,6 +715,15 @@ class RestoreController extends ChangeNotifier {
       write.add(file);
     }
     if (write.isEmpty) return;
+    // A config can activate providers that reference these files. Put keys in
+    // place first, and publish the config last so a mid-write failure cannot
+    // leave newly active providers pointing at missing keys.
+    write.sort((a, b) {
+      final aIsConfig = serverProviderConfigPaths.contains(a.path);
+      final bIsConfig = serverProviderConfigPaths.contains(b.path);
+      if (aIsConfig != bIsConfig) return aIsConfig ? 1 : -1;
+      return a.path.compareTo(b.path);
+    });
     await gateway.write(write);
     final persisted = {
       for (final file in await gateway.read(write.map((file) => file.path)))

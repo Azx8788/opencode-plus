@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,7 @@ import 'package:opencode_mobile/backup/app_backup.dart';
 import 'package:opencode_mobile/backup/backup_chat_reader.dart';
 import 'package:opencode_mobile/backup/backup_controller.dart';
 import 'package:opencode_mobile/backup/backup_restore_controller.dart';
+import 'package:opencode_mobile/backup/backup_server_files.dart';
 import 'package:opencode_mobile/builtin/project_export.dart';
 import 'package:opencode_mobile/l10n/app_localizations.dart';
 import 'package:opencode_mobile/ui/kit/kit.dart';
@@ -55,7 +58,10 @@ void main() {
     now: () => DateTime(2026, 11, 23, 12),
   );
 
-  RestoreController restoreController(_FakeSource source) {
+  RestoreController restoreController(
+    _FakeSource source, {
+    ServerFileGateway? serverFiles,
+  }) {
     // Stateful, like SharedPreferences and the keystore: the controller reads
     // back what it wrote to confirm persistence.
     final settings = <String, Object?>{'oc.theme': 'light'};
@@ -68,12 +74,13 @@ void main() {
       readSecrets: () async => Map<String, String>.of(secrets),
       writeSecrets: (values) async => secrets.addAll(values),
       restoredChatsDirectory: () async => shelf,
+      serverFiles: serverFiles,
       now: () => DateTime(2026, 11, 23, 13),
     );
   }
 
   /// A folder holding a real archive, as the native half would unpack it.
-  Future<Directory> archive() async {
+  Future<Directory> archive({List<ServerFile> serverFiles = const []}) async {
     final dir = Directory('${root.path}/unpacked');
     await dir.create(recursive: true);
     await writeBackup(
@@ -81,6 +88,7 @@ void main() {
       options: const BackupOptions(days: 30),
       settings: {'oc.theme': 'dark', 'oc.budget': 12},
       secrets: {'oc.key': 'sk-new'},
+      serverFiles: serverFiles,
       chats: [
         BackupChat(
           id: 'ses_1',
@@ -284,6 +292,78 @@ void main() {
     // The shelf is now offered, so the conversations can be read.
     expect(find.byKey(const ValueKey('backup-open-restored')), findsOneWidget);
   });
+
+  for (final language in ['en', 'zh']) {
+    for (final jsonc in [false, true]) {
+      testWidgets('provider conflict scope: $language, JSONC=$jsonc', (
+        tester,
+      ) async {
+        final path = serverProviderConfigPaths.first;
+        final local =
+            '${jsonc ? '// local comment\n' : ''}'
+            '{"providers":{"shared":{},"second":{}}}';
+        final gateway = _FakeServerFiles({
+          path: Uint8List.fromList(utf8.encode(local)),
+        });
+        final source = _FakeSource(
+          uri: 'content://x/b.zip',
+          from: await tester.runAsync(
+            () => archive(
+              serverFiles: [
+                ServerFile(
+                  path: path,
+                  bytes: Uint8List.fromList(
+                    utf8.encode(
+                      '{"providers":{"shared":{"name":"private-backup-definition"},'
+                      '"second":{"name":"second"}}}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        final backup = controller(_FakePlatform());
+        final restore = restoreController(source, serverFiles: gateway);
+        addTearDown(backup.dispose);
+        addTearDown(restore.dispose);
+        await pump(tester, backup, restore, Locale(language));
+        await tester.tap(find.byKey(const ValueKey('backup-choose-file')));
+        await _settleRestore(tester, restore);
+        expect(restore.serverFileUsesProviderMerge(path), !jsonc);
+
+        await tester.tap(
+          find.byKey(const ValueKey('backup-review-provider-conflicts')),
+        );
+        await tester.pumpAndSettle();
+
+        final zh = language == 'zh';
+        expect(
+          find.textContaining(zh ? '每个文件统一选择一次' : 'Choose once per file.'),
+          findsOneWidget,
+        );
+        final keepLabel = jsonc
+            ? (zh ? '保留本机的整个文件' : 'Keep the whole file on this phone')
+            : (zh
+                  ? '所有冲突供应商 ID 保留本机定义'
+                  : 'Keep local definitions for all conflicting provider IDs');
+        expect(find.text(keepLabel), findsOneWidget);
+        final row = find.byKey(ValueKey('backup-conflict-$path'));
+        expect(row, findsOneWidget);
+        expect(find.textContaining('private-backup-definition'), findsNothing);
+
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        final useLabel = jsonc
+            ? (zh ? '使用备份替换整个文件' : 'Replace the whole file with the backup')
+            : (zh
+                  ? '所有冲突供应商 ID 使用备份定义'
+                  : 'Use backup definitions for all conflicting provider IDs');
+        expect(find.text(useLabel), findsOneWidget);
+        expect(restore.serverFileConflictChoices[path], isTrue);
+      });
+    }
+  }
 }
 
 /// Runs the page's export to completion: it is async past frames, so pumping
@@ -368,6 +448,28 @@ class _FakePlatform implements ProjectExportPlatform {
 
   @override
   Future<int> savedServers() async => 0;
+}
+
+class _FakeServerFiles implements ServerFileGateway {
+  _FakeServerFiles(this.files);
+
+  final Map<String, Uint8List> files;
+
+  @override
+  Future<bool> get available async => true;
+
+  @override
+  Future<List<ServerFile>> read([Iterable<String>? paths]) async => [
+    for (final path in paths ?? files.keys)
+      if (files[path] case final bytes?) ServerFile(path: path, bytes: bytes),
+  ];
+
+  @override
+  Future<void> write(List<ServerFile> values) async {
+    for (final file in values) {
+      files[file.path] = file.bytes;
+    }
+  }
 }
 
 /// Stands in for the native half: "unpacks" a prepared folder.

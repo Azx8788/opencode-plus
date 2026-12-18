@@ -498,8 +498,8 @@ class BackupPage extends StatelessWidget {
           if (restore.serverFilesWritten > 0)
             _text(
               context,
-              '${restore.serverFilesWritten} provider files',
-              '${restore.serverFilesWritten} 个供应商文件',
+              '${restore.serverFilesWritten} provider files updated',
+              '${restore.serverFilesWritten} 个供应商文件已更新',
             ),
           if (restore.chatsImported > 0)
             _text(
@@ -929,8 +929,8 @@ class _RestoreSection extends StatelessWidget {
           providerFileConflicts == 0
               ? _text(
                   context,
-                  'Provider files: no conflicts; missing files are added and the in-app server must be restarted.',
-                  '供应商文件：没有冲突；会补上缺少的文件，之后需要重启内置服务器。',
+                  'Provider files: no conflicts; missing files and new provider IDs are added. Restart the in-app server afterwards.',
+                  '供应商文件：没有冲突；会补上缺少的文件并合并新的供应商 ID，之后请重启内置服务器。',
                 )
               : _text(
                   context,
@@ -986,6 +986,33 @@ class _RestoreSection extends StatelessWidget {
     final choices = <String, bool>{
       for (final key in keys) key: chosen(key) ?? false,
     };
+    String choiceText(String key) {
+      final useBackup = choices[key]!;
+      if (!providerFiles) {
+        return _text(
+          context,
+          useBackup ? 'Use the backup value' : 'Keep the value on this phone',
+          useBackup ? '使用备份中的值' : '保留本机的值',
+        );
+      }
+      if (restore.serverFileUsesProviderMerge(key)) {
+        return _text(
+          context,
+          useBackup
+              ? 'Use backup definitions for all conflicting provider IDs'
+              : 'Keep local definitions for all conflicting provider IDs',
+          useBackup ? '所有冲突供应商 ID 使用备份定义' : '所有冲突供应商 ID 保留本机定义',
+        );
+      }
+      return _text(
+        context,
+        useBackup
+            ? 'Replace the whole file with the backup'
+            : 'Keep the whole file on this phone',
+        useBackup ? '使用备份替换整个文件' : '保留本机的整个文件',
+      );
+    }
+
     String query = '';
     await showKitSheet<void>(
       context,
@@ -997,8 +1024,8 @@ class _RestoreSection extends StatelessWidget {
       subtitle: providerFiles
           ? _text(
               context,
-              'These files differ from the copies on this phone. Choose per file; contents are never shown.',
-              '这些文件与本机不同。逐项选择；不会显示文件内容。',
+              'Choose once per file. For mergeable configs, the choice applies to all conflicting provider IDs; new IDs are added and other local settings stay unchanged. Other files, including JSONC, use whole-file replacement. Contents are never shown.',
+              '每个文件统一选择一次。可合并配置中的所有冲突供应商 ID 使用同一选择，新增 ID 自动合入，其他本机设置不变。JSONC 等其余文件按整文件替换处理，不显示文件内容。',
             )
           : _text(
               context,
@@ -1039,23 +1066,7 @@ class _RestoreSection extends StatelessWidget {
                         KitSwitchRow(
                           key: ValueKey('backup-conflict-$key'),
                           title: key,
-                          supporting: _text(
-                            context,
-                            choices[key]!
-                                ? providerFiles
-                                      ? 'Use the backup file'
-                                      : 'Use the backup value'
-                                : providerFiles
-                                ? 'Keep the file on this phone'
-                                : 'Keep the value on this phone',
-                            choices[key]!
-                                ? providerFiles
-                                      ? '使用备份中的文件'
-                                      : '使用备份中的值'
-                                : providerFiles
-                                ? '保留本机的文件'
-                                : '保留本机的值',
-                          ),
+                          supporting: choiceText(key),
                           value: choices[key]!,
                           onChanged: (value) => setSheetState(() {
                             choices[key] = value;

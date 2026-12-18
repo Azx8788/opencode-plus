@@ -2,7 +2,20 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
-## 4.0.0+63 — 2026-12-18
+## 4.0.1+64 — 2026-12-18
+
+  * **Restore provider configurations by merging provider IDs.** New providers
+    from a backup are added without replacing the configuration already on the
+    phone; when the same provider ID has different definitions, the choice only
+    affects that provider. Existing MCP, plugin and other local settings stay
+    intact. This also prevents a successful key-file restore from leaving the
+    provider definitions behind.
+  * Configurations without a provider field now safely receive new providers
+    without replacing local settings. Each file's conflict choice applies to
+    all colliding provider IDs; JSONC and unsupported formats explicitly use
+    a whole-file choice instead. Invalid provider fields are never auto-merged.
+
+## 4.0.0+63 — 2026-12-17
 
   * **Version 4.0.** Preview and official builds now share one 4.0 version
     line. This release merges every pending feature branch: full-screen chat
