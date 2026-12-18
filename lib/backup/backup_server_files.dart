@@ -101,17 +101,25 @@ ServerProviderConfigMerge? mergeServerProviderConfig({
     return null;
   }
 
+  // Missing provider fields mean an empty provider set, not an unsupported
+  // document. Do not confuse that with an ambiguous or invalid field.
+  for (final config in [local, incoming]) {
+    if (config.containsKey('providers') && config.containsKey('provider')) {
+      return null;
+    }
+  }
   final localProviderKey = _providerKey(local);
   final incomingProviderKey = _providerKey(incoming);
-  if (localProviderKey == null || incomingProviderKey == null ||
+  if (localProviderKey != null &&
+      incomingProviderKey != null &&
       localProviderKey != incomingProviderKey) {
     return null;
   }
 
   final localRaw = local[localProviderKey];
   final incomingRaw = incoming[incomingProviderKey];
-  if ((localRaw != null && localRaw is! Map) ||
-      (incomingRaw != null && incomingRaw is! Map)) {
+  if ((localProviderKey != null && localRaw is! Map) ||
+      (incomingProviderKey != null && incomingRaw is! Map)) {
     return null;
   }
   final localProviders = localRaw is Map
@@ -138,7 +146,10 @@ ServerProviderConfigMerge? mergeServerProviderConfig({
   }
 
   final merged = Map<String, dynamic>.from(local);
-  merged[localProviderKey] = providers;
+  final providerKey = localProviderKey ?? incomingProviderKey;
+  if (providerKey != null && providers.isNotEmpty) {
+    merged[providerKey] = providers;
+  }
   final changed = !_sameJsonValue(local, merged);
   return ServerProviderConfigMerge(
     bytes: changed
@@ -165,9 +176,6 @@ bool serverFileHasConflict(ServerFile current, ServerFile backup) {
 }
 
 String? _providerKey(Map<String, dynamic> config) {
-  if (config.containsKey('providers') && config.containsKey('provider')) {
-    return null;
-  }
   if (config.containsKey('providers')) return 'providers';
   if (config.containsKey('provider')) return 'provider';
   return null;

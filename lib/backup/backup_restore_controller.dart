@@ -110,7 +110,8 @@ class RestoreController extends ChangeNotifier {
   Map<String, ServerFile> currentServerFiles = const {};
   String? serverFilesReadError;
 
-  /// Per-file choice for provider files whose bytes differ.
+  /// Per-file choice: all conflicting provider IDs for a mergeable config,
+  /// or the whole file when provider-level merging is not safe.
   final Map<String, bool?> serverFileConflictChoices = {};
 
   /// What the last restore actually wrote.
@@ -124,6 +125,7 @@ class RestoreController extends ChangeNotifier {
   int serverFilesWritten = 0;
   int serverFilesUnchanged = 0;
   int serverFilesKept = 0;
+
   /// Provider definitions kept local while their config file was still merged.
   int serverProviderConflictsKept = 0;
   final Set<RestorePart> restoredParts = {};
@@ -164,13 +166,26 @@ class RestoreController extends ChangeNotifier {
         entry.key,
   ];
 
-  /// Provider files whose bytes differ from this phone's copy.
+  /// Files requiring a choice rather than just adding new provider IDs.
   List<String> get serverFileConflicts => [
     for (final file in archive?.serverFiles ?? const <ServerFile>[])
       if (currentServerFiles.containsKey(file.path) &&
           serverFileHasConflict(currentServerFiles[file.path]!, file))
         file.path,
   ];
+
+  /// Whether this file's choice applies only to conflicting provider IDs.
+  bool serverFileUsesProviderMerge(String path) {
+    final current = currentServerFiles[path];
+    if (current == null) return false;
+    for (final file in archive?.serverFiles ?? const <ServerFile>[]) {
+      if (file.path == path) {
+        return mergeServerProviderConfig(current: current, backup: file) !=
+            null;
+      }
+    }
+    return false;
+  }
 
   void chooseServerFileConflict(String path, bool useBackup) {
     if (busy) return;

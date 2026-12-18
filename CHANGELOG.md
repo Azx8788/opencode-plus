@@ -10,6 +10,10 @@ This project is in public alpha. Use the latest official release unless you are 
     affects that provider. Existing MCP, plugin and other local settings stay
     intact. This also prevents a successful key-file restore from leaving the
     provider definitions behind.
+  * Configurations without a provider field now safely receive new providers
+    without replacing local settings. Each file's conflict choice applies to
+    all colliding provider IDs; JSONC and unsupported formats explicitly use
+    a whole-file choice instead. Invalid provider fields are never auto-merged.
 
 ## 4.0.0+63 — 2026-12-17
 
