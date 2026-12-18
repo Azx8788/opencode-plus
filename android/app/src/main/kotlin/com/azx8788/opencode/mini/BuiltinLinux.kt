@@ -1149,7 +1149,7 @@ class BuiltinLinux(private val context: Context) {
     private val privateAgentAuth by lazy {
         PhoneAgentAuthRuntime(context,
             { profile, argv -> startAgentProcess(profile, argv, privateOutput = true) },
-            authOtherOwners = authOtherOwners::snapshot)
+            otherAgentOwners = authOtherOwners::snapshot)
     }
 
     /** Private auth output bypasses neither the generic receipt filter nor owner checks. */
