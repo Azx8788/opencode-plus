@@ -11,16 +11,12 @@ internal class PhoneAgentAuthRequest(
     val timeoutSeconds: Long,
 ) {
     companion object {
-        private val executables = mapOf("claude" to "claude", "codex" to "codex",
-            "gemini" to "gemini", "qwen" to "qwen", "kilo" to "kilo",
-            "cline" to "cline", "goose" to "goose",
-            "omp-acp" to "omp", "fx" to "fx")
-        private const val SCRIPT_DIGEST = "d06e0af7b4992e58d93ad4869e4e1b96a39117b06197a6675f3ecfa4c002399c"
+        private val executables = mapOf("codex" to "codex")
+        private const val SCRIPT_DIGEST = "bdd98a3afacfc1538f34ba4e2d6f2dae469e6e8dea056d73cacb1a82b22cbc9a"
         private val fields = setOf("profileId", "agentId", "action", "script", "timeoutSeconds")
 
         private const val MAX_SCRIPT_CHARS = 16384
         private const val PROBE_SECONDS = 10L
-        private const val CLAUDE_PROBE_SECONDS = 65L
         private const val LOGOUT_SECONDS = 20L
 
         fun parse(arguments: Map<*, *>): PhoneAgentAuthRequest? = try {
@@ -40,9 +36,9 @@ internal class PhoneAgentAuthRequest(
         } catch (_: Exception) { null }
 
         private fun deadline(action: String, agent: String): Long = when (action) {
-            "probe" -> if (agent == "claude") CLAUDE_PROBE_SECONDS else PROBE_SECONDS
+            "probe" -> PROBE_SECONDS
             "logout" -> {
-                check(agent in setOf("claude", "fx"))
+                check(agent == "codex")
                 LOGOUT_SECONDS
             }
             else -> error("Private action unavailable")
@@ -51,8 +47,7 @@ internal class PhoneAgentAuthRequest(
         private fun authored(script: String, profile: String, agent: String,
             executable: String, action: String): Boolean {
             val home = "/home/oc/.oc-profiles/$profile"
-            val prefix = "export HOME='$home' CLAUDE_CONFIG_DIR='$home/claude' CODEX_HOME='$home/codex' " +
-                "DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n"
+            val prefix = "export HOME='$home' CODEX_HOME='$home/codex'\n"
             check(script.length <= MAX_SCRIPT_CHARS && script.startsWith(prefix))
             val header = "python3 - '$agent' '$executable' $action <<'OC_AUTH_PROBE'\n"
             val body = script.removePrefix(prefix)

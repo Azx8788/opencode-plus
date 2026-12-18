@@ -142,7 +142,7 @@ extension _PaseoPrompts on PaseoGateway {
         ? (_draftProviders[id] ?? paseoDefaultProvider)
         : model.providerID;
     if (browserRequested && provider != 'claude') throw _browserUnavailable;
-    final modelID = await _checkClaudeModel(provider, model?.modelID);
+    final modelID = model?.modelID;
     await _requireProviderAvailable(provider);
     _checkLocation(scope, locationEpoch);
     final modes = _modesFor(provider);
@@ -288,14 +288,9 @@ extension _PaseoPrompts on PaseoGateway {
     final agent = _agents[id];
     if (agent == null) return;
     final provider = agent['provider'];
-    final modelID = provider is String
-        ? await _checkClaudeModel(
-            provider,
-            model != null && model.providerID == provider
-                ? model.modelID
-                : (agent['model'] is String ? agent['model'] as String : null),
-          )
-        : null;
+    final modelID = model != null && model.providerID == provider
+        ? model.modelID
+        : (agent['model'] is String ? agent['model'] as String : null);
     _checkLocation(scope, epoch);
     final reservation = await _beforeBrowserLaunch(id);
     final available = agent['availableModes'];

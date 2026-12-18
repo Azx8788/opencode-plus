@@ -107,7 +107,7 @@ void main() {
 
     test('only Claude Code documents the endpoint keys', () {
       expect(agentSupportsEndpoint('claude'), isTrue);
-      for (final id in ['codex', 'gemini', 'qwen', 'kilo', 'cline', 'fx']) {
+      for (final id in ['opencode2', 'codex']) {
         expect(agentSupportsEndpoint(id), isFalse, reason: id);
       }
     });

@@ -19,7 +19,6 @@ const Set<String> bundledMarkSlugs = {
   'bedrock',
   'cerebras',
   'chutes',
-  'claude',
   'cline',
   'cloudflare',
   'codex',
@@ -32,10 +31,8 @@ const Set<String> bundledMarkSlugs = {
   'digitalocean',
   'fireworks',
   'friendli',
-  'gemini',
   'gmicloud',
   'google',
-  'goose',
   'grok',
   'groq',
   'huggingface',
@@ -63,7 +60,6 @@ const Set<String> bundledMarkSlugs = {
   'opencode',
   'openrouter',
   'perplexity',
-  'pi',
   'poe',
   'qiniu',
   'qwen',
@@ -87,21 +83,11 @@ const Set<String> bundledMarkSlugs = {
   'zenmux',
 };
 
-/// Agent catalog / Paseo ids to a mark. Oh My Pi is a Pi build, so it wears
-/// Pi's mark; an agent without a logo of its own (fx) gets none.
+/// Agent catalog / Paseo ids to a mark.
 const Map<String, String> _agentMarks = {
   'opencode': 'opencode',
   'opencode2': 'opencode',
-  'claude': 'claude',
   'codex': 'codex',
-  'gemini': 'gemini',
-  'qwen': 'qwen',
-  'kilo': 'kilocode',
-  'cline': 'cline',
-  'goose': 'goose',
-  'pi': 'pi',
-  'omp-acp': 'pi',
-  'copilot': 'copilot',
 };
 
 /// Models.dev provider ids (and close variants) to a mark: every id on

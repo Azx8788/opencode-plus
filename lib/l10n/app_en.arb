@@ -30257,18 +30257,6 @@
   "@chatsNewSeparateCopy": {
     "description": "New conversation: the quiet option under the project chip that starts the task in a separate copy (a worktree) of the project. Shown only where the server can make one."
   },
-  "agentPersonaClaudeCodeStrength": "Careful with big changes",
-  "@agentPersonaClaudeCodeStrength": {
-    "description": "Agent persona: Claude Code's card line, at most 28 characters"
-  },
-  "agentPersonaClaudeCodeAbout": "Plans before it edits; good for larger changes across files.",
-  "@agentPersonaClaudeCodeAbout": {
-    "description": "Agent persona: one sentence about Claude Code, for sheets and settings"
-  },
-  "agentPersonaClaudeCodeNeeds": "A Claude plan or an Anthropic key",
-  "@agentPersonaClaudeCodeNeeds": {
-    "description": "Agent persona: what a person needs to use Claude Code"
-  },
   "agentPersonaCodexStrength": "Fast edits and reviews",
   "@agentPersonaCodexStrength": {
     "description": "Agent persona: Codex's card line, at most 28 characters"
@@ -30280,42 +30268,6 @@
   "agentPersonaCodexNeeds": "A ChatGPT plan or an OpenAI key",
   "@agentPersonaCodexNeeds": {
     "description": "Agent persona: what a person needs to use Codex"
-  },
-  "agentPersonaGeminiStrength": "Reads a lot at once",
-  "@agentPersonaGeminiStrength": {
-    "description": "Agent persona: Gemini's card line, at most 28 characters"
-  },
-  "agentPersonaGeminiAbout": "Handles long files and wide questions well.",
-  "@agentPersonaGeminiAbout": {
-    "description": "Agent persona: one sentence about Gemini, for sheets and settings"
-  },
-  "agentPersonaGeminiNeeds": "A Google account or a Gemini key",
-  "@agentPersonaGeminiNeeds": {
-    "description": "Agent persona: what a person needs to use Gemini"
-  },
-  "agentPersonaKiloStrength": "Your choice of provider",
-  "@agentPersonaKiloStrength": {
-    "description": "Agent persona: Kilo's card line, at most 28 characters"
-  },
-  "agentPersonaKiloAbout": "One agent that works with many model providers.",
-  "@agentPersonaKiloAbout": {
-    "description": "Agent persona: one sentence about Kilo, for sheets and settings"
-  },
-  "agentPersonaKiloNeeds": "A key from any supported provider",
-  "@agentPersonaKiloNeeds": {
-    "description": "Agent persona: what a person needs to use Kilo"
-  },
-  "agentPersonaClineStrength": "Step by step, asks first",
-  "@agentPersonaClineStrength": {
-    "description": "Agent persona: Cline's card line, at most 28 characters"
-  },
-  "agentPersonaClineAbout": "Works in small steps and checks in with you.",
-  "@agentPersonaClineAbout": {
-    "description": "Agent persona: one sentence about Cline, for sheets and settings"
-  },
-  "agentPersonaClineNeeds": "A key from any supported provider",
-  "@agentPersonaClineNeeds": {
-    "description": "Agent persona: what a person needs to use Cline"
   },
   "agentPersonaOpenCodeStrength": "Any model, free ones too",
   "@agentPersonaOpenCodeStrength": {
@@ -30333,16 +30285,8 @@
   "@agentPersonaOtherName": {
     "description": "Agent persona: name for an agent the app has no persona for (callers show the agent's own name)"
   },
-  "agentMakerAnthropic": "by Anthropic",
-  "@agentMakerAnthropic": {
-    "description": "Agent persona: maker line"
-  },
   "agentMakerOpenAI": "by OpenAI",
   "@agentMakerOpenAI": {
-    "description": "Agent persona: maker line"
-  },
-  "agentMakerGoogle": "by Google",
-  "@agentMakerGoogle": {
     "description": "Agent persona: maker line"
   },
   "agentMakerOpenSource": "open source",

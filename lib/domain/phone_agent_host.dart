@@ -95,7 +95,6 @@ final class AgentPhoneCheckResult {
     this.failure,
     this.observedHelperVersion,
     this.expectedHelperVersion,
-    this.previousVersion,
     this.details,
   }) : completed = List.unmodifiable(completed);
   final String agentId;
@@ -105,7 +104,6 @@ final class AgentPhoneCheckResult {
   final AgentHostFailure? failure;
   final String? observedHelperVersion;
   final String? expectedHelperVersion;
-  final String? previousVersion;
 
   /// Authored diagnostic facts only; never CLI output or credentials.
   final String? details;

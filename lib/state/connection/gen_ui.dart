@@ -431,7 +431,7 @@ extension _ConnectionGenUiImpl on ConnectionController {
     _genUiLastScope = scope;
     final generation = _generation, endpoint = owner.baseUrl;
     final agent = isAgentBackend
-        ? AgentToolAdapter.claude
+        ? AgentToolAdapter.codex
         : AgentToolAdapters.forOpenCode();
     _genUiState.register(
       scope,

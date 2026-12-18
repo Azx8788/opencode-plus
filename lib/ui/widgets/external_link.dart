@@ -133,7 +133,7 @@ Future<ExternalLinkOutcome> openExternalLink(
 
 /// An agent's sign-in page, which the person asked for with "Open the …
 /// sign-in page". It passes the same link policy, and must also be the exact
-/// page the app already verified (`https://claude.com/cai/oauth/authorize`,
+/// page the app already verified (`https://auth.openai.com/codex/device`,
 /// no port, user info or fragment: [AgentAuthorizationUrl.validate]). The
 /// destination is then fixed and known, so no "Open external link?" sheet is
 /// stacked on the sign-in sheet. Anything else takes the confirmed path.
@@ -145,7 +145,7 @@ Future<ExternalLinkOutcome> openAgentSignInPage(
   final uri = safeExternalLinkUri(value);
   bool verified;
   try {
-    AgentAuthorizationUrl.validate('claude', value);
+    AgentAuthorizationUrl.validate('codex', value);
     verified = uri != null && uri.scheme == 'https';
   } catch (_) {
     verified = false;

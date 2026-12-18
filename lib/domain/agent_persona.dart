@@ -5,17 +5,16 @@
 /// [AgentPersona.of] takes any id, alias or icon key the app sees (phone
 /// agent catalog ids, Paseo provider ids, OpenCode 1 and 2, ACP ids) and
 /// returns [AgentPersonaId.other] with the agent's own mark (or a neutral
-/// one) for anything it does not know. docs/design/agent-personas.md mirrors
-/// this file.
+/// one) for anything it does not know.
 library;
 
 import 'mark_catalog.dart';
 
 /// The agents the app speaks of by name.
-enum AgentPersonaId { claudeCode, codex, gemini, kilo, cline, openCode, other }
+enum AgentPersonaId { codex, openCode, other }
 
 /// Who makes the agent, for the "by ..." line.
-enum AgentMaker { anthropic, openai, google, openSource, unknown }
+enum AgentMaker { openai, openSource, unknown }
 
 class AgentPersona {
   const AgentPersona({
@@ -33,30 +32,10 @@ class AgentPersona {
 
   bool get hasMark => markSlug.isNotEmpty;
 
-  static const claudeCode = AgentPersona(
-    id: AgentPersonaId.claudeCode,
-    markSlug: 'claude',
-    maker: AgentMaker.anthropic,
-  );
   static const codex = AgentPersona(
     id: AgentPersonaId.codex,
     markSlug: 'codex',
     maker: AgentMaker.openai,
-  );
-  static const gemini = AgentPersona(
-    id: AgentPersonaId.gemini,
-    markSlug: 'gemini',
-    maker: AgentMaker.google,
-  );
-  static const kilo = AgentPersona(
-    id: AgentPersonaId.kilo,
-    markSlug: 'kilocode',
-    maker: AgentMaker.openSource,
-  );
-  static const cline = AgentPersona(
-    id: AgentPersonaId.cline,
-    markSlug: 'cline',
-    maker: AgentMaker.openSource,
   );
   static const openCode = AgentPersona(
     id: AgentPersonaId.openCode,
@@ -71,31 +50,12 @@ class AgentPersona {
     maker: AgentMaker.unknown,
   );
 
-  /// The six named personas, in the order a picker shows them.
-  static const List<AgentPersona> all = [
-    claudeCode,
-    codex,
-    gemini,
-    kilo,
-    cline,
-    openCode,
-  ];
+  /// The named personas, in the order a picker shows them.
+  static const List<AgentPersona> all = [codex, openCode];
 
   static const Map<String, AgentPersona> _aliases = {
-    'claude': claudeCode,
-    'claude code': claudeCode,
-    'claude-code': claudeCode,
-    'claude_code': claudeCode,
-    'claudecode': claudeCode,
     'codex': codex,
     'openai-codex': codex,
-    'gemini': gemini,
-    'gemini cli': gemini,
-    'gemini-cli': gemini,
-    'kilo': kilo,
-    'kilocode': kilo,
-    'kilo-code': kilo,
-    'cline': cline,
     'opencode': openCode,
     'opencode2': openCode,
     'opencode1': openCode,
@@ -103,7 +63,7 @@ class AgentPersona {
   };
 
   /// The persona for [agentIdOrKey]; [other] (with the agent's own mark when
-  /// the app bundles one: Qwen, Goose, Pi, Copilot) for anything unknown.
+  /// the app bundles one) for anything unknown.
   static AgentPersona of(String agentIdOrKey) {
     final key = agentIdOrKey.trim().toLowerCase();
     final named = _aliases[key];

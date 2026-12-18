@@ -409,9 +409,7 @@ class SetupRunner private constructor(private val context: Context) {
         }
         val failure = try { runInstallerScript(spec, component, started, completion) }
         finally { linux.finishInstaller(started) }
-        if (failure == null || cancelled || !spec.agentUser || spec.id != "agent-claude") return failure
-        return AgentInstallerFailure.fromClaudeExit(started.exitValue(), completion.exitCode)
-            ?.let(::reportAgentFailure) ?: failure
+        return failure
     }
 
     private fun reportAgentFailure(failure: AgentInstallerFailure): String {
@@ -477,7 +475,6 @@ class SetupRunner private constructor(private val context: Context) {
             is SetupProtocol.Event.Stage -> SetupProtocol.Event.Stage(
                 when {
                     spec.id == "agent-paseo" && parsed.label in PASEO_CHECK_STAGES -> parsed.label
-                    spec.id == "agent-claude" && parsed.label == "Restarting agent download" -> parsed.label
                     else -> spec.stage ?: "Installing agent"
                 },
             )

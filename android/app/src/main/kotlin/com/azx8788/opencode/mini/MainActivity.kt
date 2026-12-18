@@ -167,8 +167,7 @@ class MainActivity : FlutterFragmentActivity() {
                             result.error("engine_unavailable", "The phone engine is unavailable.", null)
                         } else if (call.method in setOf(
                             "startAgentHost", "agentHostStatus", "stopAgentHost", "deleteAgentHost", "agentHostPrepareUpdate",
-                            "agentHostVersion", "agentHostWorkspace", "startAgentSignIn", "readAgentSignInChallenge",
-                            "submitAgentSignInCode", "cancelAgentSignIn", "agentSignInStatus"
+                            "agentHostVersion", "agentHostWorkspace"
                         )) {
                             result.error("agent_unavailable", "The agent is unavailable. Try again.", null)
                         } else if (call.method in setOf("setPhoneServerIdlePolicy", "observePhoneAgentWork",
@@ -243,21 +242,6 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> linux.agentHost.checks.version(profile,
                         call.argument<String>("executable") ?: error("Agent unavailable"),
                         call.argument<String>("version") ?: error("Agent unavailable"))
-                }
-            }
-            "startAgentSignIn", "readAgentSignInChallenge", "submitAgentSignInCode",
-            "cancelAgentSignIn", "agentSignInStatus" -> inBackground {
-                val profile = call.argument<String>("profileId") ?: error("Agent unavailable")
-                val agent = call.argument<String>("agentId") ?: error("Agent unavailable")
-                val run = call.argument<String>("runId") ?: error("Agent unavailable")
-                val method = call.argument<String>("method") ?: error("Agent unavailable")
-                when (call.method) {
-                    "startAgentSignIn" -> linux.agentSignIn.start(profile, agent, run, method)
-                    "readAgentSignInChallenge" -> linux.agentSignIn.challenge(profile, agent, run, method)
-                    "submitAgentSignInCode" -> linux.agentSignIn.submit(profile, agent, run, method,
-                        call.argument<String>("code") ?: error("Agent unavailable"))
-                    "cancelAgentSignIn" -> linux.agentSignIn.cancel(profile, agent, run, method)
-                    else -> linux.agentSignIn.status(profile, agent, run, method)
                 }
             }
             "runPhoneEngineBoundaryProbe" -> inBackground { linux.runPhoneEngineBoundaryProbe() }

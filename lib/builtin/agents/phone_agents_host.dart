@@ -271,36 +271,6 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
   Future<void> clearAgentEndpoint(String agentId) =>
       _writeAgentEndpoint(agentId, 'clear');
 
-  Future<ClaudeEndpointModels?> _claudeModels() async {
-    final Map<String, Object?>? settings;
-    try {
-      settings = await _readClaudeFile(ClaudeSettings.settingsFile);
-    } on ProductException {
-      // Unreadable isn't the same as the first-party catalog; still let the
-      // caller use other agents without inventing selectable Claude models.
-      return ClaudeEndpointModels(ids: const []);
-    }
-    final env = settings?['env'];
-    if (settings == null || env is! Map) return null;
-    final base = env['ANTHROPIC_BASE_URL'];
-    final key = env['ANTHROPIC_AUTH_TOKEN'] ?? env['ANTHROPIC_API_KEY'];
-    if (base is! String ||
-        base.trim().isEmpty ||
-        key is! String ||
-        key.trim().isEmpty) {
-      return null;
-    }
-    final override = ClaudeSettings.upstream(settings);
-    final explicitProvider = env[ClaudeSettings.providerID] is String;
-    final explicitPicker = settings['modelPicker'] is Map &&
-        (settings['modelPicker'] as Map)['replaceBuiltInOptions'] == true;
-    if (override != null && !explicitPicker) {
-      return ClaudeEndpointModels(ids: const []);
-    }
-    if (override == null && !explicitProvider && !explicitPicker) return null;
-    return ClaudeSettings.models(settings);
-  }
-
   /// One file under the profile's folder, decoded, or null when it is absent.
   ///
   /// The read is the app's own: the same folder [writeProfileFile] writes, so
@@ -824,8 +794,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     final command = logout
         ? AgentPhoneScripts.signOut(agent)
         : AgentPhoneScripts.authProbe(agent);
-    final script =
-        "export HOME='$home' CLAUDE_CONFIG_DIR='$home/claude' CODEX_HOME='$home/codex' DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n$command";
+    final script = "export HOME='$home' CODEX_HOME='$home/codex'\n$command";
     try {
       final raw = await _channel
           .invokeMethod<Object?>('agentAuthProbe', {
@@ -833,10 +802,10 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
             'agentId': agentId,
             'action': logout ? 'logout' : 'probe',
             'script': script,
-            'timeoutSeconds': logout ? 20 : (agentId == 'claude' ? 65 : 10),
+            'timeoutSeconds': logout ? 20 : 10,
           })
           .timeout(
-            Duration(seconds: logout ? 20 : (agentId == 'claude' ? 65 : 10)),
+            Duration(seconds: logout ? 20 : 10),
           );
       if (_disposed || generation != _generation || raw is! Map) {
         return const AgentAuthProbeResult.failed(
@@ -939,9 +908,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         agentId: id,
         downloadedBytes: current?.bytesDone,
         totalBytes: current?.bytesTotal,
-        restartingDownload:
-            current?.id == 'agent-claude' &&
-            current?.stage == 'Restarting agent download',
+        restartingDownload: false,
         checkStep: _checkInFlight ? AgentPhoneCheckStep.install : null,
         phase: switch (value.state) {
           SetupState.idle => AgentSetupPhase.idle,
@@ -1245,8 +1212,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     return PaseoGateway(
       transport: transport,
       directory: directory,
-      defaultProviderModes: const {'claude': 'default'},
-      claudeModels: _claudeModels,
+      defaultProviderModes: const {'codex': 'default'},
       trackLocalWork: true,
       beforePayloadUse: _beginPayloadUse,
       afterPayloadUse: _endPayloadUse,
@@ -1267,8 +1233,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     return PaseoGateway(
       transport: _transport(password),
       directory: directory,
-      defaultProviderModes: const {'claude': 'default'},
-      claudeModels: _claudeModels,
+      defaultProviderModes: const {'codex': 'default'},
       trackLocalWork: true,
       beforePayloadUse: _beginPayloadUse,
       afterPayloadUse: _endPayloadUse,
@@ -1285,9 +1250,6 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
   @override
   Future<AgentPhoneCheckResult> selfTest(String agentId) =>
       _phoneCheck(agentId);
-
-  Future<AgentPhoneCheckResult> usePreviousVersion(String agentId) =>
-      _phoneCheck(agentId, previous: true);
 
   void _checkProgress(String agentId, AgentPhoneCheckStep step) {
     _progress = AgentSetupProgress(
@@ -1322,23 +1284,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     }
   }
 
-  Future<String?> _previousVersion(AgentDescriptor agent) async {
-    if (agent.id != 'claude') return null;
-    try {
-      final result = await _linux.runAgentSetupCheck(
-        AgentPhoneScripts.previousVersion(agent),
-        timeout: const Duration(seconds: 90),
-      );
-      return result.ok ? AgentPhoneScripts.previousClaudeRecipe.version : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<AgentPhoneCheckResult> _phoneCheck(
-    String agentId, {
-    bool previous = false,
-  }) async {
+  Future<AgentPhoneCheckResult> _phoneCheck(String agentId) async {
     if (_removeInFlight || _checkInFlight || _payloadUses > 0) {
       throw const AgentHostException(AgentHostFailure.busy);
     }
@@ -1347,10 +1293,8 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
     final completed = <AgentPhoneCheckStep>[];
     AgentArchitecture? arch;
     String? observedHelperVersion;
-    String? retainedVersion;
-    String? activeVersion;
+    late String activeVersion;
     PaseoGateway? idleProbe;
-    var helperStoppedForRollback = false;
     try {
       arch = await architecture();
       if (arch == null) {
@@ -1358,15 +1302,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
       }
       _checkGeneration(generation);
       final agent = _agent(agentId);
-      final oldGate = _readGates()[agentId];
-      activeVersion =
-          oldGate is Map &&
-              oldGate['fingerprint'] == _fingerprint(agent, arch) &&
-              oldGate['activeVersion'] ==
-                  AgentPhoneScripts.previousClaudeRecipe.version &&
-              agentId == 'claude'
-          ? oldGate['activeVersion'] as String
-          : agent.recipe!.version;
+      activeVersion = agent.recipe!.version;
       final before = await _invoke('agentHostStatus');
       if (before['running'] == true) {
         idleProbe = await _requireIdleHelper();
@@ -1374,57 +1310,10 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
       }
       await _invoke('agentHostPrepareUpdate');
       _checkGeneration(generation);
-      if (previous) {
-        retainedVersion = await _previousVersion(agent);
-        _checkGeneration(generation);
-        if (retainedVersion == null) {
-          throw const AgentHostException(AgentHostFailure.version);
-        }
-        if (idleProbe != null && idleProbe.localWorkBusy != false) {
-          throw const AgentHostException(AgentHostFailure.busy);
-        }
-        await _invoke('stopAgentHost', {'guardedForUpdate': true});
-        helperStoppedForRollback = true;
-        _checkGeneration(generation);
-        final activated = await _linux.runAgentSetupCheck(
-          AgentPhoneScripts.usePreviousVersion(agent, retainedVersion),
-          timeout: const Duration(seconds: 90),
-        );
-        _checkGeneration(generation);
-        if (!activated.ok) {
-          throw AgentHostException(
-            activated.exitCode == 16
-                ? AgentHostFailure.busy
-                : AgentHostFailure.version,
-          );
-        }
-        activeVersion = retainedVersion;
-      }
-      if (!helperStoppedForRollback &&
-          idleProbe != null &&
-          idleProbe.localWorkBusy != false) {
-        throw const AgentHostException(AgentHostFailure.busy);
-      }
       // Clear old proof only once the check has exclusive, safe admission.
       final gates = _readGates()..remove(agentId);
       await _writeGates(gates);
-      if (!previous && activeVersion != agent.recipe!.version) {
-        final retained = await _linux.runAgentSetupCheck(
-          AgentPhoneScripts.check(
-            agent,
-            recipeOverride: AgentPhoneScripts.previousClaudeRecipe,
-          ),
-          timeout: const Duration(seconds: 90),
-        );
-        _checkGeneration(generation);
-        if (!retained.ok) {
-          throw const AgentHostException(AgentHostFailure.version);
-        }
-      }
-      await _install(
-        agentId,
-        helperOnly: activeVersion != agent.recipe!.version,
-      );
+      await _install(agentId);
       await _waitInstall();
       _checkGeneration(generation);
       completed.add(AgentPhoneCheckStep.install);
@@ -1443,9 +1332,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
       completed.add(AgentPhoneCheckStep.version);
       _checkProgress(agentId, AgentPhoneCheckStep.daemon);
       _checkGeneration(generation);
-      if (!helperStoppedForRollback &&
-          idleProbe != null &&
-          idleProbe.localWorkBusy != false) {
+      if (idleProbe != null && idleProbe.localWorkBusy != false) {
         throw const AgentHostException(AgentHostFailure.busy);
       }
       await start(restartIfVersionChanged: true);
@@ -1500,21 +1387,6 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         'activeVersion': activeVersion,
       };
       await _writeGates(current);
-      if (agent.id == 'claude') {
-        final auth = await probeSignIn(agentId);
-        _checkGeneration(generation);
-        if (auth.state == AgentAuthProbeState.signedOut ||
-            auth.error == AgentAuthProbeError.signInExpired) {
-          throw const AgentHostException(AgentHostFailure.needsSignIn);
-        }
-        if (auth.state != AgentAuthProbeState.signedIn) {
-          throw AgentHostException(
-            auth.error == AgentAuthProbeError.timedOut
-                ? AgentHostFailure.timeout
-                : AgentHostFailure.unavailable,
-          );
-        }
-      }
       completed.add(AgentPhoneCheckStep.hello);
       return AgentPhoneCheckResult(
         agentId: agentId,
@@ -1524,20 +1396,9 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         observedHelperVersion: observedHelperVersion,
         expectedHelperVersion: PaseoPhoneScripts.version,
         details:
-            '${agent.name} $activeVersion; Paseo $observedHelperVersion. Installation and connection checked.'
-            '${agent.id == 'claude' ? ' Sign-in checked.' : ''}',
+            '${agent.name} $activeVersion; Paseo $observedHelperVersion. Installation and connection checked.',
       );
     } on AgentHostException catch (error) {
-      if (!{
-        AgentHostFailure.needsSignIn,
-        AgentHostFailure.busy,
-        AgentHostFailure.stale,
-      }.contains(error.reason)) {
-        final failedAgent = catalog.byId(agentId);
-        if (failedAgent != null) {
-          retainedVersion ??= await _previousVersion(failedAgent);
-        }
-      }
       return AgentPhoneCheckResult(
         agentId: agentId,
         architecture: arch,
@@ -1546,11 +1407,8 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         failure: error.reason,
         observedHelperVersion: observedHelperVersion,
         expectedHelperVersion: PaseoPhoneScripts.version,
-        previousVersion: retainedVersion == activeVersion
-            ? null
-            : retainedVersion,
         details:
-            'Agent version: ${activeVersion ?? 'not checked'}. Expected Paseo: ${PaseoPhoneScripts.version}. Observed Paseo: ${observedHelperVersion ?? 'not connected'}. Check: ${error.reason.name}.',
+            'Agent version: $activeVersion. Expected Paseo: ${PaseoPhoneScripts.version}. Observed Paseo: ${observedHelperVersion ?? 'not connected'}. Check: ${error.reason.name}.',
       );
     } catch (_) {
       return AgentPhoneCheckResult(
@@ -1613,13 +1471,7 @@ final class BuiltinPhoneAgents implements PhoneAgentHost {
         arch != null &&
         pin is Map &&
         pin['fingerprint'] == _fingerprint(agent, arch);
-    final activeVersion =
-        fingerprintMatches &&
-            agentId == 'claude' &&
-            pin['activeVersion'] ==
-                AgentPhoneScripts.previousClaudeRecipe.version
-        ? AgentPhoneScripts.previousClaudeRecipe.version
-        : agent.recipe!.version;
+    final activeVersion = agent.recipe!.version;
     final version = await _invoke('agentHostVersion', {
       'executable': agent.recipe!.executable,
       'version': activeVersion,

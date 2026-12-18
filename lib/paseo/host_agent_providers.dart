@@ -8,14 +8,12 @@ import '../domain/host_agent_providers.dart';
 import 'transport.dart';
 
 bool isExistingPaseoProvider(Object? id) =>
-    const {'claude', 'codex', 'pi', 'opencode', 'copilot'}.contains(id);
+    const {'codex', 'opencode'}.contains(id);
 
-/// What the app calls an agent the computer runs: its own product names, not
-/// the daemon's labels ("Claude" is "Claude Code" everywhere in the app).
-/// Null for an agent the app has no name for; the daemon's label then does.
+/// What the app calls an agent the computer runs: its own product name, not
+/// the daemon's label. Null for an agent the app has no name for; the
+/// daemon's label then does.
 String? paseoAgentProductName(String provider) => switch (provider) {
-  'claude' => 'Claude Code',
-  'pi' => 'Pi',
   'codex' => 'Codex',
   _ => null,
 };
@@ -53,9 +51,7 @@ String paseoHostAgentName(String id) {
     if (agent.providerId == id) return agent.name;
   }
   return switch (id) {
-    'omp' => 'omp',
-    'copilot' => 'GitHub Copilot',
-    'pi' => 'Pi',
+    'opencode' => 'OpenCode',
     _ => 'Other host agent',
   };
 }

@@ -18,8 +18,8 @@ of losing its servers and its Ubuntu.
 ## What it does
 
 - **Agents run on the phone.** The app installs its own Ubuntu (proot, no root),
-  then runs OpenCode 2, Claude Code, Codex, Gemini, Kilo or Cline inside it.
-  The first run downloads about 210 MB of Linux and tools over Wi-Fi.
+  then runs OpenCode 2 and Codex inside it. The first run downloads about
+  210 MB of Linux and tools over Wi-Fi.
 - **Use your provider in Claude Code.** The phone translates OpenAI Chat
   Completions and Responses without changing the provider's API base path.
   The chat picker uses that provider's enabled models. Reselect a saved OpenAI

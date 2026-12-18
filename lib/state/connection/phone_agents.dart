@@ -44,8 +44,7 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
         AgentChatFeedSource,
         PhoneAgentAccountSource,
         PhoneAgentEndpointSource,
-        PhoneAgentRemovalSource,
-        PhoneAgentRecoverySource {
+        PhoneAgentRemovalSource {
   ConnectionController get _self;
 
   static const _notReady = ProductException(
@@ -118,7 +117,7 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
   String? _paCacheOwner;
 
   /// The conversation backend for agents on this phone: its own
-  /// [ConnectionController], so a Claude conversation never moves this
+  /// [ConnectionController], so an agent conversation never moves this
   /// connection off OpenCode. Created by [_paBackendFor] on first use.
   ConnectionController? _paBackend;
   PhoneAgentHostPort? _paBackendHost;
@@ -140,11 +139,7 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
   String? _paBackendAgentId;
 
   String? get _paHostProbeAgent =>
-      _paBackendAgentId ??
-      _paCatalog.agents
-          .where((descriptor) => descriptor.id == 'claude')
-          .firstOrNull
-          ?.id;
+      _paBackendAgentId ?? _paCatalog.agents.firstOrNull?.id;
 
   /// The agents' connection while it exists (app lifecycle follows it).
   ConnectionController? get _paBackendLive {
@@ -225,7 +220,7 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
 
   /// The phone profile the agents run under: the main connection's when it
   /// is the in-app Ubuntu, else a shown in-app Ubuntu beside it (the app on
-  /// Termux still lists Claude's conversations).
+  /// Termux still lists older conversations).
   ServerProfile? get _paProfile {
     final main = _self._connectedProfile ?? _self.profile;
     if (main == null || BuiltinLinux.managesServerUrl(main.baseUrl)) {
@@ -340,24 +335,6 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
       }
     });
     return host;
-  }
-
-  AgentSignInSession _paSession(String agentId) {
-    final descriptor = _paCatalog.byId(agentId);
-    final profile = _paProfile;
-    if (descriptor == null || profile == null) throw _notReady;
-    _paEnsureHost();
-    final existing = _paSignIns[agentId];
-    if (existing != null) return existing;
-    final session = AgentSignInSession(
-      host: (_self._agentSignInHostFactory ?? ChannelAgentSignInHost.new)(),
-      profileId: profile.id,
-      agentId: agentId,
-      method: descriptor.signInMethod,
-    );
-    _paSignIns[agentId] = session;
-    _paListen(agentId, session);
-    return session;
   }
 
   void _paListen(String agentId, AgentSignInSession session) {
@@ -890,10 +867,6 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
   }
 
   @override
-  Future<AgentPhoneCheckResult> usePreviousAgentVersion(String agentId) =>
-      _self._runAgentPhoneCheck(agentId, previousVersion: true);
-
-  @override
   Future<AgentPhoneCheckResult> runAgentPhoneCheck(String agentId) =>
       _self._runAgentPhoneCheck(agentId);
 
@@ -1396,7 +1369,7 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
           _paUsedBefore) ...{
         for (final row in _paSavedRows)
           if (!_paLoadedDirs.contains(row.item.directory))
-            row.item.agentLabel ?? 'Claude Code',
+            row.item.agentLabel ?? 'Agent',
       },
     };
     if (agentsShown &&
@@ -1404,7 +1377,7 @@ mixin _ConnectionControllerPhoneAgents on ChangeNotifier
         phoneAgentsAvailable &&
         _paUsedBefore &&
         agents.isEmpty) {
-      agents.add('Claude Code');
+      agents.add('Agent');
     }
     if (agents.isNotEmpty && !_paStillReading()) agents.clear();
     final mainLoading = snapshot.loading && items.isNotEmpty;

@@ -1,10 +1,7 @@
 part of '../connection.dart';
 
 extension _PhoneAgentCheckPublication on ConnectionController {
-  Future<AgentPhoneCheckResult> _runAgentPhoneCheck(
-    String agentId, {
-    bool previousVersion = false,
-  }) async {
+  Future<AgentPhoneCheckResult> _runAgentPhoneCheck(String agentId) async {
     if (_paChecking) {
       return AgentPhoneCheckResult(
         agentId: agentId,
@@ -31,10 +28,7 @@ extension _PhoneAgentCheckPublication on ConnectionController {
           failure: AgentHostFailure.stale,
         );
       }
-      result = previousVersion && host is PhoneAgentRecoveryPort
-          ? await (host as PhoneAgentRecoveryPort).usePreviousVersion(agentId)
-          : await host.selfTest(agentId);
-      result = await _paExplainUnavailable(result);
+      result = await host.selfTest(agentId);
     } finally {
       _paChecking = false;
     }
@@ -53,48 +47,6 @@ extension _PhoneAgentCheckPublication on ConnectionController {
       await _genUiRetryFailedVerification();
     }
     return result;
-  }
-
-  /// A Claude check that reached the final step and still says "unavailable"
-  /// may only mean the account is signed out (the host's own status read can
-  /// fail while the CLI works). Ask the sign-in status directly: a signed-out
-  /// answer turns the dead end into "needs sign-in". Anything else is kept.
-  Future<AgentPhoneCheckResult> _paExplainUnavailable(
-    AgentPhoneCheckResult result,
-  ) async {
-    if (result.agentId != 'claude' ||
-        result.passed ||
-        result.failure != AgentHostFailure.unavailable ||
-        !result.completed.contains(AgentPhoneCheckStep.daemon)) {
-      return result;
-    }
-    // A settings file that names a gateway is this agent's sign-in, whatever
-    // the account command says. Turning a check failure into "needs sign-in"
-    // on top of a written endpoint is the sign-in page coming back a third
-    // way — through the check, not the row.
-    try {
-      final gateway = await _paGatewaySignIn(_paEnsureHost(), result.agentId);
-      if (gateway != null) return result;
-    } catch (_) {
-      // No readable file: let the status read below decide.
-    }
-    try {
-      final session = _paSession(result.agentId);
-      await session.inspectStatus().timeout(const Duration(seconds: 15));
-      if (session.state.phase != AgentSignInPhase.signedOut) return result;
-    } catch (_) {
-      return result;
-    }
-    return AgentPhoneCheckResult(
-      agentId: result.agentId,
-      architecture: result.architecture,
-      passed: false,
-      completed: result.completed,
-      failure: AgentHostFailure.needsSignIn,
-      observedHelperVersion: result.observedHelperVersion,
-      expectedHelperVersion: result.expectedHelperVersion,
-      details: result.details,
-    );
   }
 }
 
@@ -146,16 +98,12 @@ extension _PhoneAgentAuthObservation on _ConnectionControllerPhoneAgents {
     PhoneAgentHostPort host,
     String id,
   ) async {
-    if (id != 'claude') return null;
+    if (!agentSupportsEndpoint(id)) return null;
     try {
       final status = await host.readAgentEndpoint(id);
       _paEndpointStatus[id] = status;
       return agentEndpointSignIn(status);
     } catch (error) {
-      // The file is unreadable, not absent. The guest script below can still
-      // see it from inside, which is why it is kept as a second reader — a
-      // diagnostic, never the authority on "signed out". The last good read
-      // stays cached so a transient failure cannot flip the answer.
       AppLog.info('agents', 'endpoint read failed', <String, Object?>{
         'agent': id,
         'error': '$error',
@@ -172,18 +120,6 @@ extension _PhoneAgentAuthObservation on _ConnectionControllerPhoneAgents {
     String id,
   ) async {
     final result = await _paProbeSignInOnce(host, id);
-    final saved = _paEndpointStatus[id];
-    // The settings file is the authority. The guest script reads the same
-    // file from inside, but it also runs the account command, and an account
-    // command that knows nothing about a gateway answers "signed out" about a
-    // working endpoint. Its answer is a diagnostic, never a second opinion
-    // that outranks the file.
-    if (saved != null &&
-        saved.configured &&
-        result.state != AgentAuthProbeState.signedIn) {
-      final gateway = agentEndpointSignIn(saved);
-      if (gateway != null) return gateway;
-    }
     final previous = _paAuthResults[id];
     final couldNotRun =
         result.error == AgentAuthProbeError.hostUnavailable ||
@@ -205,33 +141,14 @@ extension _PhoneAgentAuthObservation on _ConnectionControllerPhoneAgents {
       if (host is PhoneAgentAuthPort) {
         final result = await (host as PhoneAgentAuthPort)
             .probeSignIn(id)
-            .timeout(
-              id == 'claude' ? const Duration(seconds: 65) : _paSignInReadLimit,
-            );
+            .timeout(_paSignInReadLimit);
         if (_paAuthRevisions[id] != revision) {
           return _paAuthResults[id] ??
               const AgentAuthProbeResult.failed(
                 AgentAuthProbeError.hostUnavailable,
               );
         }
-        if (id != 'claude' ||
-            result.error != AgentAuthProbeError.probeUnsupported) {
-          return result;
-        }
-      }
-      // Preserve the existing direct Claude CLI status while lane BB supplies
-      // the private multi-agent bridge. Never use generic setup receipts or
-      // provider error wording as an auth fallback.
-      if (id == 'claude') {
-        await _paSession(id).inspectStatus().timeout(_paSignInReadLimit);
-        final phase = _paSignIns[id]?.state.phase;
-        return AgentAuthProbeResult(
-          state: switch (phase) {
-            AgentSignInPhase.signedIn => AgentAuthProbeState.signedIn,
-            AgentSignInPhase.signedOut => AgentAuthProbeState.signedOut,
-            _ => AgentAuthProbeState.error,
-          },
-        );
+        return result;
       }
       return const AgentAuthProbeResult.failed(
         AgentAuthProbeError.probeUnsupported,

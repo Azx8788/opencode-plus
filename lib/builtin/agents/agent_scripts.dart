@@ -1,6 +1,4 @@
 import '../../domain/agent_catalog.dart';
-import '../setup/component_updates.dart';
-import 'paseo_scripts.dart';
 
 /// Installs catalog pins as Linux user oc. Does not sign in, launch agents, or
 /// qualify phone compatibility. Native setup must use agentUser=true.
@@ -12,8 +10,7 @@ abstract final class AgentPhoneScripts {
     return _authScript(agent, signOut: false);
   }
 
-  static bool supportsSignOut(AgentDescriptor agent) =>
-      agent.id == 'claude' || agent.id == 'fx';
+  static bool supportsSignOut(AgentDescriptor agent) => agent.id == 'codex';
 
   /// Executes the agent's logout and then its status command. A successful
   /// process exit never proves the credentials have gone away.
@@ -35,13 +32,11 @@ OC_AUTH_PROBE
 
   static const _authProbe = r'''
 import json, os, re, selectors, signal, subprocess, sys, time
-from urllib.parse import urlsplit
 agent, executable, action = sys.argv[1:]
-def emit(state, account=None, error=None, env_keys=None):
+def emit(state, account=None, error=None):
     value = {'state': state}
     if account is not None: value['accountDisplayName'] = account
     if error is not None: value['error'] = error
-    if env_keys is not None: value['envKeys'] = env_keys
     print(json.dumps(value, separators=(',', ':')))
 def fail(error):
     emit('error', error=error)
@@ -55,20 +50,20 @@ def account(value):
 home = os.environ.get('HOME', '')
 if os.getuid() != 1000 or not home.startswith('/home/oc/.oc-profiles/') or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', home[len('/home/oc/.oc-profiles/'):]):
     fail('invalidContext')
-if agent not in ('claude', 'fx', 'codex', 'kilo', 'cline'):
+if agent != 'codex':
     fail('probeUnsupported')
+if os.environ.get('CODEX_HOME') != home + '/codex': fail('invalidContext')
 binary = '/home/oc/.local/bin/' + executable
 if not os.access(binary, os.X_OK): fail('notInstalled')
 def run(args, parse=True, stderr=False):
     # Keep even a misbehaving CLI bounded; kill only this owned process group.
-    # A CLI that reports on stderr (Codex) has that stream read instead.
+    # Codex reports its login status on stderr, so that stream is read instead.
     process = subprocess.Popen([binary] + args, stdout=subprocess.DEVNULL if stderr else subprocess.PIPE, stderr=subprocess.PIPE if stderr else subprocess.DEVNULL, start_new_session=True)
     stream = process.stderr if stderr else process.stdout
     output = bytearray()
     selector = selectors.DefaultSelector()
     selector.register(stream, selectors.EVENT_READ)
-    # A freshly replaced native binary can take longer to cold-start under PRoot.
-    deadline = time.monotonic() + (60 if agent == 'claude' and action == 'probe' else 8)
+    deadline = time.monotonic() + 8
     try:
         while selector.get_map():
             remaining = deadline - time.monotonic()
@@ -88,95 +83,18 @@ def run(args, parse=True, stderr=False):
         process.wait()
 try:
     if action == 'logout':
-        if agent == 'claude':
-            if os.environ.get('CLAUDE_CONFIG_DIR') != home + '/claude': fail('invalidContext')
-            logout_args = ['auth', 'logout']
-        elif agent == 'fx': logout_args = ['logout']
-        else: fail('probeUnsupported')
-        code, _ = run(logout_args, parse=False)
+        code, _ = run(['logout'], parse=False)
         if code != 0: fail('signOutFailed')
-    if agent == 'claude':
-        if os.environ.get('CLAUDE_CONFIG_DIR') != home + '/claude': fail('invalidContext')
-        # A gateway configured in the agent's own settings file is a signed-in
-        # state too: `auth status` only knows about Claude accounts, and would
-        # call a working gateway "signed out" without ever trying it.
-        gateway = None
-        # Key names, never values: the app's own read and this one must agree
-        # about which variables the file holds before an answer counts.
-        env_keys = []
-        try:
-            with open(home + '/claude/settings.json', encoding='utf-8') as source: settings = json.load(source)
-            values = settings.get('env') if isinstance(settings, dict) else None
-            if isinstance(values, dict):
-                env_keys = sorted(k for k in values.keys() if isinstance(k, str) and len(k) <= 64)
-                base = values.get('ANTHROPIC_BASE_URL')
-                token = values.get('ANTHROPIC_AUTH_TOKEN') or values.get('ANTHROPIC_API_KEY')
-                if isinstance(base, str) and base.strip() and isinstance(token, str) and token.strip():
-                    gateway = base.strip()
-        except (OSError, ValueError, TypeError): gateway = None
-        if gateway is not None:
-            # A gateway answers by itself; the account command would only add
-            # a 60-second wait to every refresh and then call it signed out.
-            if action == 'logout': fail('signOutFailed')
-            emit('signedIn', account(urlsplit(gateway).hostname), env_keys=env_keys)
-        else:
-            code, data = 1, None
-            try: code, data = run(['auth', 'status', '--json'])
-            except (OSError, ValueError, TypeError, subprocess.TimeoutExpired, TimeoutError): pass
-            if isinstance(data, dict) and type(data.get('loggedIn')) is bool and data['loggedIn']:
-                if action == 'logout': fail('signOutFailed')
-                emit('signedIn', account(data.get('email')), env_keys=env_keys)
-            elif isinstance(data, dict) and type(data.get('loggedIn')) is bool:
-                emit('signedOut', env_keys=env_keys)
-            else: fail('invalidResponse')
-    elif agent == 'fx':
-        code, data = run(['status', '--json'])
-        if code != 0 or not isinstance(data, dict) or data.get('kind') != 'status' or not isinstance(data.get('auth'), str):
-            fail('invalidResponse')
-        # status --json reports the selected credential source, not a provider's
-        # model-list failure. Unknown future sources require a new contract.
-        if 'auth_expired' in data and type(data['auth_expired']) is not bool:
-            fail('invalidResponse')
-        if data.get('auth_expired') is True: fail('signInExpired')
-        if data['auth'] == 'missing': emit('signedOut')
-        elif data['auth'] in ('fx login', 'AI_GATEWAY_API_KEY', 'VERCEL_OIDC_TOKEN', 'stored API key (profile file)', 'Codex subscription', 'Grok subscription'):
-            if action == 'logout': fail('signOutFailed')
-            emit('signedIn')
-        else: fail('invalidResponse')
-    elif agent == 'codex':
-        # `codex login status` says it on stderr: "Logged in using ChatGPT"
-        # or "... an API key - <masked>" with exit 0, "Not logged in" with 1.
-        if os.environ.get('CODEX_HOME') != home + '/codex': fail('invalidContext')
-        code, text = run(['login', 'status'], parse=False, stderr=True)
-        lines = [line.strip() for line in text.splitlines()]
-        if code == 0 and any(line.startswith('Logged in using ') for line in lines): emit('signedIn')
-        elif code == 1 and 'Not logged in' in lines: emit('signedOut')
-        else: fail('invalidResponse')
+    # `codex login status` says it on stderr: "Logged in using ChatGPT"
+    # or "... an API key - <masked>" with exit 0, "Not logged in" with 1.
+    code, text = run(['login', 'status'], parse=False, stderr=True)
+    lines = [line.strip() for line in text.splitlines()]
+    if code == 0 and any(line.startswith('Logged in using ') for line in lines):
+        emit('signedIn')
+    elif code == 1 and 'Not logged in' in lines:
+        emit('signedOut')
     else:
-        # Kilo and Cline have no non-interactive status command: their own
-        # credential stores say whether a sign-in or a key is there. Only
-        # presence is read; no value leaves this process.
-        def stored(path):
-            try:
-                with open(path, encoding='utf-8') as source: return json.load(source)
-            except FileNotFoundError: return None
-        def present(value): return isinstance(value, str) and value.strip() != ''
-        if agent == 'kilo':
-            data = stored(home + '/.local/share/kilo/auth.json')
-            if data is None: emit('signedOut')
-            elif not isinstance(data, dict): fail('invalidResponse')
-            elif any(isinstance(entry, dict) and entry.get('type') in ('oauth', 'api', 'wellknown') for entry in data.values()): emit('signedIn')
-            else: emit('signedOut')
-        else:
-            data = stored(home + '/.cline/data/settings/providers.json')
-            if data is None: emit('signedOut')
-            elif not isinstance(data, dict) or not isinstance(data.get('providers', {}), dict): fail('invalidResponse')
-            else:
-                entry = data.get('providers', {}).get(data.get('lastUsedProvider') or 'cline')
-                settings = entry.get('settings') if isinstance(entry, dict) else None
-                auth = settings.get('auth') if isinstance(settings, dict) else None
-                if isinstance(settings, dict) and (present(settings.get('apiKey')) or (isinstance(auth, dict) and present(auth.get('accessToken')))): emit('signedIn')
-                else: emit('signedOut')
+        fail('invalidResponse')
 except (subprocess.TimeoutExpired, TimeoutError): fail('timedOut')
 except (ValueError, TypeError, KeyError): fail('invalidResponse')
 except OSError: fail('hostUnavailable')
@@ -282,53 +200,9 @@ oc_probe_version() {
   static String _versionPattern(String version) =>
       _quote('(^|[^0-9A-Za-z.])${RegExp.escape(version)}([^0-9A-Za-z.]|\$)');
 
-  static const _claudeUpdateProbe = r'''
-oc_claude_probe_active() {
-  oc_probe=$(mktemp -d /home/oc/.local/share/oc-agents/.probe.XXXXXX)
-  oc_output=$(cd "$oc_probe" && timeout 30s env -i HOME="$oc_probe" XDG_CONFIG_HOME="$oc_probe" PATH="$PATH" \
-    "$oc_bin" --version 2>/dev/null) || oc_output=
-  rm -rf "$oc_probe"
-  printf '%s' "$oc_output" | grep -Eq "$oc_version_pattern"
-}
-oc_claude_update_failed() {
-  oc_restore_failed=0
-  oc_update_recover "$oc_final" || oc_restore_failed=1
-  oc_update_recover "$oc_bin" || oc_restore_failed=1
-  if [ "$oc_restore_failed" != 0 ]; then
-    echo '[oc] A component update could not be restored. Run setup again.' >&2
-  else
-    echo '[oc] Claude could not finish updating. Run setup again.' >&2
-  fi
-  exit 1
-}
-''';
-
-  // Lock the stable agent directory, not the version tree replaced on update.
-  // Linux releases this descriptor even if the installer is killed. Native
-  // recovery still owns any directory lock left by an older app build.
-  static const _claudeLock = r'''
-oc_legacy_lock=/home/oc/.local/share/oc-agents/.lock-claude
-[ ! -e "$oc_legacy_lock" ] && [ ! -L "$oc_legacy_lock" ] || exit 75
-oc_lock_dir=/home/oc/.local/share/oc-agents/claude
-[ -d "$oc_lock_dir" ] && [ ! -L "$oc_lock_dir" ] || exit 1
-exec 9<"$oc_lock_dir"
-flock -n -E 75 9 || exit $?
-''';
-
-  static String check(
-    AgentDescriptor agent, {
-    AgentInstallRecipe? recipeOverride,
-  }) {
-    final recipe = recipeOverride ?? _recipe(agent);
-    final recovery = agent.id == 'claude' && recipe.executable == 'claude'
-        ? '''$componentUpdatePrelude
-$_claudeLock
-oc_update_recover "\$oc_final"
-oc_update_recover "\$oc_bin"
-'''
-        : '';
+  static String check(AgentDescriptor agent) {
+    final recipe = _recipe(agent);
     return '''${_selection(agent, recipe)}
-$recovery
 oc_version_pattern=${_versionPattern(recipe.version)}
 $_probe
 [ -f "\$oc_final/.oc-pin" ] && [ ! -L "\$oc_final/.oc-pin" ]
@@ -340,85 +214,6 @@ fi
 oc_probe_version "\$oc_final"
 printf '%s\\n' ${_quote(recipe.version)}
 ''';
-  }
-
-  /// Previous app-authored Claude pin, retained solely for an explicit rollback.
-  /// Provenance: official 2.1.283 manifest, also shipped before 8300145b8.
-  static final previousClaudeRecipe = AgentInstallRecipe(
-    version: '2.1.283',
-    executable: 'claude',
-    artifacts: {
-      AgentArchitecture.arm64: AgentArtifact(
-        url: Uri.parse(
-          'https://downloads.claude.ai/claude-code-releases/2.1.283/linux-arm64/claude',
-        ),
-        sha256:
-            '346d294f0103d6fc0de11ac953579b5c62dfa90698a4cfc486b6f927c615e697',
-        format: AgentArtifactFormat.executable,
-        downloadBytes: 240902136,
-      ),
-      AgentArchitecture.x64: AgentArtifact(
-        url: Uri.parse(
-          'https://downloads.claude.ai/claude-code-releases/2.1.283/linux-x64/claude',
-        ),
-        sha256:
-            '1859583ce32920595c61ef868bee52e1b1594f7486db209935e01f1e5e804ae2',
-        format: AgentArtifactFormat.executable,
-        downloadBytes: 241556664,
-      ),
-    },
-    signInArgs: const ['auth', 'login', '--claudeai'],
-  );
-
-  static String _previousClaude(
-    AgentDescriptor agent, {
-    required bool activate,
-  }) {
-    if (agent.id != 'claude' || agent.recipe?.executable != 'claude') {
-      throw ArgumentError('This agent has no previous pinned version.');
-    }
-    final recipe = previousClaudeRecipe;
-    return '''${_selection(agent, recipe)}
-$componentUpdatePrelude
-$_claudeLock
-oc_link="\$oc_bin.rollback.\$\$"
-trap 'rm -f "\$oc_link"' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-oc_update_recover "\$oc_final"
-oc_update_recover "\$oc_bin"
-[ -f "\$oc_final/.oc-pin" ] && [ ! -L "\$oc_final/.oc-pin" ]
-[ "\$(cat "\$oc_final/.oc-pin")" = "\$oc_pin" ]
-[ -f "\$oc_final/payload/claude" ] && [ ! -L "\$oc_final/payload/claude" ]
-[ "\$(sha256sum "\$oc_final/payload/claude" | cut -d ' ' -f1)" = "\$oc_sha" ]
-oc_version_pattern=${_versionPattern(recipe.version)}
-$_probe
-oc_probe_version "\$oc_final"
-${activate ? r'''
-# Rebuild the launcher from authored paths; never trust an editable old wrapper.
-printf '#!/bin/sh\nexec "%s/payload/claude" "$@"\n' "$oc_final" > "$oc_final/launch.rollback"
-chmod 700 "$oc_final/launch.rollback"
-mv -f "$oc_final/launch.rollback" "$oc_final/launch"
-ln -s "$oc_final/launch" "$oc_link"
-oc_update_activate "$oc_bin" "$oc_link" || exit 1
-oc_update_commit "$oc_bin" || { oc_update_recover "$oc_bin"; exit 1; }
-''' : ''}
-printf '%s\n' ${_quote(recipe.version)}
-''';
-  }
-
-  /// Prints a version only after checking its retained on-disk official pin.
-  static String previousVersion(AgentDescriptor agent) =>
-      _previousClaude(agent, activate: false);
-
-  /// No download and no account/data changes. The host owns stopping/restarting
-  /// its daemon and checking Ready again before it qualifies this version.
-  static String usePreviousVersion(AgentDescriptor agent, String version) {
-    if (version != previousClaudeRecipe.version) {
-      throw ArgumentError('This previous version is not a known pin.');
-    }
-    return _previousClaude(agent, activate: true);
   }
 
   /// Lets the person type the agent's name in the Terminal (which is root).
@@ -449,45 +244,16 @@ fi
   static String install(AgentDescriptor agent) {
     final recipe = _recipe(agent);
     final version = _quote(recipe.version);
-    final claudeUpdate = agent.id == 'claude' && recipe.executable == 'claude';
-    final updatePrelude = claudeUpdate
-        ? '$componentUpdatePrelude\n$_claudeUpdateProbe'
-        : '';
-    final lock = claudeUpdate
-        ? _claudeLock
-        : '''
-oc_lock=/home/oc/.local/share/oc-agents/.lock-${recipe.executable}
+    const lock = '''
+oc_lock=/home/oc/.local/share/oc-agents/.lock-codex
 mkdir "\$oc_lock" 2>/dev/null || { echo '[oc] Another agent install is in progress' >&2; exit 1; }
 ''';
-    final unlock = claudeUpdate ? '' : r'; rmdir "$oc_lock"';
-    final downloadPolicy = claudeUpdate ? ' restart-on-range' : '';
-    final recoverAfterLock = claudeUpdate
-        ? r'''
-oc_update_recover "$oc_final"
-oc_update_recover "$oc_bin"
-'''
-        : '';
-    final fastLinkUpdate = claudeUpdate
-        ? r'''
-  ln -s "$oc_final/launch" "$oc_link" || oc_claude_update_failed
-  oc_update_activate "$oc_bin" "$oc_link" || oc_claude_update_failed
-  oc_claude_probe_active || oc_claude_update_failed
-  oc_update_commit "$oc_bin" || oc_claude_update_failed
-'''
-        : r'''
+    const unlock = r'; rmdir "$oc_lock"';
+    const fastLinkUpdate = r'''
   ln -s "$oc_final/launch" "$oc_link"
   mv -Tf "$oc_link" "$oc_bin"
 ''';
-    final activation = claudeUpdate
-        ? r'''
-ln -s "$oc_final/launch" "$oc_link" || oc_claude_update_failed
-oc_update_activate "$oc_final" "$oc_stage" || oc_claude_update_failed
-oc_update_activate "$oc_bin" "$oc_link" || oc_claude_update_failed
-oc_claude_probe_active || oc_claude_update_failed
-oc_update_commit "$oc_final" || oc_claude_update_failed
-oc_update_commit "$oc_bin" || oc_claude_update_failed
-'''
-        : r'''
+    const activation = r'''
 if [ -e "$oc_final" ]; then mv "$oc_final" "$oc_old"; fi
 if ! mv "$oc_stage" "$oc_final"; then
   [ ! -d "$oc_old" ] || mv "$oc_old" "$oc_final"
@@ -503,15 +269,9 @@ rm -rf "$oc_old"
     return '''${_selection(agent, recipe)}
 oc_version_pattern=${_versionPattern(recipe.version)}
 $_probe
-$updatePrelude
 command -v python3 >/dev/null && command -v timeout >/dev/null || {
   echo '[oc] Agent setup needs the Linux tools first' >&2; exit 1
 }
-if [ "\$oc_format" = npmTarGz ]; then
-  [ "\$(/home/oc/.local/node/bin/node --version 2>/dev/null)" = '${PaseoPhoneScripts.nodeVersion}' ] || {
-    echo '[oc] Agent setup needs its pinned Node.js first' >&2; exit 1
-  }
-fi
 mkdir -p /home/oc/.local/bin /home/oc/.local/share/oc-agents/${agent.id}
 $lock
 oc_stage="\$oc_final.new"
@@ -528,7 +288,6 @@ oc_download_dir=/home/oc/.local/share/oc-agents/${agent.id}/.downloads
 oc_artifact="\$oc_download_dir/${recipe.version}-\$oc_arch-\$oc_sha"
 mkdir -p "\$oc_download_dir"
 [ ! -L "\$oc_artifact" ] || exit 1
-$recoverAfterLock
 [ ! -L "\$oc_final" ] && [ ! -L "\$oc_stage" ] || exit 1
 if [ -f "\$oc_final/.oc-pin" ] && [ ! -L "\$oc_final/.oc-pin" ] &&
    [ "\$(cat "\$oc_final/.oc-pin")" = "\$oc_pin" ] &&
@@ -543,7 +302,7 @@ fi
 rm -rf "\$oc_stage"
 mkdir -p "\$oc_stage/payload"
 oc_stage 'Downloading agent'
-oc_download "\$oc_url" "\$oc_artifact" "\$oc_sha" "\$oc_bytes"$downloadPolicy
+oc_download "\$oc_url" "\$oc_artifact" "\$oc_sha" "\$oc_bytes"
 # Independently enforce the pin even if the shared downloader changes.
 [ "\$(sha256sum "\$oc_artifact" | cut -d ' ' -f1)" = "\$oc_sha" ] || {
   echo '[oc] The agent download did not match its checksum' >&2; exit 1
