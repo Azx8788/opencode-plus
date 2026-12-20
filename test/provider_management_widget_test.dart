@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opencode_mobile/background/live_background.dart';
 import 'package:opencode_mobile/builtin/builtin_linux.dart';
 import 'package:opencode_mobile/builtin/provider_key_ring_store.dart';
+import 'package:opencode_mobile/builtin/provider_server_scripts.dart';
 import 'package:opencode_mobile/domain/custom_provider.dart';
 import 'package:opencode_mobile/domain/custom_provider_record.dart';
 import 'package:opencode_mobile/domain/models.dart' show ModelRef;
@@ -58,11 +59,6 @@ class _Linux extends BuiltinLinux {
 
   @override
   Future<BuiltinLinuxRunResult> run(String script, {Duration timeout = const Duration(minutes: 2)}) async {
-    if (script.contains("printf 'KEY:'")) {
-      final path = RegExp(r"f='([^']*)'").firstMatch(script)?.group(1);
-      final value = path == null ? null : files[path.replaceFirst('/root/', '')];
-      return BuiltinLinuxRunResult(exitCode: 0, output: value == null ? 'MISSING:' : 'KEY:${base64Encode(utf8.encode(value))}');
-    }
     if (script.contains('OC_PROVIDER_MODELS')) {
       if (failProviderModelRun) {
         throw const BuiltinLinuxException('Fixture model read failed');
@@ -70,7 +66,7 @@ class _Linux extends BuiltinLinux {
       final encoded = RegExp(r"python3 - '([^']+)'").firstMatch(script)?.group(1);
       final payload = encoded == null
           ? const <String, Object?>{}
-          : jsonDecode(utf8.decode(base64Decode(encoded))) as Map<String, Object?>;
+          : jsonDecode(encoded) as Map<String, Object?>;
       final Object answer;
       if (payload['action'] == 'describe') {
         answer = {
@@ -87,15 +83,26 @@ class _Linux extends BuiltinLinux {
           'body': providerModelBody,
         };
       }
+      final token = payload['result'] is String
+          ? payload['result'] as String
+          : '';
+      final text = jsonEncode(answer);
+      files['.oc-opencode2/cache/opencode-plus-temp/$token.json'] = text;
       return BuiltinLinuxRunResult(
         exitCode: 0,
-        output: 'RESULT:${base64Encode(utf8.encode(jsonEncode(answer)))}',
+        output: '${ProviderServerScripts.resultMarker}$token:${utf8.encode(text).length}',
       );
     }
-    if (script.contains('base64')) {
-      return BuiltinLinuxRunResult(exitCode: 0, output: 'JSON:${base64Encode(utf8.encode(files['.oc-opencode2/config/opencode/opencode.json']!))}');
-    }
-    return const BuiltinLinuxRunResult(exitCode: 0, output: 'JSON:/root/.oc-opencode2/config/opencode/opencode.json');
+    return const BuiltinLinuxRunResult(exitCode: 0, output: '');
+  }
+
+  @override
+  Future<String?> readServerFile({required String relativePath}) async => files[relativePath];
+
+  @override
+  Future<BuiltinServerFileStat> statServerFile({required String relativePath}) async {
+    final value = files[relativePath];
+    return BuiltinServerFileStat(exists: value != null, isFile: value != null, size: value?.length ?? 0);
   }
 
   @override
@@ -105,6 +112,11 @@ class _Linux extends BuiltinLinux {
     }
     writes.add(relativePath);
     files[relativePath] = content;
+  }
+
+  @override
+  Future<void> deleteServerFile({required String relativePath}) async {
+    files.remove(relativePath);
   }
 
   @override

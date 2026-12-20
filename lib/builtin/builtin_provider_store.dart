@@ -1,22 +1,18 @@
 /// Reads and writes the in-app server's own `opencode.json`.
 ///
-/// The server runs in a rootfs under the app's private storage. Its **reads**
-/// still run shell inside that rootfs ([BuiltinLinux.run]) — a script that
-/// prints one file is easy to reason about and to test. Its **writes** do not:
-/// every save goes through [BuiltinLinux.writeServerFile], one native call
-/// that checks each path segment, writes a temp file with the key's own mode
-/// and renames it over the target.
-///
-/// That split is deliberate. A write used to be a shell script too, which
-/// meant a save waited for the installer lock and surfaced as an unclassified
-/// `builtin_linux` failure whenever the phone was busy. A file write needs no
-/// guest process, and a rename either happened or did not.
+/// The server runs in a rootfs under the app's private storage. Reads and
+/// writes both go through the native file API ([BuiltinLinux.readServerFile],
+/// [BuiltinLinux.statServerFile], [BuiltinLinux.writeServerFile]), never
+/// through a guest shell: `run()` only hands back the last 64 KB of output
+/// and base64 made that threshold worse, so a config with many models could
+/// silently lose its head. The native calls check every path segment, read or
+/// write a sibling file and keep the text as-is.
 ///
 /// Two rules shape the rest:
 ///
-///  * Content crosses the native boundary base64-encoded by the channel, not
-///    quoted through `sh -c`: a config carries quotes, newlines and — on
-///    Windows-authored machines — full-width punctuation.
+///  * File content crosses the native boundary as text, not base64-encoded:
+///    the channel carries UTF-8 strings, and base64 only spent 33% more
+///    space on every config and key.
 ///  * A file is replaced by writing a sibling and renaming it, so a failure
 ///    mid-write leaves the previous config intact.
 ///
@@ -132,6 +128,13 @@ class ProviderWriteRefused implements Exception {
 typedef BuiltinScriptRunner =
     Future<BuiltinLinuxRunResult> Function(String script, Duration timeout);
 
+/// Reads one file under the server's home as raw text; null when missing.
+typedef BuiltinFileReader = Future<String?> Function(String relativePath);
+
+/// Gives one file's metadata under the server's home without its bytes.
+typedef BuiltinFileStatter =
+    Future<BuiltinServerFileStat> Function(String relativePath);
+
 /// Writes one file under the server's home, in one native step.
 ///
 /// Injected for the same reason as [BuiltinScriptRunner]: a save is a file
@@ -149,16 +152,40 @@ class BuiltinProviderStore {
   BuiltinProviderStore({
     BuiltinLinux? linux,
     String? home,
-    BuiltinScriptRunner? run,
+    BuiltinFileReader? readFile,
+    BuiltinFileStatter? statFile,
     BuiltinFileWriter? writeFile,
     BuiltinFileDeleter? deleteFile,
   }) : assert(
-         linux != null || run != null || writeFile != null,
-         'BuiltinProviderStore needs a bridge, a runner or a writer',
+         linux != null ||
+             readFile != null ||
+             statFile != null ||
+             writeFile != null,
+         'BuiltinProviderStore needs a bridge, a reader, a statter or a writer',
        ),
        _home = home ?? '/root',
-       _run =
-           run ?? ((script, timeout) => linux!.run(script, timeout: timeout)),
+       _readFile =
+           readFile ??
+           ((path) {
+             if (linux == null) {
+               throw ProviderWriteRefused(
+                 'This store cannot read without a native bridge',
+                 reason: 'no-reader',
+               );
+             }
+             return linux.readServerFile(relativePath: path);
+           }),
+       _statFile =
+           statFile ??
+           ((path) {
+             if (linux == null) {
+               throw ProviderWriteRefused(
+                 'This store cannot check files without a native bridge',
+                 reason: 'no-statter',
+               );
+             }
+             return linux.statServerFile(relativePath: path);
+           }),
        _writeFile =
            writeFile ??
            ((path, content) {
@@ -186,7 +213,8 @@ class BuiltinProviderStore {
            });
 
   final String _home;
-  final BuiltinScriptRunner _run;
+  final BuiltinFileReader _readFile;
+  final BuiltinFileStatter _statFile;
   final BuiltinFileWriter _writeFile;
   final BuiltinFileDeleter _deleteFile;
 
@@ -202,9 +230,6 @@ class BuiltinProviderStore {
   /// OpenCode 2's own directory first: it is what this app runs.
   static const _v2Path = '.oc-opencode2/config/opencode/opencode.json';
 
-  /// The OpenCode 1 location, which an upgraded server may still use.
-  static const _v1Path = '.config/opencode/opencode.json';
-
   String _absolute(String relative) => '$_home/$relative';
 
   /// The absolute path of the file this server reads, for a caller that has
@@ -218,41 +243,36 @@ class BuiltinProviderStore {
   /// `.oc-opencode2/config`, and OpenCode 1's directory is not on that path.
   /// A `.jsonc` beside it is refused rather than shadowed.
   Future<ResolvedProviderConfig> resolve() async {
-    final script =
-        '''
-set -u
-if [ -f '$_home/$_v2Path' ]; then printf 'JSON:%s' '$_home/$_v2Path'; exit 0; fi
-if [ -f '$_home/${_v2Path}c' ]; then printf 'JSONC:%s' '$_home/${_v2Path}c'; exit 0; fi
-printf 'NEW:$_home/$_v2Path'
-''';
-    final result = await _run(script, const Duration(seconds: 30));
-    final output = result.output.trim();
-    if (result.exitCode != 0) {
+    final commentPath = '${_v2Path}c';
+    try {
+      final plain = await _statFile(_v2Path);
+      if (plain.exists && plain.isFile) {
+        return const ResolvedProviderConfig(
+          format: ProviderConfigFormat.v2,
+          relativePath: _v2Path,
+          exists: true,
+        );
+      }
+      final comments = await _statFile(commentPath);
+      if (comments.exists && comments.isFile) {
+        return ResolvedProviderConfig(
+          format: ProviderConfigFormat.v2,
+          relativePath: commentPath,
+          exists: true,
+          commentFile: true,
+        );
+      }
+      return const ResolvedProviderConfig(
+        format: ProviderConfigFormat.v2,
+        relativePath: _v2Path,
+        exists: false,
+      );
+    } on Object catch (error) {
       throw ProviderWriteRefused(
         'The server\u2019s configuration could not be found',
-        reason: 'exit ${result.exitCode}',
+        reason: '$error',
       );
     }
-    final marker = output.indexOf(':');
-    if (marker < 0) {
-      throw const ProviderWriteRefused(
-        'The server\u2019s configuration could not be found',
-      );
-    }
-    final kind = output.substring(0, marker);
-    final path = output.substring(marker + 1).trim();
-    final relative = path.startsWith('$_home/')
-        ? path.substring(_home.length + 1)
-        : path;
-    final format = path.endsWith(_v1Path)
-        ? ProviderConfigFormat.v1
-        : ProviderConfigFormat.v2;
-    return ResolvedProviderConfig(
-      format: format,
-      relativePath: relative,
-      exists: kind == 'JSON' || kind == 'JSONC',
-      commentFile: kind == 'JSONC',
-    );
   }
 
   /// Reads the current config, without ever logging its contents: on a v1
@@ -270,34 +290,18 @@ printf 'NEW:$_home/$_v2Path'
         hasComments: true,
       );
     }
-    final script =
-        '''
-set -u
-f='$path'
-if [ -f "\$f" ]; then
-  printf 'JSON:'
-  base64 "\$f" | tr -d '\\n'
-else
-  printf 'MISSING:'
-fi
-''';
-    final result = await _run(script, const Duration(seconds: 30));
-    final output = result.output.trim();
-    if (result.exitCode != 0) {
+    final String? raw;
+    try {
+      raw = await _readFile(resolved.relativePath);
+    } on ProviderWriteRefused {
+      rethrow;
+    } on Object catch (error) {
       throw ProviderWriteRefused(
         'The server\u2019s configuration could not be read',
-        reason: 'exit ${result.exitCode}',
+        reason: '$error',
       );
     }
-    final marker = output.indexOf(':');
-    if (marker < 0) {
-      throw const ProviderWriteRefused(
-        'The server\u2019s configuration could not be read',
-      );
-    }
-    final kind = output.substring(0, marker);
-    final payload = output.substring(marker + 1).trim();
-    if (kind == 'MISSING') {
+    if (raw == null) {
       return ProviderConfigSnapshot(
         path: path,
         exists: false,
@@ -305,22 +309,7 @@ fi
         hasComments: false,
       );
     }
-    if (kind == 'JSONC') {
-      return ProviderConfigSnapshot(
-        path: path,
-        exists: true,
-        document: null,
-        hasComments: true,
-      );
-    }
-    String text;
-    try {
-      text = utf8.decode(base64Decode(payload));
-    } catch (_) {
-      throw const ProviderWriteRefused(
-        'The server\u2019s configuration could not be decoded',
-      );
-    }
+    final text = raw.trim();
     try {
       final decoded = jsonDecode(text);
       if (decoded is! Map) {
@@ -887,25 +876,11 @@ fi
     if (!validProviderKeyPath(path)) {
       throw const ProviderWriteRefused('The key file path is invalid');
     }
-    final quotedPath = "'${path.replaceAll("'", "'\"'\"'")}'";
-    final script =
-        '''
-set -u
-f=$quotedPath
-if [ -f "\$f" ]; then
-  printf 'KEY:'
-  base64 "\$f" | tr -d '\\n'
-else
-  printf 'MISSING:'
-fi
-''';
-    final result = await _run(script, const Duration(seconds: 20));
-    if (result.exitCode != 0) return null;
-    final output = result.output.trim();
-    if (!output.startsWith('KEY:')) return null;
+    final relative = _relative(path);
     try {
-      return utf8.decode(base64Decode(output.substring(4))).trim();
-    } catch (_) {
+      final raw = await _readFile(relative);
+      return raw?.trim();
+    } on Object {
       return null;
     }
   }
@@ -945,8 +920,15 @@ fi
 
   /// The config is one JSON file the server reads on every start; a document
   /// this app would not want to hand back is a bug, not a preference.
+  ///
+  /// 256 KiB is the present file-API ceiling, shared with the native
+  /// `readServerFile`; it is not the file system's permanent limit. A config
+  /// with 171 models is about 61 KiB, so there is room for several providers
+  /// while a larger transfer can later move to the stream API.
+  static const maxConfigBytes = 256 * 1024;
+
   Future<bool> _underLimit(Map<String, Object?> document) async =>
-      jsonEncode(document).length <= 4 * 1024 * 1024;
+      utf8.encode('${jsonEncode(document)}\n').length <= maxConfigBytes;
 
   /// Whether this provider id is already in the config.
   Future<bool> contains(

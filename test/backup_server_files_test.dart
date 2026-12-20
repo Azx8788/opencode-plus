@@ -48,6 +48,23 @@ void main() {
         expect(linux.writes, failKeyWrite ? [keyPath] : [keyPath, configPath]);
       });
     }
+
+    test('reads provider files through the native file API, not a shell', () async {
+      final linux = _ReadingLinux();
+      const keyPath = '.secrets/opencode-plus/custom/a.key';
+      final configPath = serverProviderConfigPaths.first;
+      linux.files[configPath] = '{"providers":{}}';
+      linux.files[keyPath] = 'sk-custom';
+      final files = await BuiltinServerFiles(linux: linux).read([
+        configPath,
+        keyPath,
+        '.ssh/id_rsa',
+      ]);
+      expect(files.map((file) => file.path), [configPath, keyPath]);
+      expect(utf8.decode(files.first.bytes), '{"providers":{}}');
+      expect(utf8.decode(files.last.bytes), 'sk-custom');
+      expect(linux.scripts, 0);
+    });
   });
 
   group('which files may travel in a backup', () {
@@ -1054,6 +1071,28 @@ class _FakeServerFiles implements ServerFileGateway {
     for (final file in values) {
       files[file.path] = file.bytes;
     }
+  }
+}
+
+class _ReadingLinux extends BuiltinLinux {
+  final files = <String, String>{};
+  var scripts = 0;
+
+  @override
+  Future<BuiltinLinuxStatus> status() async =>
+      const BuiltinLinuxStatus(instaled: true, phase: BuiltinLinuxPhase.ready);
+
+  @override
+  Future<String?> readServerFile({required String relativePath}) async =>
+      files[relativePath];
+
+  @override
+  Future<BuiltinLinuxRunResult> run(
+    String script, {
+    Duration timeout = const Duration(minutes: 2),
+  }) async {
+    scripts++;
+    throw StateError('a file read must not start a shell');
   }
 }
 

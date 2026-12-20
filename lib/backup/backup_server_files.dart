@@ -6,11 +6,11 @@
 // names the files that may travel in a backup, and reads or writes them
 // through the same bridge the provider editor uses.
 //
-// Reading goes through the bridge's `run`, whose answer keeps only the last
-// 64 KB. Large files are therefore read in slices and every slice's length is
-// checked, so a truncated answer fails instead of writing a corrupt key later.
+// Server files are read through the native file API (`BuiltinLinux.readServerFile`),
+// not through the guest shell: `run()` kept only the last 64 KB and base64
+// made the threshold worse. The backup archive format still stores each file's
+// bytes as base64 for compatibility, but that is storage, not transport.
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../builtin/builtin_linux.dart';
@@ -300,14 +300,6 @@ class BuiltinServerFiles implements ServerFileGateway {
 
   final BuiltinLinux _linux;
 
-  /// One bridge answer loses everything but the last 64 KB; a slice is small
-  /// enough that its base64 body and the size line fit together.
-  static const _sliceBytes = 32 * 1024;
-
-  /// Above this, base64 of one answer could reach the 64 KB cap with a size
-  /// line; the file is then read in slices.
-  static const _singleReadBytes = 40 * 1024;
-
   @override
   Future<bool> get available async {
     if (!BuiltinLinux.supported) return false;
@@ -324,6 +316,8 @@ class BuiltinServerFiles implements ServerFileGateway {
     }
   }
 
+  /// One bridge answer loses everything but the last 64 KB; the native file
+  /// API does not go through `run`, so no slicing or base64 is needed here.
   static const _listScript = r'''
 set -u
 root=/root
@@ -341,8 +335,6 @@ for f in "$root"/.secrets/opencode-plus/*/*.key; do
 done
 exit 0
 ''';
-
-  static String _quote(String path) => "'${path.replaceAll("'", "'\\''")}'";
 
   @override
   Future<List<ServerFile>> read([Iterable<String>? paths]) async {
@@ -371,56 +363,13 @@ exit 0
   }
 
   Future<Uint8List?> _readOne(String path) async {
-    final quoted = _quote(path);
-    final head = await _linux.run(
-      'set -u\n'
-      'f=$quoted\n'
-      '[ -f "\$f" ] || { printf "MISSING\\n"; exit 0; }\n'
-      's=\$(stat -c %s "\$f") || exit 3\n'
-      'printf "SIZE:%s\\n" "\$s"\n'
-      'if [ "\$s" -le $_singleReadBytes ]; then base64 "\$f"; fi\n',
-      timeout: const Duration(seconds: 60),
-    );
-    if (head.exitCode != 0) throw ServerFileTruncated(path);
-    final output = head.output;
-    if (output.startsWith('MISSING')) return null;
-    final newline = output.indexOf('\n');
-    if (newline < 0 || !output.startsWith('SIZE:')) {
+    try {
+      final text = await _linux.readServerFile(relativePath: path);
+      if (text == null) return null;
+      return Uint8List.fromList(utf8.encode(text));
+    } on BuiltinLinuxException {
       throw ServerFileTruncated(path);
     }
-    final size = int.tryParse(output.substring(5, newline).trim());
-    if (size == null || size < 0 || size > maxServerFileBytes) {
-      throw ServerFileTruncated(path);
-    }
-    if (size <= _singleReadBytes) {
-      final body = base64Decode(
-        output.substring(newline + 1).replaceAll(RegExp(r'\s'), ''),
-      );
-      if (body.length != size) throw ServerFileTruncated(path);
-      return body;
-    }
-    return _readSlices(path, size);
-  }
-
-  Future<Uint8List> _readSlices(String path, int size) async {
-    final quoted = _quote(path);
-    final builder = BytesBuilder(copy: false);
-    for (var offset = 0; offset < size; offset += _sliceBytes) {
-      final count = math.min(_sliceBytes, size - offset);
-      final result = await _linux.run(
-        'set -u\n'
-        'f=$quoted\n'
-        'tail -c +${offset + 1} "\$f" | head -c $count | base64\n',
-        timeout: const Duration(seconds: 60),
-      );
-      if (result.exitCode != 0) throw ServerFileTruncated(path);
-      final bytes = base64Decode(result.output.replaceAll(RegExp(r'\s'), ''));
-      if (bytes.length != count) throw ServerFileTruncated(path);
-      builder.add(bytes);
-    }
-    final bytes = builder.takeBytes();
-    if (bytes.length != size) throw ServerFileTruncated(path);
-    return bytes;
   }
 
   @override

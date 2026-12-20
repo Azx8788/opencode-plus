@@ -25,15 +25,16 @@ Map<String, Object?> payloadOf(String script) {
   final start = script.indexOf("python3 - '");
   expect(start, greaterThan(0), reason: 'the script passes a payload');
   final from = start + "python3 - '".length;
-  final to = script.indexOf("'", from);
-  return jsonDecode(utf8.decode(base64Decode(script.substring(from, to))))
-      as Map<String, Object?>;
+  final to = script.indexOf("' <<'OC_PROVIDER_MODELS'", from);
+  expect(to, greaterThan(from), reason: 'the payload is quoted once');
+  return jsonDecode(script.substring(from, to)) as Map<String, Object?>;
 }
 
-/// What the script prints for a decoded answer.
-String resultLine(Object payload) =>
-    '${ProviderServerScripts.marker}'
-    '${base64Encode(utf8.encode(jsonEncode(payload)))}';
+/// What the script prints once its answer file is written.
+String resultLine(Object payload, String token) {
+  final text = jsonEncode(payload);
+  return '${ProviderServerScripts.resultMarker}$token:${utf8.encode(text).length}';
+}
 
 void main() {
   group('the identity the server sends', () {
@@ -62,7 +63,7 @@ void main() {
 
   group('the request script', () {
     test('names the config, the provider and the auth scheme, no key', () {
-      final script = ProviderServerScripts.get(
+      final request = ProviderServerScripts.get(
         configPath: '/root/.oc-opencode2/config/opencode/opencode.json',
         providerID: 'hiyo',
         userAgent: 'opencode/2.1.1',
@@ -70,6 +71,7 @@ void main() {
         auth: 'bearer',
         timeout: const Duration(seconds: 20),
       );
+      final script = request.script;
       final payload = payloadOf(script);
       expect(payload['action'], 'get');
       expect(payload['provider'], 'hiyo');
@@ -77,11 +79,13 @@ void main() {
       expect(payload['auth'], 'bearer');
       expect(payload['userAgent'], 'opencode/2.1.1');
       expect(payload['timeout'], 20);
+      expect(payload['result'], request.resultID);
+      expect(request.resultID.length, 32);
       // The key is read by the script from the config; it is never an
       // argument, a payload field or a header the app builds.
       expect(script.contains('sk-'), isFalse);
       expect(payload.containsKey('apiKey'), isFalse);
-      expect(script.contains('RESULT:'), isTrue);
+      expect(script.contains(ProviderServerScripts.resultMarker), isTrue);
       expect(script.contains("<<'OC_PROVIDER_MODELS'"), isTrue);
     });
 
@@ -91,7 +95,7 @@ void main() {
           configPath: '/root/.oc-opencode2/config/opencode/opencode.json',
           providerID: 'hiyo',
           userAgent: 'opencode/2.1.1',
-        ),
+        ).script,
       );
       expect(payload['action'], 'describe');
       expect(payload.containsKey('url'), isFalse);
@@ -114,25 +118,41 @@ void main() {
       List<Map<String, Object?>> answers, {
       List<int>? exits,
       List<Map<String, Object?>>? payloads,
+      List<String>? deleted,
     }) {
       var index = 0;
+      Map<String, Object?>? lastAnswer;
       return ProviderServerModelSource(
         userAgent: 'opencode/2.1.1',
         run: (script, timeout) async {
-          payloads?.add(payloadOf(script));
+          final payload = payloadOf(script);
+          payloads?.add(payload);
           final code = exits != null && index < exits.length ? exits[index] : 0;
           final answer = index < answers.length ? answers[index] : null;
           index++;
+          lastAnswer = answer;
+          if (answer == null) {
+            return BuiltinLinuxRunResult(exitCode: code, output: '');
+          }
+          final token = payload['result'] is String
+              ? payload['result'] as String
+              : '';
           return BuiltinLinuxRunResult(
             exitCode: code,
-            output: answer == null ? '' : resultLine(answer),
+            output: resultLine(answer, token),
           );
+        },
+        readFile: (relativePath) async =>
+            lastAnswer == null ? null : jsonEncode(lastAnswer!),
+        deleteFile: (relativePath) async {
+          deleted?.add(relativePath);
         },
       );
     }
 
-    test('a list from the endpoint becomes models', () async {
+    test('a list from the endpoint becomes models and its answer file is cleaned up', () async {
       final payloads = <Map<String, Object?>>[];
+      final deleted = <String>[];
       final listing = await source(
         [
           {'ok': true, 'baseUrl': 'https://gw.test/v1', 'hasKey': true, 'keySource': 'config'},
@@ -143,6 +163,7 @@ void main() {
           },
         ],
         payloads: payloads,
+        deleted: deleted,
       ).fetch(
         configPath: '/root/opencode.json',
         providerID: 'gw',
@@ -157,6 +178,22 @@ void main() {
       expect(payloads.first['action'], 'describe');
       expect(payloads.last['action'], 'get');
       expect(payloads.last['auth'], 'bearer');
+      // Both answers are read through the dedicated temp directory and
+      // removed after use; the token is generated by the app, not the shell.
+      expect(deleted, hasLength(2));
+      for (final path in deleted) {
+        expect(
+          path.startsWith('.oc-opencode2/cache/opencode-plus-temp/'),
+          isTrue,
+          reason: path,
+        );
+        expect(
+          RegExp(r'^\.oc-opencode2/cache/opencode-plus-temp/[0-9a-f]{32}\.json$')
+              .hasMatch(path),
+          isTrue,
+          reason: path,
+        );
+      }
     });
 
     test('a config without a key tries no auth at all', () async {
