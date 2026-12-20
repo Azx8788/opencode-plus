@@ -19,6 +19,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
@@ -333,6 +336,115 @@ class BuiltinLinux(private val context: Context) {
             trace.fail("io")
         }
         if (!written) trace.fail("verify")
+        trace.mark("done")
+        return trace.result()
+    }
+
+    /**
+     * Reads one file under the server's own home (`/root`) as raw UTF-8 text.
+     *
+     * This is the file-channel counterpart of [writeServerFile]: it does not
+     * start a shell, does not base64 the content and does not pass through
+     * `run`'s 64 KB output tail. Missing is an answer (`exists` false), not an
+     * error; an unsafe path, a link, a non-regular file or a file over
+     * [FILE_CAP] is refused with a code.
+     */
+    @Synchronized
+    fun readServerFile(relativePath: String): Map<String, Any?> {
+        val trace = FileTrace("server_file_read")
+        trace.mark("read")
+        if (!installed) trace.fail("state")
+        val root = File(rootfs, "root")
+        if (!root.isDirectory) trace.fail("home")
+        val bytes = try {
+            GuestFileWriter.readOwned(root, relativePath, FILE_CAP)
+        } catch (_: GuestFileWriter.Refused) {
+            trace.fail("refused")
+        } catch (_: Throwable) {
+            trace.fail("io")
+        }
+        if (bytes == null) {
+            return mapOf(
+                "exists" to false,
+                "trace" to PhoneEngineTrace.sanitize(trace.text()),
+            )
+        }
+        trace.mark("done")
+        return mapOf(
+            "exists" to true,
+            "content" to bytes.toString(Charsets.UTF_8),
+            "trace" to PhoneEngineTrace.sanitize(trace.text()),
+        )
+    }
+
+    /**
+     * Gives the metadata of one file under `/root` without reading its bytes.
+     * The same path checks as [readServerFile] apply; a missing file answers
+     * `exists` false. This is what lets callers choose a config path (and its
+     * `.jsonc` sibling) without spawning a guest shell.
+     */
+    @Synchronized
+    fun statServerFile(relativePath: String): Map<String, Any?> {
+        val trace = FileTrace("server_file_stat")
+        trace.mark("stat")
+        if (!installed) trace.fail("state")
+        val root = File(rootfs, "root")
+        if (!root.isDirectory) trace.fail("home")
+        val file = try {
+            GuestFileWriter.target(root, relativePath)
+        } catch (_: GuestFileWriter.Refused) {
+            trace.fail("refused")
+        } catch (_: Throwable) {
+            trace.fail("io")
+        }
+        if (!file.exists()) {
+            return mapOf(
+                "exists" to false,
+                "trace" to PhoneEngineTrace.sanitize(trace.text()),
+            )
+        }
+        val attrs = try {
+            Files.readAttributes(
+                file.toPath(),
+                BasicFileAttributes::class.java,
+                LinkOption.NOFOLLOW_LINKS,
+            )
+        } catch (_: Throwable) {
+            trace.fail("io")
+        }
+        trace.mark("done")
+        return mapOf(
+            "exists" to true,
+            "isFile" to attrs.isRegularFile,
+            "size" to attrs.size(),
+            "trace" to PhoneEngineTrace.sanitize(trace.text()),
+        )
+    }
+
+    /**
+     * Removes one transient model-list answer from its dedicated directory.
+     *
+     * The allowlist is deliberately narrow: this call exists to clean up the
+     * file the provider-server script wrote for one fetch, not to delete
+     * configs or keys. A missing file is not an error, so cleanup can run in
+     * success, failure and timeout paths alike.
+     */
+    @Synchronized
+    fun deleteServerFile(relativePath: String): Map<String, Any?> {
+        val trace = FileTrace("server_file_delete")
+        trace.mark("validate")
+        if (!installed) trace.fail("state")
+        if (!Regex("\\.oc-opencode2/cache/opencode-plus-temp/[0-9a-f]{32}\\.json")
+                .matches(relativePath)) trace.fail("path")
+        val root = File(rootfs, "root")
+        if (!root.isDirectory) trace.fail("home")
+        try {
+            GuestFileWriter.removeOwned(root, relativePath)
+        } catch (_: GuestFileWriter.Refused) {
+            trace.fail("refused")
+        } catch (_: Throwable) {
+            trace.fail("io")
+        }
         trace.mark("done")
         return trace.result()
     }
@@ -4745,6 +4857,14 @@ class BuiltinLinux(private val context: Context) {
         /** How often the Ubuntu tree's size is measured at most. */
         private const val MEASURE_EVERY_MS = 10 * 60 * 1000L
         private const val OUTPUT_CAP = 64 * 1024
+
+        /**
+         * Largest file the current native file API will move in one call.
+         * Method channels are not Binder-sized but still copy, encode and
+         * serialise every byte; configs today are tens of KB. Larger transfers
+         * belong to the stream API, not to raising this forever.
+         */
+        const val FILE_CAP = 256 * 1024
 
         /** The OpenCode server's service name. */
         const val SERVER = "server"

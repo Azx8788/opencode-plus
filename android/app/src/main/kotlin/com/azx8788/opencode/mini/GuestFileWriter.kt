@@ -185,6 +185,47 @@ object GuestFileWriter {
     }
 
     /**
+     * Reads one regular file below [root], or returns null when it is missing.
+     *
+     * Every segment goes through [target], so neither `..`, an absolute path
+     * nor a link can redirect the read. The size is checked before reading,
+     * the byte count is compared with it after, and the file identity is
+     * checked again so a file swapped while being read is refused rather than
+     * returned as the old one. Empty files are valid; a folder, hard link or
+     * file over [maxBytes] is not.
+     */
+    @Throws(IOException::class)
+    fun readOwned(root: File, relativePath: String, maxBytes: Int): ByteArray? {
+        if (maxBytes < 0) throw Refused("max")
+        val file = target(root, relativePath)
+        if (!file.exists()) return null
+        val path = file.toPath()
+        val before = Files.readAttributes(
+            path,
+            BasicFileAttributes::class.java,
+            LinkOption.NOFOLLOW_LINKS,
+        )
+        if (!before.isRegularFile) throw Refused("not a file")
+        val size = before.size()
+        if (size < 0 || size > maxBytes.toLong()) throw Refused("size")
+        val links = Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS) as Int
+        if (links != 1) throw Refused("links")
+        val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use {
+            it.readNBytes((size + 1).toInt())
+        }
+        if (bytes.size.toLong() != size) throw Refused("changed")
+        val now = Files.readAttributes(
+            path,
+            BasicFileAttributes::class.java,
+            LinkOption.NOFOLLOW_LINKS,
+        )
+        if (now.fileKey() != before.fileKey() || now.size() != size) {
+            throw Refused("replaced")
+        }
+        return bytes
+    }
+
+    /**
      * Reads one small private file and removes it, refusing anything that is
      * not the file the caller described.
      *

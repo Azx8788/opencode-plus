@@ -13,7 +13,8 @@ import '../diagnostics/app_log.dart';
 import '../domain/custom_provider.dart';
 import '../domain/provider_model_source.dart';
 import 'builtin_linux.dart';
-import 'builtin_provider_store.dart' show BuiltinScriptRunner;
+import 'builtin_provider_store.dart'
+    show BuiltinScriptRunner, BuiltinFileReader, BuiltinFileDeleter;
 import 'provider_server_scripts.dart';
 
 /// What the saved entry looks like from the server's side.
@@ -69,12 +70,38 @@ class ProviderServerModelSource {
   ProviderServerModelSource({
     BuiltinLinux? linux,
     BuiltinScriptRunner? run,
+    BuiltinFileReader? readFile,
+    BuiltinFileDeleter? deleteFile,
     String? userAgent,
-  }) : _run =
-           run ?? ((script, timeout) => linux!.run(script, timeout: timeout)),
+  }) : assert(
+         linux != null || run != null || readFile != null,
+         'ProviderServerModelSource needs a bridge or runners',
+       ),
+       _run =
+           run ??
+           ((script, timeout) => linux!.run(script, timeout: timeout)),
+       _readFile =
+           readFile ??
+           ((path) {
+             if (linux == null) {
+               throw const BuiltinLinuxException(
+                 'The model answer could not be read.',
+                 code: 'models_no_reader',
+               );
+             }
+             return linux.readServerFile(relativePath: path);
+           }),
+       _deleteFile =
+           deleteFile ??
+           ((path) {
+             if (linux == null) return Future<void>.value();
+             return linux.deleteServerFile(relativePath: path);
+           }),
        _userAgent = userAgent ?? ProviderServerScripts.userAgent(null);
 
   final BuiltinScriptRunner _run;
+  final BuiltinFileReader _readFile;
+  final BuiltinFileDeleter _deleteFile;
   final String _userAgent;
 
   /// Reads the entry's address and whether a key is there.
@@ -162,6 +189,7 @@ class ProviderServerModelSource {
         switch (error) {
           'tls' => 'The server could not verify the address\u2019s certificate',
           'timeout' => 'The server did not get an answer in time',
+          'too-large' => 'The model list is too large for this app',
           _ => 'The server could not reach the address',
         },
         kind: switch (error) {
@@ -185,56 +213,95 @@ class ProviderServerModelSource {
     );
   }
 
-  /// One script run, decoded. Every failure that is not the provider's own
-  /// answer becomes [ProviderModelFetchKind.serverUnavailable] — the rule the
-  /// whole flow rests on: no silent fallback to a request from the phone.
-  Future<Map<String, Object?>> _invoke(String script, Duration timeout) async {
-    final BuiltinLinuxRunResult result;
+  /// One script run and its file answer. Every failure that is not the
+  /// provider's own answer becomes [ProviderModelFetchKind.serverUnavailable]
+  /// — the rule the whole flow rests on: no silent fallback to a request from
+  /// the phone. The dedicated answer file is removed in the finally, so
+  /// success, a bad answer and a timeout all leave no model list behind.
+  Future<Map<String, Object?>> _invoke(
+    ProviderServerRequest request,
+    Duration timeout,
+  ) async {
     try {
-      result = await _run(script, timeout);
-    } on Object catch (error) {
-      AppLog.warn('provider', 'server model read could not start', {
-        'error': '$error',
-      });
-      throw const ProviderModelFetchFailure(
-        'The server could not run the request',
-        kind: ProviderModelFetchKind.serverUnavailable,
+      final BuiltinLinuxRunResult result;
+      try {
+        result = await _run(request.script, timeout);
+      } on Object catch (error) {
+        AppLog.warn('provider', 'server model read could not start', {
+          'error': '$error',
+        });
+        throw const ProviderModelFetchFailure(
+          'The server could not run the request',
+          kind: ProviderModelFetchKind.serverUnavailable,
+        );
+      }
+      final marker = result.output.indexOf(
+        ProviderServerScripts.resultMarker,
       );
+      if (marker >= 0) {
+        final tail = result.output.substring(
+          marker + ProviderServerScripts.resultMarker.length,
+        );
+        final field = tail
+            .split(RegExp(r'\s'))
+            .firstWhere((part) => part.isNotEmpty, orElse: () => '');
+        final colon = field.indexOf(':');
+        if (colon > 0) {
+          final token = field.substring(0, colon);
+          final size = int.tryParse(field.substring(colon + 1).trim());
+          if (token == request.resultID &&
+              size != null &&
+              size >= 0 &&
+              size <= BuiltinLinux.maxServerFileBytes) {
+            try {
+              final content = await _readFile(request.resultPath);
+              if (content != null) {
+                final decoded = _decode(content);
+                if (decoded != null) return decoded;
+              }
+            } on Object catch (error) {
+              AppLog.warn('provider', 'server model answer could not be read', {
+                'error': '$error',
+              });
+            }
+          }
+        }
+      }
+      // No answer: the exit code says which part of the environment is missing.
+      final reason = switch (result.exitCode) {
+        20 => 'The server has no python3 to run the request with',
+        21 => 'The server\u2019s configuration could not be read',
+        22 => 'The provider is not in the server\u2019s configuration yet',
+        23 || 24 => 'The request could not be prepared',
+        _ => 'The server did not answer',
+      };
+      AppLog.warn('provider', 'server model read failed', {
+        'exit': result.exitCode,
+        'answer': marker >= 0,
+      });
+      throw ProviderModelFetchFailure(
+        reason,
+        kind: result.exitCode == 22
+            ? ProviderModelFetchKind.notConfigured
+            : ProviderModelFetchKind.serverUnavailable,
+      );
+    } finally {
+      try {
+        await _deleteFile(request.resultPath);
+      } on Object {
+        // Cleanup is best effort: a leftover file is under its own random
+        // token in a dedicated directory and is never matched by a later call.
+      }
     }
-    final marker = result.output.indexOf(ProviderServerScripts.marker);
-    if (marker >= 0) {
-      final payload = result.output
-          .substring(marker + ProviderServerScripts.marker.length)
-          .split(RegExp(r'\s'))
-          .firstWhere((part) => part.isNotEmpty, orElse: () => '');
-      final decoded = _decode(payload);
-      if (decoded != null) return decoded;
-    }
-    // No answer: the exit code says which part of the environment is missing.
-    final reason = switch (result.exitCode) {
-      20 => 'The server has no python3 to run the request with',
-      21 => 'The server\u2019s configuration could not be read',
-      22 => 'The provider is not in the server\u2019s configuration yet',
-      23 || 24 => 'The request could not be prepared',
-      _ => 'The server did not answer',
-    };
-    AppLog.warn('provider', 'server model read failed', {
-      'exit': result.exitCode,
-      'answer': marker >= 0,
-    });
-    throw ProviderModelFetchFailure(
-      reason,
-      kind: result.exitCode == 22
-          ? ProviderModelFetchKind.notConfigured
-          : ProviderModelFetchKind.serverUnavailable,
-    );
   }
 
-  static Map<String, Object?>? _decode(String payload) {
-    if (payload.isEmpty) return null;
+  static Map<String, Object?>? _decode(String content) {
+    if (content.isEmpty) return null;
     try {
-      final value = jsonDecode(utf8.decode(base64Decode(payload)));
-      return value is Map ? {for (final e in value.entries) '${e.key}': e.value} : null;
+      final value = jsonDecode(content);
+      return value is Map
+          ? {for (final e in value.entries) '${e.key}': e.value}
+          : null;
     } catch (_) {
       return null;
     }

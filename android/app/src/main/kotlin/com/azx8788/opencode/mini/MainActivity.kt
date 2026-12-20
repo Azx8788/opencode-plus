@@ -353,25 +353,36 @@ class MainActivity : FlutterFragmentActivity() {
             "writeServerPassword" -> inBackground {
                 linux.writeServerPassword(call.argument<String>("password") ?: "")
             }
-            // The same reasoning, for every other file the app owns: a write
-            // is a write, not a queued shell command. The path is checked by
-            // GuestFileWriter, never spliced into a script.
+            // A write is a write, not a queued shell command. The path is
+            // checked by GuestFileWriter, never spliced into a script. The
+            // content crosses the method channel as text, not base64: the
+            // channel already carries UTF-8 strings, and encoding only spent
+            // 33% more memory on every save.
             "writeProfileFile" -> inBackground {
                 val profileId = call.argument<String>("profileId") ?: ""
                 val relativePath = call.argument<String>("relativePath") ?: ""
-                val content = base64Decoded(call.argument<String>("content"))
+                val content = call.argument<String>("content")
                 if (content == null) {
-                    throw PhoneEngineNative.Failure("profile_file_write", "decode")
+                    throw PhoneEngineNative.Failure("profile_file_write", "content")
                 }
-                linux.writeProfileFile(profileId, relativePath, content)
+                linux.writeProfileFile(profileId, relativePath, content.toByteArray(Charsets.UTF_8))
             }
             "writeServerFile" -> inBackground {
                 val relativePath = call.argument<String>("relativePath") ?: ""
-                val content = base64Decoded(call.argument<String>("content"))
+                val content = call.argument<String>("content")
                 if (content == null) {
-                    throw PhoneEngineNative.Failure("server_file_write", "decode")
+                    throw PhoneEngineNative.Failure("server_file_write", "content")
                 }
-                linux.writeServerFile(relativePath, content)
+                linux.writeServerFile(relativePath, content.toByteArray(Charsets.UTF_8))
+            }
+            "readServerFile" -> inBackground {
+                linux.readServerFile(call.argument<String>("relativePath") ?: "")
+            }
+            "statServerFile" -> inBackground {
+                linux.statServerFile(call.argument<String>("relativePath") ?: "")
+            }
+            "deleteServerFile" -> inBackground {
+                linux.deleteServerFile(call.argument<String>("relativePath") ?: "")
             }
             "deleteServerProviderKey" -> inBackground {
                 linux.deleteServerProviderKey(
@@ -652,15 +663,4 @@ class MainActivity : FlutterFragmentActivity() {
         const val EXTRA_LAUNCH_PROFILE = "oc.shortcut.profile"
         const val EXTRA_LAUNCH_SESSION = "oc.shortcut.session"
     }
-}
-
-/**
- * A file's bytes, decoded at the channel edge so no policy above sees the
- * text: a settings file carries a key, and the raw form of one is not needed
- * anywhere but the writer.
- */
-private fun base64Decoded(value: String?): ByteArray? = try {
-    if (value == null) null else android.util.Base64.decode(value, android.util.Base64.NO_WRAP)
-} catch (_: IllegalArgumentException) {
-    null
 }

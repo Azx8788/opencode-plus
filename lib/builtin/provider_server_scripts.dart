@@ -19,11 +19,38 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
+
+/// One prepared provider-server request: the shell script and the random name
+/// of the one file its answer will be written to.
+///
+/// The shell never chooses a path back: [resultID] is generated here, and the
+/// app builds [resultPath] from the fixed directory and that id. Only the id
+/// and byte count come back on stdout.
+class ProviderServerRequest {
+  const ProviderServerRequest({required this.script, required this.resultID});
+
+  final String script;
+  final String resultID;
+
+  String get resultPath => '${ProviderServerScripts.resultDir}/$resultID.json';
+}
 
 abstract final class ProviderServerScripts {
-  /// What the script prints before its base64 answer. One marker keeps a
-  /// stray warning on stdout from being parsed as the result.
-  static const marker = 'RESULT:';
+  /// What the script prints once the answer file is written.
+  static const resultMarker = 'OCMODELS:';
+
+  /// Fixed directory under the server's `/root` for transient model answers.
+  static const resultDir = '.oc-opencode2/cache/opencode-plus-temp';
+
+  /// A fresh 32-hex token for one answer file.
+  static String newResultID() {
+    final random = Random.secure();
+    return List<int>.generate(
+      16,
+      (_) => random.nextInt(256),
+    ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join().toLowerCase();
+  }
 
   /// The identity OpenCode sends its own provider requests with.
   ///
@@ -41,7 +68,7 @@ abstract final class ProviderServerScripts {
   static const fallbackVersion = '2.1.1';
 
   /// Reads the saved entry: its address, and whether a key is there at all.
-  static String describe({
+  static ProviderServerRequest describe({
     required String configPath,
     required String providerID,
     required String userAgent,
@@ -53,7 +80,7 @@ abstract final class ProviderServerScripts {
   });
 
   /// Fetches one URL with the key the config holds, in the given auth scheme.
-  static String get({
+  static ProviderServerRequest get({
     required String configPath,
     required String providerID,
     required String userAgent,
@@ -70,28 +97,37 @@ abstract final class ProviderServerScripts {
     'timeout': timeout.inSeconds,
   });
 
-  static String _wrap(Map<String, Object?> payload) {
-    final data = base64.encode(utf8.encode(jsonEncode(payload)));
-    return '''
+  static ProviderServerRequest _wrap(Map<String, Object?> payload) {
+    final resultID = newResultID();
+    final data = jsonEncode({...payload, 'result': resultID});
+    final quoted = "'${data.replaceAll("'", "'\\''")}'";
+    return ProviderServerRequest(
+      resultID: resultID,
+      script: '''
 set -eu
 umask 077
 [ -x /usr/bin/python3 ] || exit 20
-/usr/bin/python3 - '$data' <<'OC_PROVIDER_MODELS' 2>/dev/null
+/usr/bin/python3 - $quoted <<'OC_PROVIDER_MODELS' 2>/dev/null
 $_program
 OC_PROVIDER_MODELS
-''';
+''',
+    );
   }
 
-  /// Runs inside the server's rootfs. Prints one line: `RESULT:<base64>`.
+  /// Runs inside the server's rootfs. Writes one file under the fixed result
+  /// directory and prints `OCMODELS:<token>:<byte-count>`.
   ///
   /// Exit codes: 20 no python, 21 the config cannot be read, 22 no such
   /// provider, 23 a malformed payload. Anything the provider itself did is a
-  /// printed answer, not an exit code.
+  /// printed answer written to the result file, not an exit code.
   static const _program = r'''
-import base64, json, os, ssl, stat, sys, urllib.error, urllib.request
+import json, os, ssl, stat, sys, urllib.error, urllib.request
 
 CONFIG_LIMIT = 4 * 1024 * 1024
 BODY_LIMIT = 2 * 1024 * 1024
+RESULT_LIMIT = 256 * 1024
+RESULT_DIR = '/root/.oc-opencode2/cache/opencode-plus-temp'
+RESULT_TOKEN = ''
 
 class Refused(Exception):
     def __init__(self, code):
@@ -100,9 +136,34 @@ class Refused(Exception):
 def fail(code):
     raise Refused(code)
 
+def ensure_result_dir():
+    for part in ('/root', '/root/.oc-opencode2', '/root/.oc-opencode2/cache', RESULT_DIR):
+        try:
+            info = os.lstat(part)
+        except OSError:
+            os.mkdir(part, 0o700)
+            info = os.lstat(part)
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            fail(23)
+
 def emit(payload):
-    text = json.dumps(payload, ensure_ascii=False)
-    sys.stdout.write('RESULT:' + base64.b64encode(text.encode('utf-8')).decode('ascii') + '\n')
+    token = RESULT_TOKEN
+    if len(token) != 32:
+        fail(23)
+    for char in token:
+        if not char in '0123456789abcdef':
+            fail(23)
+    ensure_result_dir()
+    data = json.dumps(payload, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+    if len(data) > RESULT_LIMIT:
+        data = json.dumps({'ok': False, 'error': 'too-large'}, ensure_ascii=False).encode('utf-8')
+    path = RESULT_DIR + '/' + token + '.json'
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'wb') as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+    sys.stdout.write('OCMODELS:' + token + ':' + str(len(data)) + '\n')
 
 def read_config(path):
     try:
@@ -197,10 +258,12 @@ def fetch(url, headers, timeout):
         return error.code, body
 
 def main():
+    global RESULT_TOKEN
     try:
-        payload = json.loads(base64.b64decode(sys.argv[1]).decode('utf-8'))
+        payload = json.loads(sys.argv[1])
     except Exception:
         fail(23)
+    RESULT_TOKEN = payload.pop('result', '')
     document = read_config(payload.get('config') or '')
     entry = entry_of(document, payload.get('provider') or '')
     settings = settings_of(entry)

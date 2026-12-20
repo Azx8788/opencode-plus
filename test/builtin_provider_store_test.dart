@@ -6,9 +6,8 @@ import 'package:opencode_mobile/builtin/builtin_linux.dart';
 import 'package:opencode_mobile/builtin/builtin_provider_store.dart';
 import 'package:opencode_mobile/domain/custom_provider.dart';
 
-/// Answers the read scripts the store can send, and keeps every one of them
-/// so their shell can still be checked; file writes arrive through [write],
-/// which is the native channel's shape rather than a script.
+/// Answers the native file calls the store makes, keeping every path asked
+/// for so tests can check that the store never goes back to a shell.
 class _FakeServer {
   _FakeServer({
     this.resolveAnswer =
@@ -17,10 +16,11 @@ class _FakeServer {
 
   String resolveAnswer;
 
-  /// The base64 body the read script would print, or null for "missing".
+  /// The base64 body the read would return, or null for "missing".
   String? fileBody;
 
   final List<String> scripts = [];
+  final List<String> stats = [];
 
   /// Every file the store wrote, by path inside `/root`.
   final Map<String, String> files = {};
@@ -56,16 +56,33 @@ class _FakeServer {
     }
   }
 
-  Future<BuiltinLinuxRunResult> run(String script, Duration timeout) async {
-    scripts.add(script);
-    // Order matters: the read script also prints a `JSON:` marker.
-    if (script.contains('base64 "\$f"')) {
-      if (fileBody == null) {
-        return const BuiltinLinuxRunResult(exitCode: 0, output: 'MISSING:');
-      }
-      return BuiltinLinuxRunResult(exitCode: 0, output: 'JSON:$fileBody');
+  Future<String?> read(String relativePath) async {
+    if (relativePath == '.oc-opencode2/config/opencode/opencode.json') {
+      return fileBody == null ? null : utf8.decode(base64Decode(fileBody!));
     }
-    return BuiltinLinuxRunResult(exitCode: 0, output: resolveAnswer);
+    return files[relativePath];
+  }
+
+  Future<BuiltinServerFileStat> stat(String relativePath) async {
+    stats.add(relativePath);
+    if (relativePath == '.oc-opencode2/config/opencode/opencode.json') {
+      final exists = resolveAnswer.startsWith('JSON:');
+      return BuiltinServerFileStat(
+        exists: exists,
+        isFile: exists,
+        size: fileBody == null ? 0 : fileBody!.length,
+      );
+    }
+    if (relativePath == '.oc-opencode2/config/opencode/opencode.jsonc') {
+      final exists = resolveAnswer.startsWith('JSONC:');
+      return BuiltinServerFileStat(exists: exists, isFile: exists, size: 0);
+    }
+    final value = files[relativePath];
+    return BuiltinServerFileStat(
+      exists: value != null,
+      isFile: value != null,
+      size: value?.length ?? 0,
+    );
   }
 }
 
@@ -84,7 +101,8 @@ CustomProviderDraft _draft({
 );
 
 BuiltinProviderStore _store(_FakeServer fake) => BuiltinProviderStore(
-  run: fake.run,
+  readFile: fake.read,
+  statFile: fake.stat,
   writeFile: fake.write,
   deleteFile: fake.delete,
 );
@@ -122,9 +140,14 @@ void main() {
         // used to write every save into a file nothing read.
         final fake = _FakeServer();
         await _store(fake).resolve();
-        final script = fake.scripts.last;
-        expect(script, contains('.oc-opencode2/config/opencode/opencode.json'));
-        expect(script, isNot(contains('/root/.config/opencode')));
+        expect(
+          fake.stats,
+          contains('.oc-opencode2/config/opencode/opencode.json'),
+        );
+        expect(
+          fake.stats.any((path) => path.startsWith('.config/')),
+          isFalse,
+        );
       },
     );
 
@@ -163,19 +186,15 @@ void main() {
       expect(await _syntaxError(script), isNull);
     });
 
-    test('every script the store still sends is a read, not a write', () async {
+    test('the store starts no guest shell for config, saves or keys', () async {
       final fake = _FakeServer();
       final store = _store(fake);
       await store.resolve();
       await store.save(_draft());
-      // Resolve and read are the only guest processes left: the write and the
-      // key file are native now, so a save cannot queue behind the installer.
-      expect(fake.scripts.length, greaterThanOrEqualTo(2));
-      for (final script in fake.scripts) {
-        expect(script, isNot(contains('chmod 600')), reason: script);
-        expect(script, isNot(contains('.tmp.')), reason: script);
-        expect(await _syntaxError(script), isNull, reason: script);
-      }
+      // File reads, stat calls and writes are all native now: a save can
+      // neither queue behind an installer lock nor be cut by `run`'s 64 KB
+      // output tail.
+      expect(fake.scripts, isEmpty);
     });
   });
 
@@ -451,11 +470,13 @@ void main() {
       final before = jsonEncode(_draft().toDocument(ProviderConfigFormat.v2));
       final fake = _FakeServer()..fileBody = base64Encode(utf8.encode(before));
       final store = BuiltinProviderStore(
-        run: fake.run,
+        readFile: fake.read,
+        statFile: fake.stat,
         writeFile: (path, content) async {
           if (path.startsWith('.secrets/')) throw StateError('fixture refusal');
           await fake.write(path, content);
         },
+        deleteFile: fake.delete,
       );
       await expectLater(store.save(_draft(), replace: true), throwsA(isA<ProviderWriteRefused>()));
       expect(fake.configFile, isNull);
@@ -511,17 +532,94 @@ void main() {
       expect(fake.deleted, isEmpty);
     });
 
-    test('a key file path containing quotes is never interpreted as shell', () async {
-      final folder = await Directory.systemTemp.createTemp('provider-key-test-');
-      addTearDown(() => folder.delete(recursive: true));
-      final file = File("${folder.path}/a'quoted.key");
-      await file.writeAsString('fixture-key');
-      final store = BuiltinProviderStore(run: (script, timeout) async {
-        expect(await _syntaxError(script), isNull);
-        final result = await Process.run('sh', ['-c', script]);
-        return BuiltinLinuxRunResult(exitCode: result.exitCode, output: '${result.stdout}');
-      });
-      expect(await store.readSecret(file.path), 'fixture-key');
+    test('key reads stay inside the server home and never reach a shell', () async {
+      final fake = _FakeServer()
+        ..files['.secrets/opencode-plus/my-gateway/work.key'] = 'fixture-key';
+      final store = _store(fake);
+      expect(
+        await store.readSecret(
+          '/root/.secrets/opencode-plus/my-gateway/work.key',
+        ),
+        'fixture-key',
+      );
+      await expectLater(
+        store.readSecret('/tmp/outside/a.key'),
+        throwsA(isA<ProviderWriteRefused>()),
+      );
+      expect(fake.scripts, isEmpty);
+    });
+
+    test('a 60.9 KB config with 171 tokenrouter models reads whole', () async {
+      final models = <String, Object?>{
+        for (var index = 0; index < 171; index++)
+          'tokenrouter/model-$index': {
+            'name': 'tokenrouter/model-$index',
+            'capabilities': {
+              'tools': true,
+              'input': ['text', 'image'],
+              'output': ['text'],
+            },
+          },
+      };
+      final document = {
+        'padding': List.generate(45 * 1024, (_) => 'x').join(),
+        'providers': {
+          'tokenrouter': {
+            'package': 'aisdk:@ai-sdk/openai',
+            'name': 'tokenrouter',
+            'settings': {
+              'baseURL': 'https://api.tokenrouter.com/v1',
+              'apiKey':
+                  '{file:/root/.secrets/opencode-plus/tokenrouter/efabf389192ea0e8b7d3500fb0e939e4.key}',
+              'timeout': 600000,
+            },
+            'models': models,
+          },
+        },
+      };
+      final existing = jsonEncode(document);
+      expect(utf8.encode(existing).length, greaterThan(49 * 1024));
+      expect(utf8.encode(existing).length, greaterThan(60 * 1024));
+      final fake = _FakeServer()..fileBody = base64Encode(utf8.encode(existing));
+      final store = _store(fake);
+      final resolved = await store.resolve();
+      final snapshot = await store.read(resolved);
+      expect((snapshot.document!['providers'] as Map)['tokenrouter'], isNotNull);
+      expect(
+        (((snapshot.document!['providers'] as Map)['tokenrouter'] as Map)
+                ['models'] as Map)
+            .length,
+        171,
+      );
+      await store.save(_draft(apiKey: null), replace: false);
+      final saved = jsonDecode(fake.configFile!) as Map;
+      final providers = saved['providers'] as Map;
+      expect(providers.containsKey('my-gateway'), isTrue);
+      expect((providers['tokenrouter'] as Map)['models'], hasLength(171));
+    });
+
+    test('a config over the 256 KiB file cap cannot be saved', () async {
+      final existing = {
+        'providers': {
+          'huge': {
+            'blob': List.generate(260 * 1024, (_) => 'x').join(),
+          },
+        },
+      };
+      final fake = _FakeServer()
+        ..fileBody = base64Encode(utf8.encode(jsonEncode(existing)));
+      final store = _store(fake);
+      await expectLater(
+        store.save(_draft(apiKey: null)),
+        throwsA(
+          isA<ProviderWriteRefused>().having(
+            (error) => error.reason,
+            'reason',
+            'too-large',
+          ),
+        ),
+      );
+      expect(fake.configFile, isNull);
     });
   });
 }

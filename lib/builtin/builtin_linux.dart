@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 
 import '../domain/server_probe.dart' show ServerFlavor;
@@ -411,6 +409,19 @@ class BuiltinLinuxRunResult {
   final String output;
 
   bool get ok => exitCode == 0;
+}
+
+/// Metadata of one file under the server home, from the native file API.
+class BuiltinServerFileStat {
+  const BuiltinServerFileStat({
+    required this.exists,
+    required this.isFile,
+    required this.size,
+  });
+
+  final bool exists;
+  final bool isFile;
+  final int size;
 }
 
 class BuiltinLinuxException implements Exception {
@@ -1470,19 +1481,80 @@ fi
     await _invoke<void>('writeProfileFile', {
       'profileId': profileId,
       'relativePath': relativePath,
-      'content': base64Encode(utf8.encode(content)),
+      'content': content,
     });
   }
 
   /// Writes one file under the server's home (`/root`): the provider config
-  /// and a provider's key file. Same checks as [writeProfileFile].
+  /// and a provider's key file. Same checks as [writeProfileFile], and the
+  /// text crosses the channel as-is — no base64 and no 33% size penalty.
   Future<void> writeServerFile({
     required String relativePath,
     required String content,
   }) async {
     await _invoke<void>('writeServerFile', {
       'relativePath': relativePath,
-      'content': base64Encode(utf8.encode(content)),
+      'content': content,
+    });
+  }
+
+  /// Conservative cap for one file crossing the method channel today.
+  /// Configs are tens of KB (171 models ~= 61 KB); larger transfers belong to
+  /// a stream API, not to an unlimited one-shot MethodChannel call.
+  static const maxServerFileBytes = 256 * 1024;
+
+  /// Reads one file under the server's home as raw text.
+  ///
+  /// Returns null when the file is missing. A path outside the server home, a
+  /// link, a non-regular file or a file over [maxServerFileBytes] throws
+  /// [BuiltinLinuxException]. Nothing here starts a shell or base64-encodes
+  /// the bytes, so neither the 64 KB `run` tail nor a size penalty applies.
+  Future<String?> readServerFile({required String relativePath}) async {
+    final raw = await _invoke<Map<Object?, Object?>>('readServerFile', {
+      'relativePath': relativePath,
+    });
+    if (raw == null) {
+      throw const BuiltinLinuxException(
+        'The file could not be read.',
+        code: 'server_file_read',
+      );
+    }
+    if (raw['exists'] != true) return null;
+    final content = raw['content'];
+    if (content is! String) {
+      throw const BuiltinLinuxException(
+        'The file could not be read.',
+        code: 'server_file_read',
+      );
+    }
+    return content;
+  }
+
+  /// Metadata of one file under the server's home, without reading its bytes.
+  Future<BuiltinServerFileStat> statServerFile({
+    required String relativePath,
+  }) async {
+    final raw = await _invoke<Map<Object?, Object?>>('statServerFile', {
+      'relativePath': relativePath,
+    });
+    if (raw == null) {
+      throw const BuiltinLinuxException(
+        'The file could not be checked.',
+        code: 'server_file_stat',
+      );
+    }
+    final size = raw['size'];
+    return BuiltinServerFileStat(
+      exists: raw['exists'] == true,
+      isFile: raw['isFile'] == true,
+      size: size is num ? size.toInt() : 0,
+    );
+  }
+
+  /// Removes one transient model-list answer from its dedicated directory.
+  Future<void> deleteServerFile({required String relativePath}) async {
+    await _invoke<void>('deleteServerFile', {
+      'relativePath': relativePath,
     });
   }
 

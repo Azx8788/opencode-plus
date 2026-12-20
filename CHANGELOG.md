@@ -2,6 +2,25 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.0.2+65 — 2026-12-20
+
+  * **Provider configuration reads no longer cut off at 64 KB.** The provider
+    store, backup reader and persistent server files now use a native file API
+    (read, write, stat and restricted delete) instead of running `base64` inside
+    a guest shell. The old path kept only the last 64 KB of output and base64
+    added another third: a configuration with 171 models (about 61 KB) came
+    back truncated and could not be read or saved. Reads keep the exact UTF-8
+    text, check size and file identity, refuse links and path traversal, and
+    cap one file at 256 KiB until a stream API exists.
+  * **Model-list answers use a temporary file, not stdout.** `/models` runs in
+    the server as before, but writes its answer to a random file in a dedicated
+    cache directory and returns only the token and length; the app reads it
+    through the native file API and removes it on success, failure and timeout.
+    Large model lists are no longer cut by the shell output limit.
+  * **Backups and provider saves drop base64 on transport.** The archive format
+    stays compatible; only the bridge encoding is gone. Provider saves, keys
+    and restored server files pass as UTF-8 text.
+
 ## 4.0.1+64 — 2026-12-18
 
   * **Restore provider configurations by merging provider IDs.** New providers

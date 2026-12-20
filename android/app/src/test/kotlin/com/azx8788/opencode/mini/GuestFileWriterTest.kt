@@ -3,6 +3,7 @@ package com.azx8788.opencode.mini
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -270,6 +271,50 @@ class GuestFileWriterTest {
         }
         assertTrue(key.exists())
         assertTrue(hard.exists())
+    }
+
+    @Test
+    fun `reads empty and UTF-8 files without changing them`() {
+        val root = temp()
+        GuestFileWriter.write(root, "empty.json", "".toByteArray())
+        val empty = GuestFileWriter.readOwned(root, "empty.json", 64)
+        assertTrue(empty != null)
+        assertArrayEquals("".toByteArray(), empty!!)
+        val text = "{\"name\":\"中文 モデル\"}"
+        GuestFileWriter.write(root, "text.json", text.toByteArray(Charsets.UTF_8))
+        val bytes = GuestFileWriter.readOwned(root, "text.json", 64)
+        assertArrayEquals(text.toByteArray(Charsets.UTF_8), bytes!!)
+        assertNull(GuestFileWriter.readOwned(root, "missing.json", 64))
+    }
+
+    @Test
+    fun `reading refuses oversize non regular links and traversal`() {
+        val root = temp()
+        val outside = temp()
+        val target = File(outside, "elsewhere.json").also { it.writeText("secret") }
+        GuestFileWriter.write(root, "big.json", "x".repeat(65).toByteArray())
+        File(root, "folder").mkdirs()
+        Files.createSymbolicLink(File(root, "linked.json").toPath(), target.toPath())
+        Files.createSymbolicLink(File(root, "linked-folder").toPath(), outside.toPath())
+        GuestFileWriter.write(root, "single.json", "x".toByteArray())
+        val hard = File(root, "hard.json")
+        Files.createLink(hard.toPath(), File(root, "single.json").toPath())
+        for (candidate in listOf(
+            "../elsewhere.json",
+            "/etc/passwd",
+            "big.json",
+            "folder",
+            "linked.json",
+            "linked-folder/elsewhere.json",
+            "hard.json",
+        )) {
+            try {
+                GuestFileWriter.readOwned(root, candidate, 64)
+                fail("read $candidate")
+            } catch (_: GuestFileWriter.Refused) {
+                // expected
+            }
+        }
     }
 
     @Test
