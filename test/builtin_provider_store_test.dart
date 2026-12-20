@@ -562,7 +562,7 @@ void main() {
           },
       };
       final document = {
-        'padding': 'x'.repeat(45 * 1024),
+        'padding': List.generate(45 * 1024, (_) => 'x').join(),
         'providers': {
           'tokenrouter': {
             'package': 'aisdk:@ai-sdk/openai',
@@ -602,7 +602,7 @@ void main() {
       final existing = {
         'providers': {
           'huge': {
-            'blob': 'x'.repeat(260 * 1024),
+            'blob': List.generate(260 * 1024, (_) => 'x').join(),
           },
         },
       };

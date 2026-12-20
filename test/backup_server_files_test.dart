@@ -1080,7 +1080,7 @@ class _ReadingLinux extends BuiltinLinux {
 
   @override
   Future<BuiltinLinuxStatus> status() async =>
-      const BuiltinLinuxStatus(instaled: true, phase: BuiltinLinuxPhase.ready);
+      const BuiltinLinuxStatus(installed: true, phase: BuiltinLinuxPhase.ready);
 
   @override
   Future<String?> readServerFile({required String relativePath}) async =>
