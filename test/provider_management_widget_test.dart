@@ -255,15 +255,14 @@ void main() {
   });
 
   testWidgets('a Responses provider can turn prompt_cache_key off', (tester) async {
+    final document = jsonDecode(linux.files['.oc-opencode2/config/opencode/opencode.json']!) as Map;
+    (document['providers']['gateway'] as Map)['package'] = 'aisdk:@ai-sdk/openai';
+    linux.files['.oc-opencode2/config/opencode/opencode.json'] = jsonEncode(document);
     await openEditor(tester);
-    final responses = find.text('Responses').first;
-    await tester.ensureVisible(responses);
-    await tester.tap(responses);
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('custom-provider-tab-advanced')));
     await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('provider-prompt-cache-key'));
-    await tester.ensureVisible(row);
+    await reveal(tester, row, list: 'provider-advanced-list');
     final toggle = find.byKey(const ValueKey('provider-prompt-cache-key-switch'));
     expect(toggle, findsOneWidget);
     expect(tester.widget<KitSwitchRow>(row).value, isTrue);
