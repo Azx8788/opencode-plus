@@ -1,4 +1,6 @@
 import '../domain/agent_error_text.dart';
+import '../domain/provider_parameter.dart'
+    show ProviderParameter, ProviderParameterIssue;
 import '../l10n/app_localizations.dart';
 
 /// What to show for an agent error: a sentence a person can use, and, when
@@ -49,10 +51,17 @@ AgentErrorWords agentErrorWords(String raw, AppLocalizations l10n) {
       l10n.agentErrorServerDiskFull,
       l10n.agentErrorServerDiskFullHint,
     ),
-    AgentErrorCause.providerParameter => (
-      l10n.agentErrorProviderParameter,
-      l10n.agentErrorProviderParameterHint,
-    ),
+    AgentErrorCause.providerParameter =>
+      switch (ProviderParameterIssue.read(raw)?.parameter) {
+        ProviderParameter.promptCacheKey => (
+          l10n.agentErrorPromptCacheKey,
+          l10n.agentErrorPromptCacheKeyHint,
+        ),
+        _ => (
+          l10n.agentErrorProviderParameter,
+          l10n.agentErrorProviderParameterHint,
+        ),
+      },
     null => null,
   };
   if (words != null) {

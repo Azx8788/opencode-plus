@@ -804,7 +804,7 @@ class _ThisPhoneScreenState extends ConsumerState<ThisPhoneScreen> {
     context,
     (_) => IntegrationsScreen(
       controller: _connection,
-      mode: IntegrationsMode.providers,
+      mode: IntegrationsMode.accounts,
     ),
   );
 

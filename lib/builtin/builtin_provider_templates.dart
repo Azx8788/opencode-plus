@@ -58,13 +58,6 @@ const builtinProviderTemplates = <BuiltinProviderTemplate>[
     kind: ProviderTemplateKind.official,
   ),
   BuiltinProviderTemplate(
-    id: 'aihubmix',
-    name: 'AiHubMix',
-    baseUrl: 'https://aihubmix.com/v1',
-    protocol: ProviderProtocol.chatCompletions,
-    kind: ProviderTemplateKind.gateway,
-  ),
-  BuiltinProviderTemplate(
     id: 'apimart',
     name: 'APIMart',
     baseUrl: 'https://api.apimart.ai/v1',
@@ -122,15 +115,15 @@ const builtinProviderTemplates = <BuiltinProviderTemplate>[
     kind: ProviderTemplateKind.gateway,
   ),
   BuiltinProviderTemplate(
-    id: 'vercel',
-    name: 'Vercel AI Gateway',
-    baseUrl: 'https://ai-gateway.vercel.sh/v1',
+    id: 'tokenrouter',
+    name: 'TokenRouter',
+    // The official opencode setup uses the OpenAI-compatible (Chat
+    // Completions) surface. Its Responses endpoint is a stateless subset and
+    // rejects `prompt_cache_key`; choosing Responses here still works after
+    // turning that field off in Advanced.
+    baseUrl: 'https://api.tokenrouter.com/v1',
     protocol: ProviderProtocol.chatCompletions,
     kind: ProviderTemplateKind.gateway,
-    balance: ProviderBalance(
-      url: '{{baseUrl}}/credits',
-      resultPath: 'balance',
-    ),
   ),
   BuiltinProviderTemplate(
     id: 'dashscope',
@@ -157,7 +150,9 @@ const builtinProviderTemplates = <BuiltinProviderTemplate>[
     id: 'intern',
     name: '书生·端砚',
     baseUrl: 'https://discovery-api.intern-ai.org.cn/v1',
-    protocol: ProviderProtocol.responses,
+    // The official OpenAI surface is Chat Completions; Responses would be a
+    // translation layer, not the provider's native protocol.
+    protocol: ProviderProtocol.chatCompletions,
     kind: ProviderTemplateKind.china,
   ),
   BuiltinProviderTemplate(
@@ -166,13 +161,6 @@ const builtinProviderTemplates = <BuiltinProviderTemplate>[
     baseUrl: 'https://api.stepfun.com/v1',
     protocol: ProviderProtocol.chatCompletions,
     kind: ProviderTemplateKind.china,
-  ),
-  BuiltinProviderTemplate(
-    id: 'ai302',
-    name: '302.AI',
-    baseUrl: 'https://api.302.ai/v1',
-    protocol: ProviderProtocol.chatCompletions,
-    kind: ProviderTemplateKind.gateway,
   ),
   BuiltinProviderTemplate(
     id: 'hunyuan',
@@ -187,20 +175,6 @@ const builtinProviderTemplates = <BuiltinProviderTemplate>[
     baseUrl: 'https://api.x.ai/v1',
     protocol: ProviderProtocol.chatCompletions,
     kind: ProviderTemplateKind.official,
-  ),
-  BuiltinProviderTemplate(
-    id: 'suixiang',
-    name: '随想AI网关',
-    baseUrl: 'https://sui-xiang.com/v1',
-    protocol: ProviderProtocol.chatCompletions,
-    kind: ProviderTemplateKind.gateway,
-  ),
-  BuiltinProviderTemplate(
-    id: 'marucode',
-    name: 'MaruCode',
-    baseUrl: 'https://api.muteki.site/v1',
-    protocol: ProviderProtocol.chatCompletions,
-    kind: ProviderTemplateKind.gateway,
   ),
   BuiltinProviderTemplate(
     id: 'minimax',

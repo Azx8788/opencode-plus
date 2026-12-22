@@ -33,6 +33,7 @@ class CustomProviderRecord {
     this.keyRing = const [],
     this.activeKeyID,
     this.headers = const [],
+    this.sendPromptCacheKey = true,
   });
 
   /// The key this provider has in the config's provider map.
@@ -67,6 +68,12 @@ class CustomProviderRecord {
   /// Extra headers the entry sends with every request.
   final List<CustomProviderHeader> headers;
 
+  /// Whether the entry lets an OpenAI Responses request carry
+  /// `prompt_cache_key`. v2 expresses this as
+  /// `compatibility.supportsPromptCacheKey`; absent means true (Responses
+  /// sends the field). v1's `options.setCacheKey` defaults to false.
+  final bool sendPromptCacheKey;
+
   /// Named keys known by the app for this provider. The secret bytes are not
   /// carried in this record; each entry points at a private server-side file.
   final List<ProviderKeyRecord> keyRing;
@@ -86,6 +93,7 @@ class CustomProviderRecord {
     models: models,
     disabledModelIDs: disabledModels,
     headers: headers,
+    sendPromptCacheKey: sendPromptCacheKey,
     keyFile: secretPath,
   );
 
@@ -107,6 +115,7 @@ class CustomProviderRecord {
     headers: headers,
     keyRing: List.unmodifiable(keys),
     activeKeyID: active,
+    sendPromptCacheKey: sendPromptCacheKey,
   );
 
   /// The protocol a package name implies. OpenCode picks the wire format by
@@ -225,6 +234,10 @@ CustomProviderRecord? _recordFrom(
 
   final name = entry['name'];
   final key = _keyFrom(settings['apiKey']);
+  final sendPromptCacheKey = format == ProviderConfigFormat.v1
+      ? settings['setCacheKey'] == true
+      : !(entry['compatibility'] is Map &&
+          (entry['compatibility'] as Map)['supportsPromptCacheKey'] == false);
   return CustomProviderRecord(
     id: id,
     name: name is String && name.trim().isNotEmpty ? name.trim() : id,
@@ -244,6 +257,7 @@ CustomProviderRecord? _recordFrom(
     models: models.models,
     disabledModels: disabled,
     headers: readProviderHeaders(settings['headers']),
+    sendPromptCacheKey: sendPromptCacheKey,
   );
 }
 

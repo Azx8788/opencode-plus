@@ -218,7 +218,7 @@ extension _ChatNotices on _ChatScreenState {
       KitPageRoute<void>(
         builder: (_) => IntegrationsScreen(
           controller: _conn,
-          mode: IntegrationsMode.providers,
+          mode: IntegrationsMode.accounts,
         ),
       ),
     );
@@ -248,7 +248,7 @@ extension _ChatNotices on _ChatScreenState {
       KitPageRoute<void>(
         builder: (_) => IntegrationsScreen(
           controller: _conn,
-          mode: IntegrationsMode.providers,
+          mode: IntegrationsMode.accounts,
         ),
       ),
     );

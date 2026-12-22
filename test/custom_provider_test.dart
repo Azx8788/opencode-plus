@@ -239,6 +239,39 @@ void main() {
               as Map;
       expect(capabilities.containsKey('temperature'), false);
     });
+
+    test('the prompt cache switch is written both ways for Responses', () {
+      Map compatibilityOf({required bool send}) {
+        final document = CustomProviderDraft(
+          name: 'TokenRouter',
+          id: 'tokenrouter',
+          protocol: ProviderProtocol.responses,
+          baseUrl: 'https://api.tokenrouter.com/v1',
+          models: const [CustomProviderModel(id: 'm')],
+          sendPromptCacheKey: send,
+        ).toDocument(ProviderConfigFormat.v2);
+        final provider = (document['providers'] as Map)['tokenrouter'] as Map;
+        return provider['compatibility'] as Map;
+      }
+
+      expect(compatibilityOf(send: true)['supportsPromptCacheKey'], true);
+      expect(compatibilityOf(send: false)['supportsPromptCacheKey'], false);
+    });
+
+    test('the prompt cache switch is Responses-only in v2', () {
+      for (final protocol in const [
+        ProviderProtocol.chatCompletions,
+        ProviderProtocol.anthropic,
+        ProviderProtocol.google,
+      ]) {
+        final document = draft(
+          protocol: protocol,
+          baseUrl: 'https://api.example.com/v1',
+        ).toDocument(ProviderConfigFormat.v2);
+        final provider = (document['providers'] as Map)['my-gateway'] as Map;
+        expect(provider.containsKey('compatibility'), false, reason: '$protocol');
+      }
+    });
   });
 
   group('key modes', () {
@@ -394,6 +427,38 @@ void main() {
       expect((models['keep-model'] as Map)['variants'], [
         {'id': 'fast', 'settings': {'reasoningEffort': 'low'}},
       ]);
+    });
+
+    test('an edit merges compatibility instead of replacing it', () {
+      final existing = <String, Object?>{
+        'providers': {
+          'tokenrouter': {
+            'package': 'aisdk:@ai-sdk/openai',
+            'name': 'TokenRouter',
+            'compatibility': {
+              'supportsPromptCacheKey': true,
+              'streamUsage': false,
+            },
+            'settings': {'baseURL': 'https://api.tokenrouter.com/v1'},
+            'models': {
+              'm': {'name': 'M'},
+            },
+          },
+        },
+      };
+      final document = CustomProviderDraft(
+        name: 'TokenRouter',
+        id: 'tokenrouter',
+        protocol: ProviderProtocol.responses,
+        baseUrl: 'https://api.tokenrouter.com/v1',
+        models: const [CustomProviderModel(id: 'm')],
+        sendPromptCacheKey: false,
+      ).mergeInto(existing, ProviderConfigFormat.v2, replace: true);
+      final compatibility =
+          ((document['providers'] as Map)['tokenrouter'] as Map)['compatibility']
+              as Map;
+      expect(compatibility['supportsPromptCacheKey'], false);
+      expect(compatibility['streamUsage'], false);
     });
 
     test('an ordinary edit still keeps models outside the fetched set', () {

@@ -354,7 +354,7 @@ extension _OcAppLaunchRoute on _OcAppState {
             KitPageRoute<void>(
               builder: (_) => IntegrationsScreen(
                 controller: _controller,
-                mode: IntegrationsMode.providers,
+                mode: IntegrationsMode.accounts,
                 connectProviderID: destination.providerId,
               ),
             ),

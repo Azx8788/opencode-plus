@@ -91,28 +91,32 @@ void main() {
       containsAll(<String>[
         'openai',
         'gemini',
-        'aihubmix',
         'apimart',
         'siliconflow',
         'deepseek',
         'moonshot',
         'openrouter',
-        'vercel',
+        'tokenrouter',
         'dashscope',
         'volcengine',
         'zhipu',
         'stepfun',
-        'ai302',
         'hunyuan',
         'xai',
-        'suixiang',
-        'marucode',
         'minimax',
         'mimo',
       ]),
     );
     // Ours, from the providers' own docs.
-    expect(ids, containsAll(<String>['modelscope', 'agentrouter', 'intern']));
+    expect(
+      ids,
+      containsAll(<String>[
+        'modelscope',
+        'agentrouter',
+        'intern',
+        'tokenrouter',
+      ]),
+    );
     // The blank template is an action, not a row.
     expect(ids, isNot(contains('custom')));
   });

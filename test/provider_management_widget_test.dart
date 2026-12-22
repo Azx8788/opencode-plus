@@ -254,6 +254,31 @@ void main() {
     expect(find.byKey(const ValueKey('provider-row-openai')), findsOneWidget);
   });
 
+  testWidgets('a Responses provider can turn prompt_cache_key off', (tester) async {
+    await openEditor(tester);
+    final responses = find.text('Responses').first;
+    await tester.ensureVisible(responses);
+    await tester.tap(responses);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('custom-provider-tab-advanced')));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('provider-prompt-cache-key'));
+    await tester.ensureVisible(row);
+    final toggle = find.byKey(const ValueKey('provider-prompt-cache-key-switch'));
+    expect(toggle, findsOneWidget);
+    expect(tester.widget<KitSwitchRow>(row).value, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<KitSwitchRow>(row).value, isFalse);
+  });
+
+  testWidgets('a Chat Completions provider does not show the prompt cache switch', (tester) async {
+    await openEditor(tester);
+    await tester.tap(find.byKey(const ValueKey('custom-provider-tab-advanced')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('provider-prompt-cache-key')), findsNothing);
+  });
+
   testWidgets('named keys render without an unlabelled replacement field', (tester) async {
     await openEditor(tester);
     await reveal(tester, find.byKey(const ValueKey('provider-key-work')));

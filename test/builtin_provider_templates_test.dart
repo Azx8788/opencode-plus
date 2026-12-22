@@ -70,10 +70,29 @@ void main() {
     );
   });
 
-  test('书生·端砚 is a Responses provider', () {
+  test('书生·端砚 uses its native OpenAI Chat Completions surface', () {
     final intern = providerTemplateFor('intern');
     expect(intern, isNotNull);
-    expect(intern!.protocol, ProviderProtocol.responses);
+    expect(intern!.protocol, ProviderProtocol.chatCompletions);
     expect(intern.baseUrl, 'https://discovery-api.intern-ai.org.cn/v1');
+  });
+
+  test('TokenRouter uses the official opencode Chat Completions setup', () {
+    final tokenrouter = providerTemplateFor('tokenrouter');
+    expect(tokenrouter, isNotNull);
+    expect(tokenrouter!.protocol, ProviderProtocol.chatCompletions);
+    expect(tokenrouter.baseUrl, 'https://api.tokenrouter.com/v1');
+  });
+
+  test('retired one-off gateways no longer take a row', () {
+    for (final id in const [
+      'aihubmix',
+      'vercel',
+      'ai302',
+      'suixiang',
+      'marucode',
+    ]) {
+      expect(providerTemplateFor(id), isNull, reason: id);
+    }
   });
 }
