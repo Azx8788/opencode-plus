@@ -240,12 +240,15 @@ void main() {
       expect(capabilities.containsKey('temperature'), false);
     });
 
-    test('the prompt cache switch is written both ways for Responses', () {
-      Map compatibilityOf({required bool send}) {
+    test('the prompt cache switch is written both ways for OpenAI-shaped protocols', () {
+      Map compatibilityOf({
+        required ProviderProtocol protocol,
+        required bool send,
+      }) {
         final document = CustomProviderDraft(
           name: 'TokenRouter',
           id: 'tokenrouter',
-          protocol: ProviderProtocol.responses,
+          protocol: protocol,
           baseUrl: 'https://api.tokenrouter.com/v1',
           models: const [CustomProviderModel(id: 'm')],
           sendPromptCacheKey: send,
@@ -254,13 +257,27 @@ void main() {
         return provider['compatibility'] as Map;
       }
 
-      expect(compatibilityOf(send: true)['supportsPromptCacheKey'], true);
-      expect(compatibilityOf(send: false)['supportsPromptCacheKey'], false);
-    });
-
-    test('the prompt cache switch is Responses-only in v2', () {
       for (final protocol in const [
         ProviderProtocol.chatCompletions,
+        ProviderProtocol.responses,
+      ]) {
+        expect(
+          compatibilityOf(protocol: protocol, send: true)[
+              'supportsPromptCacheKey'],
+          true,
+          reason: '$protocol on',
+        );
+        expect(
+          compatibilityOf(protocol: protocol, send: false)[
+              'supportsPromptCacheKey'],
+          false,
+          reason: '$protocol off',
+        );
+      }
+    });
+
+    test('the prompt cache switch stays off non-OpenAI protocols in v2', () {
+      for (final protocol in const [
         ProviderProtocol.anthropic,
         ProviderProtocol.google,
       ]) {

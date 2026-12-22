@@ -33,7 +33,7 @@ class CustomProviderRecord {
     this.keyRing = const [],
     this.activeKeyID,
     this.headers = const [],
-    this.sendPromptCacheKey = true,
+    this.sendPromptCacheKey = false,
   });
 
   /// The key this provider has in the config's provider map.
@@ -68,10 +68,12 @@ class CustomProviderRecord {
   /// Extra headers the entry sends with every request.
   final List<CustomProviderHeader> headers;
 
-  /// Whether the entry lets an OpenAI Responses request carry
+  /// Whether the entry lets an OpenAI-shaped request carry
   /// `prompt_cache_key`. v2 expresses this as
-  /// `compatibility.supportsPromptCacheKey`; absent means true (Responses
-  /// sends the field). v1's `options.setCacheKey` defaults to false.
+  /// `compatibility.supportsPromptCacheKey`; absent means true for Responses
+  /// (it sends the field) and false for Chat Completions (it only sends the
+  /// field when the provider opts in). v1's `options.setCacheKey` defaults
+  /// to false.
   final bool sendPromptCacheKey;
 
   /// Named keys known by the app for this provider. The secret bytes are not
@@ -234,14 +236,23 @@ CustomProviderRecord? _recordFrom(
 
   final name = entry['name'];
   final key = _keyFrom(settings['apiKey']);
-  final sendPromptCacheKey = format == ProviderConfigFormat.v1
-      ? settings['setCacheKey'] == true
-      : !(entry['compatibility'] is Map &&
-          (entry['compatibility'] as Map)['supportsPromptCacheKey'] == false);
+  final protocol = CustomProviderRecord.protocolOf(package);
+  final compatibility = entry['compatibility'];
+  final bool sendPromptCacheKey;
+  if (format == ProviderConfigFormat.v1) {
+    sendPromptCacheKey = settings['setCacheKey'] == true;
+  } else if (compatibility is Map &&
+      compatibility['supportsPromptCacheKey'] is bool) {
+    sendPromptCacheKey = compatibility['supportsPromptCacheKey'] as bool;
+  } else {
+    // Absent in v2: Responses sends the field, Chat Completions only sends
+    // it when the provider opts in. This is the app's own default too.
+    sendPromptCacheKey = protocol == ProviderProtocol.responses;
+  }
   return CustomProviderRecord(
     id: id,
     name: name is String && name.trim().isNotEmpty ? name.trim() : id,
-    protocol: CustomProviderRecord.protocolOf(package),
+    protocol: protocol,
     baseUrl: baseUrl.trim(),
     keyMode: key.mode,
     format: format,

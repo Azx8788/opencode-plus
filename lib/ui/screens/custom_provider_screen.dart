@@ -104,10 +104,11 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
 
   ProviderProtocol _protocol = ProviderProtocol.chatCompletions;
 
-  /// Responses only: whether the saved entry lets OpenCode send
+  /// OpenAI-shaped protocols only: whether the saved entry lets OpenCode send
   /// `prompt_cache_key`. Stateless gateways reject it, so the person can turn
-  /// it off without leaving the Responses protocol.
-  bool _sendPromptCacheKey = true;
+  /// it off without leaving Chat Completions or Responses. Chat starts off
+  /// (it only sends when a package opts in); Responses starts on.
+  bool _sendPromptCacheKey = false;
 
   /// Where the key goes. The server reads the model list and sends the test
   /// itself, so the key has to be somewhere the server can read: in the
@@ -298,6 +299,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       _id.text = template.id;
       _baseUrl.text = template.baseUrl;
       _protocol = template.protocol;
+      _sendPromptCacheKey = template.protocol == ProviderProtocol.responses;
       // A shipped provider keeps the id it is shipped under: `openai` must
       // stay `openai`, or saving it would add a second OpenAI beside the one
       // the model picker already knows.
@@ -1376,6 +1378,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     final switched = _draft().switchProtocol(next);
     setState(() {
       _protocol = next;
+      _sendPromptCacheKey = next == ProviderProtocol.responses;
       _baseUrl.text = switched.baseUrl;
       _deriveClaudeBaseUrl();
       _fetchError = null;
@@ -2655,7 +2658,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         _gap(context),
       ],
       if (_format == ProviderConfigFormat.v2 &&
-          _protocol == ProviderProtocol.responses) ...[
+          (_protocol == ProviderProtocol.chatCompletions ||
+              _protocol == ProviderProtocol.responses)) ...[
         KitSectionLabel(l10n.providerPromptCacheSection),
         KitSwitchRow(
           key: const ValueKey('provider-prompt-cache-key'),

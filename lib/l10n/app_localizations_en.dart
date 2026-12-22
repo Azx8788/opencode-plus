@@ -37254,7 +37254,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get providerPromptCacheKeyHint =>
-      'Responses requests normally carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.';
+      'OpenAI Chat and Responses requests may carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.';
 
   @override
   String get providerHeadersSection => 'Custom headers';

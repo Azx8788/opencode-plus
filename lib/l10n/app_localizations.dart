@@ -58667,7 +58667,7 @@ abstract class AppLocalizations {
   /// Explains when to turn off prompt_cache_key
   ///
   /// In en, this message translates to:
-  /// **'Responses requests normally carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.'**
+  /// **'OpenAI Chat and Responses requests may carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.'**
   String get providerPromptCacheKeyHint;
 
   /// Custom headers section title

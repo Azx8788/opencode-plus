@@ -5,11 +5,12 @@ This project is in public alpha. Use the latest official release unless you are 
 ## 4.1.0+66 — 2026-12-22
 
   * **Providers can turn off `prompt_cache_key`.** A new Advanced switch
-    writes `compatibility.supportsPromptCacheKey: false` for OpenAI Responses
+    writes `compatibility.supportsPromptCacheKey` for OpenAI Chat and Responses
     providers. TokenRouter, NVIDIA and other stateless gateways reject the
-    field with “requires unsupported platform state”; the switch keeps the
-    Responses protocol while stopping the field, and turning it back on
-    clears the override. Edits merge the compatibility record instead of
+    field with “requires unsupported platform state”; the switch stops it
+    without changing the protocol. Chat starts off (OpenCode only sends the
+    field when a package opts in) and Responses starts on. Turning it back on
+    clears the override, and edits merge the compatibility record instead of
     replacing other quirks such as `streamUsage`.
   * **The same refusal is recognised in chat errors.** `prompt_cache_key`
     (and the `unsupported_feature` error type) is classified as a refused

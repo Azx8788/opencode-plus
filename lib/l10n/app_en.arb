@@ -44783,7 +44783,7 @@
   "@providerPromptCacheKey": {
     "description": "Switch that lets an OpenAI Responses provider receive prompt_cache_key"
   },
-  "providerPromptCacheKeyHint": "Responses requests normally carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.",
+  "providerPromptCacheKeyHint": "OpenAI Chat and Responses requests may carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.",
   "@providerPromptCacheKeyHint": {
     "description": "Explains when to turn off prompt_cache_key"
   },

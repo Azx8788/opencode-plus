@@ -277,7 +277,7 @@ class CustomProviderDraft {
     List<CustomProviderHeader> headers = const [],
     List<String> disabledModelIDs = const [],
     this.timeoutMs = 600000,
-    this.sendPromptCacheKey = true,
+    this.sendPromptCacheKey = false,
     String? keyFile,
     this.keyPlaceholder,
     this.replaceModels = false,
@@ -310,14 +310,14 @@ class CustomProviderDraft {
 
   final int timeoutMs;
 
-  /// Whether an OpenAI Responses request may carry `prompt_cache_key`.
+  /// Whether an OpenAI-shaped request may carry `prompt_cache_key`.
   ///
   /// OpenCode 2 sends the field on Responses unless the provider says
-  /// otherwise (`compatibility.supportsPromptCacheKey: false`). Stateless
+  /// otherwise (`compatibility.supportsPromptCacheKey: false`), and sends it
+  /// on Chat Completions when the provider package enables it. Stateless
   /// gateways such as TokenRouter and NVIDIA reject the field instead of
   /// ignoring it, so this is a switch a person can turn off without changing
-  /// the protocol. Chat Completions only sends the field when a provider
-  /// enables it, so the switch is offered for Responses only.
+  /// the protocol.
   final bool sendPromptCacheKey;
 
   /// True when [models] and [disabledModelIDs] are the endpoint's complete
@@ -623,9 +623,11 @@ class CustomProviderDraft {
         'apiKey': keyPlaceholder!,
       if (headerMap.isNotEmpty) 'headers': headerMap,
       'timeout': timeoutMs,
-      // v1's default is already false; write it only to turn the field off.
-      if (protocol == ProviderProtocol.responses && !sendPromptCacheKey)
-        'setCacheKey': false,
+      // v1's setCacheKey is explicit both ways, like the v2 compatibility
+      // record: off must disable it even when a package defaults to sending.
+      if (protocol == ProviderProtocol.chatCompletions ||
+          protocol == ProviderProtocol.responses)
+        'setCacheKey': sendPromptCacheKey,
     },
     // Written even when empty: v1's schema wants the record, and the entry
     // exists before any model is known — the server reads the endpoint's own
@@ -668,11 +670,14 @@ class CustomProviderDraft {
   Map<String, Object?> _v2Entry() => {
     'package': protocol.package,
     'name': name.trim(),
-    // Responses sends prompt_cache_key unless a provider disables it. The
-    // switch is explicit both ways so turning it back on clears an entry
-    // written earlier, while the deep merge in [_mergeProviderEdit] keeps
-    // other compatibility keys intact.
-    if (protocol == ProviderProtocol.responses)
+    // OpenAI Chat and Responses requests can carry prompt_cache_key. Chat
+    // only sends it when the provider enables it; Responses sends it unless
+    // the provider disables it. Writing the switch both ways lets the person
+    // turn it off for stateless gateways and back on for a cache-capable one,
+    // while the deep merge in [_mergeProviderEdit] keeps other compatibility
+    // keys intact.
+    if (protocol == ProviderProtocol.chatCompletions ||
+        protocol == ProviderProtocol.responses)
       'compatibility': {'supportsPromptCacheKey': sendPromptCacheKey},
     'settings': {
       'baseURL': baseUrl,

@@ -35180,7 +35180,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get providerPromptCacheKeyHint =>
-      'Responses 请求默认会带这个字段。TokenRouter、NVIDIA 这类无状态网关会报 “requires unsupported platform state”，对它们关闭即可。';
+      'OpenAI Chat 和 Responses 请求都可能带这个字段。TokenRouter、NVIDIA 这类无状态网关会报 “requires unsupported platform state”，对它们关闭即可。';
 
   @override
   String get providerHeadersSection => '自定义 Headers';

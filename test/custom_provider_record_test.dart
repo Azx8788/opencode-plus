@@ -141,16 +141,25 @@ void main() {
           'settings': <String, Object?>{'baseURL': 'https://b.test/v1'},
           'models': <String, Object?>{},
         },
+        'chat': <String, Object?>{
+          'package': 'aisdk:@ai-sdk/openai-compatible',
+          'settings': <String, Object?>{'baseURL': 'https://c.test/v1'},
+          'models': <String, Object?>{},
+        },
       },
     };
 
-    test('reads supportsPromptCacheKey false and default absence as true', () {
+    test('reads supportsPromptCacheKey and protocol-aware defaults', () {
       final catalogue = readCustomProviders(document, ProviderConfigFormat.v2);
       final off = catalogue.records.firstWhere((r) => r.id == 'off');
       final on = catalogue.records.firstWhere((r) => r.id == 'on');
+      final chat = catalogue.records.firstWhere((r) => r.id == 'chat');
       expect(off.sendPromptCacheKey, isFalse);
       expect(off.toDraft().sendPromptCacheKey, isFalse);
       expect(on.sendPromptCacheKey, isTrue);
+      // Chat only sends the field when a package opts in, so an entry
+      // without the compatibility record starts off.
+      expect(chat.sendPromptCacheKey, isFalse);
     });
   });
 

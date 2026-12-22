@@ -271,7 +271,19 @@ void main() {
     expect(tester.widget<KitSwitchRow>(row).value, isFalse);
   });
 
-  testWidgets('a Chat Completions provider does not show the prompt cache switch', (tester) async {
+  testWidgets('a Chat Completions provider can turn prompt_cache_key off', (tester) async {
+    await openEditor(tester);
+    await tester.tap(find.byKey(const ValueKey('custom-provider-tab-advanced')));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('provider-prompt-cache-key'));
+    await reveal(tester, row, list: 'provider-advanced-list');
+    expect(tester.widget<KitSwitchRow>(row).value, isFalse);
+  });
+
+  testWidgets('an Anthropic provider does not show the prompt cache switch', (tester) async {
+    final document = jsonDecode(linux.files['.oc-opencode2/config/opencode/opencode.json']!) as Map;
+    (document['providers']['gateway'] as Map)['package'] = 'aisdk:@ai-sdk/anthropic';
+    linux.files['.oc-opencode2/config/opencode/opencode.json'] = jsonEncode(document);
     await openEditor(tester);
     await tester.tap(find.byKey(const ValueKey('custom-provider-tab-advanced')));
     await tester.pumpAndSettle();
