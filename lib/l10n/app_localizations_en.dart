@@ -11122,6 +11122,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'This provider does not accept a setting sent with the message. Switch back to the model you were using, or change the setting and try again.';
 
   @override
+  String get agentErrorPromptCacheKey =>
+      'This provider does not support prompt cache keys.';
+
+  @override
+  String get agentErrorPromptCacheKeyHint =>
+      'Turn off “Send prompt_cache_key” in this provider\'s Advanced settings, or switch the provider to Chat Completions, then send again.';
+
+  @override
   String get agentErrorRecovered => 'The agent carried on after this.';
 
   @override
@@ -37056,6 +37064,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'The providers written into the server configuration. Tap a row to edit it; long-press for test, hide or delete.';
 
   @override
+  String get providerAccountsTitle => 'Subscription sign-in';
+
+  @override
+  String get providerAccountsHint =>
+      'Sign in with ChatGPT, SuperGrok or GitHub Copilot, or add an API key for any provider the server offers. Subscription models appear in the model picker after signing in.';
+
+  @override
   String get providerManageRefresh => 'Read again';
 
   @override
@@ -37230,6 +37245,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get providerBalanceFailed => 'Could not read the balance';
+
+  @override
+  String get providerPromptCacheSection => 'Prompt cache';
+
+  @override
+  String get providerPromptCacheKey => 'Send prompt_cache_key';
+
+  @override
+  String get providerPromptCacheKeyHint =>
+      'OpenAI Chat and Responses requests may carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.';
 
   @override
   String get providerHeadersSection => 'Custom headers';

@@ -277,6 +277,7 @@ class CustomProviderDraft {
     List<CustomProviderHeader> headers = const [],
     List<String> disabledModelIDs = const [],
     this.timeoutMs = 600000,
+    this.sendPromptCacheKey = false,
     String? keyFile,
     this.keyPlaceholder,
     this.replaceModels = false,
@@ -308,6 +309,16 @@ class CustomProviderDraft {
   final List<String> disabledModelIDs;
 
   final int timeoutMs;
+
+  /// Whether an OpenAI-shaped request may carry `prompt_cache_key`.
+  ///
+  /// OpenCode 2 sends the field on Responses unless the provider says
+  /// otherwise (`compatibility.supportsPromptCacheKey: false`), and sends it
+  /// on Chat Completions when the provider package enables it. Stateless
+  /// gateways such as TokenRouter and NVIDIA reject the field instead of
+  /// ignoring it, so this is a switch a person can turn off without changing
+  /// the protocol.
+  final bool sendPromptCacheKey;
 
   /// True when [models] and [disabledModelIDs] are the endpoint's complete
   /// list, read from the endpoint itself.
@@ -612,6 +623,11 @@ class CustomProviderDraft {
         'apiKey': keyPlaceholder!,
       if (headerMap.isNotEmpty) 'headers': headerMap,
       'timeout': timeoutMs,
+      // v1's setCacheKey is explicit both ways, like the v2 compatibility
+      // record: off must disable it even when a package defaults to sending.
+      if (protocol == ProviderProtocol.chatCompletions ||
+          protocol == ProviderProtocol.responses)
+        'setCacheKey': sendPromptCacheKey,
     },
     // Written even when empty: v1's schema wants the record, and the entry
     // exists before any model is known — the server reads the endpoint's own
@@ -654,6 +670,15 @@ class CustomProviderDraft {
   Map<String, Object?> _v2Entry() => {
     'package': protocol.package,
     'name': name.trim(),
+    // OpenAI Chat and Responses requests can carry prompt_cache_key. Chat
+    // only sends it when the provider enables it; Responses sends it unless
+    // the provider disables it. Writing the switch both ways lets the person
+    // turn it off for stateless gateways and back on for a cache-capable one,
+    // while the deep merge in [_mergeProviderEdit] keeps other compatibility
+    // keys intact.
+    if (protocol == ProviderProtocol.chatCompletions ||
+        protocol == ProviderProtocol.responses)
+      'compatibility': {'supportsPromptCacheKey': sendPromptCacheKey},
     'settings': {
       'baseURL': baseUrl,
       if (keyMode == ProviderKeyMode.secretFile) 'apiKey': '{file:$secretPath}',
@@ -788,6 +813,18 @@ class CustomProviderDraft {
     if (!newSettings.containsKey('apiKey')) settings.remove('apiKey');
     if (!newSettings.containsKey('headers')) settings.remove('headers');
     result[settingsKey] = settings;
+    // Compatibility is a record of independent quirks. The form owns one of
+    // them, so merge instead of replacing the record a hand-written config
+    // may have filled in (stream usage, reasoning field, cache format, ...).
+    final oldCompatibility = previous['compatibility'];
+    final newCompatibility = edited['compatibility'];
+    if (newCompatibility is Map) {
+      result['compatibility'] = <String, Object?>{
+        if (oldCompatibility is Map)
+          ...oldCompatibility.cast<String, Object?>(),
+        ...newCompatibility.cast<String, Object?>(),
+      };
+    }
     final oldModels = previous['models'];
     final newModels = edited['models'] as Map;
     final models = <String, Object?>{

@@ -104,6 +104,12 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
 
   ProviderProtocol _protocol = ProviderProtocol.chatCompletions;
 
+  /// OpenAI-shaped protocols only: whether the saved entry lets OpenCode send
+  /// `prompt_cache_key`. Stateless gateways reject it, so the person can turn
+  /// it off without leaving Chat Completions or Responses. Chat starts off
+  /// (it only sends when a package opts in); Responses starts on.
+  bool _sendPromptCacheKey = false;
+
   /// Where the key goes. The server reads the model list and sends the test
   /// itself, so the key has to be somewhere the server can read: in the
   /// config, which only the server's own account can open. `secretFile` is
@@ -265,6 +271,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       _id.text = editing.id;
       _baseUrl.text = editing.baseUrl;
       _protocol = editing.protocol;
+      _sendPromptCacheKey = editing.sendPromptCacheKey;
       _listed = [
         ...editing.models,
         // The ones the entry turned off stay in the list, unticked: they are
@@ -292,6 +299,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       _id.text = template.id;
       _baseUrl.text = template.baseUrl;
       _protocol = template.protocol;
+      _sendPromptCacheKey = template.protocol == ProviderProtocol.responses;
       // A shipped provider keeps the id it is shipped under: `openai` must
       // stay `openai`, or saving it would add a second OpenAI beside the one
       // the model picker already knows.
@@ -653,6 +661,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         for (final row in _headers)
           CustomProviderHeader(name: row.name.text, value: row.value.text),
       ],
+      sendPromptCacheKey: _sendPromptCacheKey,
       // The read is authoritative: whatever the endpoint left out goes away
       // instead of lingering as an enabled model in the config.
       replaceModels: _modelsRead,
@@ -1369,6 +1378,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     final switched = _draft().switchProtocol(next);
     setState(() {
       _protocol = next;
+      _sendPromptCacheKey = next == ProviderProtocol.responses;
       _baseUrl.text = switched.baseUrl;
       _deriveClaudeBaseUrl();
       _fetchError = null;
@@ -2644,6 +2654,20 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
           switchKey: const ValueKey('claude-gateway-attribution-switch'),
           onChanged: (value) =>
               setState(() => _disableAttributionHeader = value),
+        ),
+        _gap(context),
+      ],
+      if (_format == ProviderConfigFormat.v2 &&
+          (_protocol == ProviderProtocol.chatCompletions ||
+              _protocol == ProviderProtocol.responses)) ...[
+        KitSectionLabel(l10n.providerPromptCacheSection),
+        KitSwitchRow(
+          key: const ValueKey('provider-prompt-cache-key'),
+          title: l10n.providerPromptCacheKey,
+          supporting: l10n.providerPromptCacheKeyHint,
+          value: _sendPromptCacheKey,
+          switchKey: const ValueKey('provider-prompt-cache-key-switch'),
+          onChanged: (value) => setState(() => _sendPromptCacheKey = value),
         ),
         _gap(context),
       ],

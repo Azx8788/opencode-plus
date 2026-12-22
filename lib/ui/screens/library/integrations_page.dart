@@ -22,6 +22,7 @@ extension _IntegrationsPage on _IntegrationsScreenState {
           : KitTopBar(
               title: switch (widget.mode) {
                 IntegrationsMode.providers => l10n.usageProviders,
+                IntegrationsMode.accounts => l10n.providerAccountsTitle,
                 IntegrationsMode.mcp => l10n.integrationsMcpTitle,
                 IntegrationsMode.all => l10n.e7LibraryMCPAndIntegrations,
               },

@@ -19,6 +19,7 @@ enum ProviderParameter {
   toolChoice,
   responseFormat,
   images,
+  promptCacheKey,
   unknown;
 
   /// The words a person sees for this setting, in the app's own voice.
@@ -32,6 +33,7 @@ enum ProviderParameter {
     ProviderParameter.toolChoice => 'the tool choice',
     ProviderParameter.responseFormat => 'the response format',
     ProviderParameter.images => 'image input',
+    ProviderParameter.promptCacheKey => 'the prompt cache key',
     ProviderParameter.unknown => 'a request setting',
   };
 }
@@ -77,6 +79,7 @@ class ProviderParameterIssue {
 
   static final _unnamed = RegExp(
     r'unsupported (?:parameter|param|property|field)'
+    r'|unsupported_feature'
     r'|unknown (?:parameter|field|argument)'
     r'|unrecognized (?:request )?(?:argument|parameter)'
     r'|invalid_request_error',
@@ -84,6 +87,7 @@ class ProviderParameterIssue {
   );
 
   static final List<(RegExp, ProviderParameter)> _settings = [
+    (RegExp(r'prompt_cache_key|prompt cache key'), ProviderParameter.promptCacheKey),
     (RegExp(r'\bimages?\b|image input|vision|modality'), ProviderParameter.images),
     (RegExp(r'tool_choice'), ProviderParameter.toolChoice),
     (RegExp(r'response_format|json_schema|response format'), ProviderParameter.responseFormat),

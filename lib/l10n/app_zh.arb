@@ -808,6 +808,8 @@
   "agentErrorServerDiskFullHint": "请在那台电脑上释放一些空间，然后重试。",
   "agentErrorProviderParameter": "模型拒绝了这次请求里的某个设置。",
   "agentErrorProviderParameterHint": "这家服务商不接受消息里带的一个设置。换回原来的模型，或改掉该设置后重试。",
+  "agentErrorPromptCacheKey": "这家服务商不支持 prompt 缓存键。",
+  "agentErrorPromptCacheKeyHint": "在这个供应商的高级设置里关闭“发送 prompt_cache_key”，或改用 Chat Completions，然后重新发送。",
   "agentErrorTimedOut": "模型响应时间过长。",
   "agentErrorTimedOutHint": "如果回复已停止，请尝试更小的请求或其他模型。",
   "agentErrorUnknown": "请求未能完成。",
@@ -9742,6 +9744,14 @@
   "@providerManageIntro": {
     "description": "服务器配置里的供应商。点一行编辑，长按可以测试、隐藏或删除。"
   },
+  "providerAccountsTitle": "订阅登录",
+  "@providerAccountsTitle": {
+    "description": "Provider screen entry that opens the server's provider sign-in page"
+  },
+  "providerAccountsHint": "用 ChatGPT、SuperGrok 或 GitHub Copilot 订阅登录，也可以为服务器支持的供应商填写 API Key。登录后模型会出现在模型选择器里。",
+  "@providerAccountsHint": {
+    "description": "Explains the subscription sign-in entry on the provider screen"
+  },
   "providerManageRefresh": "重新读取",
   "@providerManageRefresh": {
     "description": "重新读取"
@@ -9984,6 +9994,18 @@
   "providerBalanceFailed": "余额读取失败",
   "@providerBalanceFailed": {
     "description": "Balance failure prefix"
+  },
+  "providerPromptCacheSection": "Prompt 缓存",
+  "@providerPromptCacheSection": {
+    "description": "Advanced provider section for prompt_cache_key compatibility"
+  },
+  "providerPromptCacheKey": "发送 prompt_cache_key",
+  "@providerPromptCacheKey": {
+    "description": "Switch that lets an OpenAI Responses provider receive prompt_cache_key"
+  },
+  "providerPromptCacheKeyHint": "OpenAI Chat 和 Responses 请求都可能带这个字段。TokenRouter、NVIDIA 这类无状态网关会报 “requires unsupported platform state”，对它们关闭即可。",
+  "@providerPromptCacheKeyHint": {
+    "description": "Explains when to turn off prompt_cache_key"
   },
   "providerHeadersSection": "自定义 Headers",
   "@providerHeadersSection": {

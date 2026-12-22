@@ -495,7 +495,7 @@ class _TermuxMigrationScreenState extends ConsumerState<TermuxMigrationScreen> {
       context,
       (_) => IntegrationsScreen(
         controller: _connection,
-        mode: IntegrationsMode.providers,
+        mode: IntegrationsMode.accounts,
       ),
     );
   }

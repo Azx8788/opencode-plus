@@ -11661,6 +11661,14 @@
   "@agentErrorProviderParameterHint": {
     "description": "Chat: what to do when the provider refused a request parameter"
   },
+  "agentErrorPromptCacheKey": "This provider does not support prompt cache keys.",
+  "@agentErrorPromptCacheKey": {
+    "description": "Chat: the provider rejected prompt_cache_key"
+  },
+  "agentErrorPromptCacheKeyHint": "Turn off “Send prompt_cache_key” in this provider's Advanced settings, or switch the provider to Chat Completions, then send again.",
+  "@agentErrorPromptCacheKeyHint": {
+    "description": "Chat: how to fix a rejected prompt_cache_key"
+  },
   "@agentErrorServerDiskFullHint": {
     "description": "What to do when the server disk is full"
   },
@@ -44516,6 +44524,14 @@
   "@providerManageIntro": {
     "description": "The providers written into the server configuration. Tap a row to edit it; long-press for test, hide or delete."
   },
+  "providerAccountsTitle": "Subscription sign-in",
+  "@providerAccountsTitle": {
+    "description": "Provider screen entry that opens the server's provider sign-in page"
+  },
+  "providerAccountsHint": "Sign in with ChatGPT, SuperGrok or GitHub Copilot, or add an API key for any provider the server offers. Subscription models appear in the model picker after signing in.",
+  "@providerAccountsHint": {
+    "description": "Explains the subscription sign-in entry on the provider screen"
+  },
   "providerManageRefresh": "Read again",
   "@providerManageRefresh": {
     "description": "Read again"
@@ -44758,6 +44774,18 @@
   "providerBalanceFailed": "Could not read the balance",
   "@providerBalanceFailed": {
     "description": "Balance failure prefix"
+  },
+  "providerPromptCacheSection": "Prompt cache",
+  "@providerPromptCacheSection": {
+    "description": "Advanced provider section for prompt_cache_key compatibility"
+  },
+  "providerPromptCacheKey": "Send prompt_cache_key",
+  "@providerPromptCacheKey": {
+    "description": "Switch that lets an OpenAI Responses provider receive prompt_cache_key"
+  },
+  "providerPromptCacheKeyHint": "OpenAI Chat and Responses requests may carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.",
+  "@providerPromptCacheKeyHint": {
+    "description": "Explains when to turn off prompt_cache_key"
   },
   "providerHeadersSection": "Custom headers",
   "@providerHeadersSection": {

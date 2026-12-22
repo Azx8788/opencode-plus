@@ -10375,6 +10375,13 @@ class AppLocalizationsZh extends AppLocalizations {
       '这家服务商不接受消息里带的一个设置。换回原来的模型，或改掉该设置后重试。';
 
   @override
+  String get agentErrorPromptCacheKey => '这家服务商不支持 prompt 缓存键。';
+
+  @override
+  String get agentErrorPromptCacheKeyHint =>
+      '在这个供应商的高级设置里关闭“发送 prompt_cache_key”，或改用 Chat Completions，然后重新发送。';
+
+  @override
   String get agentErrorRecovered => '智能体在此之后继续运行了。';
 
   @override
@@ -34991,6 +34998,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get providerManageIntro => '服务器配置里的供应商。点一行编辑，长按可以测试、隐藏或删除。';
 
   @override
+  String get providerAccountsTitle => '订阅登录';
+
+  @override
+  String get providerAccountsHint =>
+      '用 ChatGPT、SuperGrok 或 GitHub Copilot 订阅登录，也可以为服务器支持的供应商填写 API Key。登录后模型会出现在模型选择器里。';
+
+  @override
   String get providerManageRefresh => '重新读取';
 
   @override
@@ -35157,6 +35171,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get providerBalanceFailed => '余额读取失败';
+
+  @override
+  String get providerPromptCacheSection => 'Prompt 缓存';
+
+  @override
+  String get providerPromptCacheKey => '发送 prompt_cache_key';
+
+  @override
+  String get providerPromptCacheKeyHint =>
+      'OpenAI Chat 和 Responses 请求都可能带这个字段。TokenRouter、NVIDIA 这类无状态网关会报 “requires unsupported platform state”，对它们关闭即可。';
 
   @override
   String get providerHeadersSection => '自定义 Headers';

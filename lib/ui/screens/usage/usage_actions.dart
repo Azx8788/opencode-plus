@@ -98,7 +98,7 @@ class ConnectionSignInLauncher implements UsageSignInLauncher {
             KitPageRoute<void>(
               builder: (_) => IntegrationsScreen(
                 controller: controller,
-                mode: IntegrationsMode.providers,
+                mode: IntegrationsMode.accounts,
                 connectProviderID: destination.providerId,
               ),
             ),

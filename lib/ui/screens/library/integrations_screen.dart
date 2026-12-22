@@ -2,8 +2,10 @@ part of '../library_screen.dart';
 
 /// Which of the two integration domains this screen shows: LLM provider
 /// connections, MCP servers and their resources, or the legacy combined
-/// surface.
-enum IntegrationsMode { providers, mcp, all }
+/// surface. [providers] is kept for the app's own custom-provider window;
+/// [accounts] is the server's sign-in surface (API keys and subscription
+/// OAuth such as ChatGPT, SuperGrok and GitHub Copilot).
+enum IntegrationsMode { providers, accounts, mcp, all }
 
 /// How long a brief confirmation stays at the top of the page.
 @visibleForTesting
@@ -280,8 +282,12 @@ class _IntegrationsScreenState extends State<IntegrationsScreen>
     }
   }
 
-  bool get _showMcp => widget.mode != IntegrationsMode.providers;
-  bool get _showProviders => widget.mode != IntegrationsMode.mcp;
+  bool get _showMcp =>
+      widget.mode == IntegrationsMode.mcp ||
+      widget.mode == IntegrationsMode.all;
+  bool get _showProviders =>
+      widget.mode != IntegrationsMode.mcp &&
+      widget.mode != IntegrationsMode.providers;
 
   @override
   Widget build(BuildContext context) {

@@ -44,10 +44,7 @@ void main() {
     };
 
     test('reads both entries and counts the one it cannot describe', () {
-      final catalogue = readCustomProviders(
-        document,
-        ProviderConfigFormat.v2,
-      );
+      final catalogue = readCustomProviders(document, ProviderConfigFormat.v2);
       expect(catalogue.records.map((record) => record.id), [
         'claude-proxy',
         'openrouter',
@@ -121,14 +118,55 @@ void main() {
       // literal key would break the file.
       expect(record.keyMode, ProviderKeyMode.external);
       expect(record.apiKey, isNull);
+      // v1's setCacheKey defaults to false, so a request carries no
+      // prompt_cache_key unless the entry opted in.
+      expect(record.sendPromptCacheKey, isFalse);
+    });
+  });
+
+  group('prompt cache key compatibility', () {
+    final document = <String, Object?>{
+      'providers': <String, Object?>{
+        'off': <String, Object?>{
+          'package': 'aisdk:@ai-sdk/openai',
+          'settings': <String, Object?>{'baseURL': 'https://a.test/v1'},
+          'compatibility': <String, Object?>{
+            'supportsPromptCacheKey': false,
+            'streamUsage': false,
+          },
+          'models': <String, Object?>{},
+        },
+        'on': <String, Object?>{
+          'package': 'aisdk:@ai-sdk/openai',
+          'settings': <String, Object?>{'baseURL': 'https://b.test/v1'},
+          'models': <String, Object?>{},
+        },
+        'chat': <String, Object?>{
+          'package': 'aisdk:@ai-sdk/openai-compatible',
+          'settings': <String, Object?>{'baseURL': 'https://c.test/v1'},
+          'models': <String, Object?>{},
+        },
+      },
+    };
+
+    test('reads supportsPromptCacheKey and protocol-aware defaults', () {
+      final catalogue = readCustomProviders(document, ProviderConfigFormat.v2);
+      final off = catalogue.records.firstWhere((r) => r.id == 'off');
+      final on = catalogue.records.firstWhere((r) => r.id == 'on');
+      final chat = catalogue.records.firstWhere((r) => r.id == 'chat');
+      expect(off.sendPromptCacheKey, isFalse);
+      expect(off.toDraft().sendPromptCacheKey, isFalse);
+      expect(on.sendPromptCacheKey, isTrue);
+      // Chat only sends the field when a package opts in, so an entry
+      // without the compatibility record starts off.
+      expect(chat.sendPromptCacheKey, isFalse);
     });
   });
 
   test('a document with no provider section reads as empty, not as broken', () {
-    final catalogue = readCustomProviders(
-      <String, Object?>{r'$schema': 'x'},
-      ProviderConfigFormat.v2,
-    );
+    final catalogue = readCustomProviders(<String, Object?>{
+      r'$schema': 'x',
+    }, ProviderConfigFormat.v2);
     expect(catalogue.isEmpty, isTrue);
   });
 }

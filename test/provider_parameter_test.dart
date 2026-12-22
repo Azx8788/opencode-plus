@@ -72,6 +72,22 @@ void main() {
       );
       expect(issue?.parameter, ProviderParameter.unknown);
     });
+
+    test('TokenRouter prompt_cache_key needs unsupported platform state', () {
+      final issue = ProviderParameterIssue.read(
+        "Responses field 'prompt_cache_key' requires unsupported platform "
+        'state (request id: 20261221140904856523429K1UiMBCY)',
+      );
+      expect(issue?.parameter, ProviderParameter.promptCacheKey);
+    });
+
+    test('an unsupported_feature body is still read as a refusal', () {
+      final issue = ProviderParameterIssue.read(
+        '{"error":{"message":"Responses field \'prompt_cache_key\' requires '
+        'unsupported platform state","type":"unsupported_feature"}}',
+      );
+      expect(issue?.parameter, ProviderParameter.promptCacheKey);
+    });
   });
 
   group('leaves other failures alone', () {
@@ -86,10 +102,7 @@ void main() {
     });
 
     test('a dropped connection', () {
-      expect(
-        ProviderParameterIssue.read('ECONNRESET: socket hang up'),
-        isNull,
-      );
+      expect(ProviderParameterIssue.read('ECONNRESET: socket hang up'), isNull);
     });
 
     test('a rate limit', () {

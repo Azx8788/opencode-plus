@@ -175,7 +175,7 @@ Future<void> _signIn(BuildContext context, ConnectionController controller) {
       context,
       (_) => IntegrationsScreen(
         controller: controller,
-        mode: IntegrationsMode.providers,
+        mode: IntegrationsMode.accounts,
       ),
     );
   }

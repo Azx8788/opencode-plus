@@ -2,6 +2,35 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.0+66 — 2026-12-22
+
+  * **Providers can turn off `prompt_cache_key`.** A new Advanced switch
+    writes `compatibility.supportsPromptCacheKey` for OpenAI Chat and Responses
+    providers. TokenRouter, NVIDIA and other stateless gateways reject the
+    field with “requires unsupported platform state”; the switch stops it
+    without changing the protocol. Chat starts off (OpenCode only sends the
+    field when a package opts in) and Responses starts on. Turning it back on
+    clears the override, and edits merge the compatibility record instead of
+    replacing other quirks such as `streamUsage`.
+  * **The same refusal is recognised in chat errors.** `prompt_cache_key`
+    (and the `unsupported_feature` error type) is classified as a refused
+    setting, with words that point at the switch instead of the generic
+    “switch back to the previous model” hint.
+  * **Subscription sign-in is back in Providers.** The provider screen has a
+    “Subscription sign-in” entry that opens the server's sign-in surface.
+    Sign in with ChatGPT, SuperGrok or GitHub Copilot, or add an API key for
+    any provider the server offers; subscription models appear in the model
+    picker. The existing custom-provider editor stays one tap away.
+  * **TokenRouter is a built-in provider**, using its official opencode
+    configuration (OpenAI-compatible Chat Completions at
+    `https://api.tokenrouter.com/v1`). AiHubMix, Vercel AI Gateway, 302.AI,
+    随想AI网关 and MaruCode are no longer shipped rows.
+  * **Provider defaults follow the official docs.** 书生·端砚 is now a Chat
+    Completions provider (its native OpenAI surface), while ModelScope and
+    AgentRouter keep their documented OpenAI-compatible roots. Existing saved
+    entries keep the protocol they were saved with and can be changed in the
+    editor.
+
 ## 4.0.2+65 — 2026-12-20
 
   * **Provider configuration reads no longer cut off at 64 KB.** The provider

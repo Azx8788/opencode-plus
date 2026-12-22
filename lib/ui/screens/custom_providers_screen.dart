@@ -17,6 +17,7 @@ import '../app_iconography.dart';
 import '../app_theme.dart' show AppStatusTone;
 import '../kit/kit.dart';
 import 'custom_provider_screen.dart';
+import 'library_screen.dart' show IntegrationsMode, IntegrationsScreen;
 import 'provider_models_screen.dart';
 import 'provider_test_screen.dart';
 
@@ -147,6 +148,18 @@ class _CustomProvidersScreenState extends State<CustomProvidersScreen> {
         ),
       );
     });
+  }
+
+  Future<void> _openAccounts() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => IntegrationsScreen(
+          controller: widget.controller,
+          mode: IntegrationsMode.accounts,
+        ),
+      ),
+    );
+    if (_sameServer) await _load();
   }
 
   Future<void> _openForm(
@@ -467,6 +480,21 @@ class _CustomProvidersScreenState extends State<CustomProvidersScreen> {
     final configuredCount = entries.where((entry) => entry.configured).length;
     return [
       gap,
+      KitRowGroup(
+        margin: EdgeInsets.zero,
+        children: [
+          KitRow(
+            key: const ValueKey('providers-subscription-sign-in'),
+            leading: KitRow.icon(context, AppIconography.login),
+            title: l10n.providerAccountsTitle,
+            supporting: TextSpan(text: l10n.providerAccountsHint),
+            supportingMaxLines: 3,
+            trailing: const KitChevron(),
+            onTap: _openAccounts,
+          ),
+        ],
+      ),
+      SizedBox(height: tokens.space3),
       if (builtin.isNotEmpty) ...[
         KitRowGroup(
           margin: EdgeInsets.zero,

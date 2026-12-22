@@ -18450,6 +18450,18 @@ abstract class AppLocalizations {
   /// **'This provider does not accept a setting sent with the message. Switch back to the model you were using, or change the setting and try again.'**
   String get agentErrorProviderParameterHint;
 
+  /// Chat: the provider rejected prompt_cache_key
+  ///
+  /// In en, this message translates to:
+  /// **'This provider does not support prompt cache keys.'**
+  String get agentErrorPromptCacheKey;
+
+  /// Chat: how to fix a rejected prompt_cache_key
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off “Send prompt_cache_key” in this provider's Advanced settings, or switch the provider to Chat Completions, then send again.'**
+  String get agentErrorPromptCacheKeyHint;
+
   /// Shown under an error inside a turn that continued afterwards
   ///
   /// In en, this message translates to:
@@ -58352,6 +58364,18 @@ abstract class AppLocalizations {
   /// **'The providers written into the server configuration. Tap a row to edit it; long-press for test, hide or delete.'**
   String get providerManageIntro;
 
+  /// Provider screen entry that opens the server's provider sign-in page
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription sign-in'**
+  String get providerAccountsTitle;
+
+  /// Explains the subscription sign-in entry on the provider screen
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with ChatGPT, SuperGrok or GitHub Copilot, or add an API key for any provider the server offers. Subscription models appear in the model picker after signing in.'**
+  String get providerAccountsHint;
+
   /// Read again
   ///
   /// In en, this message translates to:
@@ -58627,6 +58651,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not read the balance'**
   String get providerBalanceFailed;
+
+  /// Advanced provider section for prompt_cache_key compatibility
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt cache'**
+  String get providerPromptCacheSection;
+
+  /// Switch that lets an OpenAI Responses provider receive prompt_cache_key
+  ///
+  /// In en, this message translates to:
+  /// **'Send prompt_cache_key'**
+  String get providerPromptCacheKey;
+
+  /// Explains when to turn off prompt_cache_key
+  ///
+  /// In en, this message translates to:
+  /// **'OpenAI Chat and Responses requests may carry this field. Stateless gateways such as TokenRouter and NVIDIA reject it with “requires unsupported platform state”; turn this off for them.'**
+  String get providerPromptCacheKeyHint;
 
   /// Custom headers section title
   ///

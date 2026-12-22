@@ -199,7 +199,7 @@ extension _ModelCatalogSections on _ModelCatalogViewState {
       context,
       (_) => IntegrationsScreen(
         controller: controller,
-        mode: IntegrationsMode.providers,
+        mode: IntegrationsMode.accounts,
         connectProviderID: id,
       ),
     );

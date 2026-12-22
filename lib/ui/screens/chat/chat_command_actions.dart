@@ -242,7 +242,7 @@ extension _ChatCommandActions on _ChatScreenState {
             KitPageRoute<void>(
               builder: (_) => IntegrationsScreen(
                 controller: _conn,
-                mode: IntegrationsMode.providers,
+                mode: IntegrationsMode.accounts,
               ),
             ),
           );
