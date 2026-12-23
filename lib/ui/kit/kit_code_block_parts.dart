@@ -84,44 +84,25 @@ class _CopiesSourceState extends State<_CopiesSource> {
 class _SourceSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
-    // Each line row is one nested SelectionContainer, so joining the
-    // selected rows with newlines restores the source's line breaks.
-    final lines = <String>[];
+    // Each line is its own RenderParagraph. Join selected lines with the
+    // newline that separates them in the source, while keeping pieces on
+    // one visual row (a hanging indent) contiguous.
+    final buffer = StringBuffer();
+    double? lastRow;
     for (final selectable in selectables) {
       final content = selectable.getSelectedContent();
-      if (content != null) lines.add(content.plainText);
+      if (content == null) continue;
+      final rowY = getTransformFrom(selectable).getTranslation().y;
+      if (lastRow != null && (rowY - lastRow).abs() > 0.5) {
+        buffer.write('\n');
+      }
+      buffer.write(content.plainText);
+      lastRow = rowY;
     }
-    if (lines.isEmpty) return null;
-    return SelectedContent(
-      plainText: lines.join('\n').replaceAll(_zeroWidthSpace, ''),
-    );
+    final text = buffer.toString();
+    if (text.isEmpty && lastRow == null) return null;
+    return SelectedContent(plainText: text.replaceAll(_zeroWidthSpace, ''));
   }
-}
-
-/// Groups one line row's selectables (the code text, and for a hanging
-/// indent its leading spaces) so the outer [_SourceSelectionDelegate] sees
-/// one selectable per source line.
-class _LineSelection extends StatefulWidget {
-  const _LineSelection({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_LineSelection> createState() => _LineSelectionState();
-}
-
-class _LineSelectionState extends State<_LineSelection> {
-  final _delegate = StaticSelectionContainerDelegate();
-
-  @override
-  void dispose() {
-    _delegate.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      SelectionContainer(delegate: _delegate, child: widget.child);
 }
 
 /// The unwrapped body's sideways scroller: a visible scrollbar on a fine
