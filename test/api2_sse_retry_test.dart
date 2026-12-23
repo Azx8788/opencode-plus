@@ -157,6 +157,7 @@ void main() {
     () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final reconnectingDelays = <int>[];
+      var index = 0;
       final subscription = server.listen((request) async {
         final i = index++;
         request.response.headers.contentType = ContentType(
