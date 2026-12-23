@@ -54,10 +54,17 @@ class ForegroundTimeoutStopTest {
     }
 
     private fun assertStopsUnconditionally(service: String, body: String) {
-        assertTrue("$service timeout must call stopSelf()", body.contains("stopSelf()"))
+        // Comments above the stop call explain the old bug; the contract is
+        // about executable code, so strip line and block comments first.
+        val code = body
+            .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+            .lineSequence()
+            .filterNot { it.trimStart().startsWith("//") }
+            .joinToString("\n")
+        assertTrue("$service timeout must call stopSelf()", code.contains("stopSelf()"))
         assertFalse(
             "$service timeout must not stop by start id",
-            body.contains("stopSelf(startId)") || body.contains("stopSelfResult("),
+            code.contains("stopSelf(startId)") || code.contains("stopSelfResult("),
         )
     }
 
