@@ -43,7 +43,7 @@ void main() {
       expect(state.textOutput, 'head\ntail');
       final tool = ToolState.fromJson(v1ToolStateJson(state));
       expect(tool.output, 'head\ntail');
-      expect(tool.segments.map((s) => s.text).toList(), ['head', 'tail']);
+      expect(tool.segments.map((s) => s.text).toList(), ['head', null, 'tail']);
       expect(tool.segments[1].file?.url, 'file:///a.png');
       expect(tool.outputFiles, isNotEmpty);
       expect(v1ToolStateJson(state)['contentSegments'], hasLength(3));

@@ -189,9 +189,11 @@ void main() {
           if (status == Api2StreamStatus.reconnecting) {
             final next = stream.nextAttempt.value;
             if (next != null) {
-              reconnectingDelays.add(
-                next.difference(DateTime.now()).inMilliseconds,
-              );
+              final delay = next.difference(DateTime.now()).inMilliseconds;
+              // A new pump also reports reconnecting while the previous
+              // nextAttempt is already in the past; only the schedule set
+              // after a pump ends has a positive delay.
+              if (delay > 0) reconnectingDelays.add(delay);
             }
           }
         },
