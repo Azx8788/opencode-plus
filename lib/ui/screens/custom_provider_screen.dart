@@ -1193,12 +1193,15 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         for (final key in keyRing) key.filePath,
         ?editing.secretPath,
       ]);
-      if (_ownerProfileID != null) {
+      final ownerID = _ownerProfileID;
+      if (ownerID != null) {
         await _gatewayStore.delete(
-          profileID: _ownerProfileID!,
+          profileID: ownerID,
           providerID: editing.id,
           fallbackProfileID: profileID,
         );
+      }
+      if (profileID != null) {
         try {
           await _keyRingStore.save(
             profileID: profileID,
