@@ -1239,14 +1239,16 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
       children: [
         SizedBox(
           width: gutterWidth,
-          child: Text(
-            gutterLabel,
-            // TextAlign.end, not .right: resolved against this Text's own
-            // forced ltr direction it is right, satisfying G7 (LAY-8)
-            // without hand-writing the absolute value.
-            textAlign: TextAlign.end,
-            textDirection: TextDirection.ltr,
-            style: monoStyle.copyWith(color: roles.text3),
+          child: SelectionContainer.disabled(
+            child: Text(
+              gutterLabel,
+              // TextAlign.end, not .right: resolved against this Text's own
+              // forced ltr direction it is right, satisfying G7 (LAY-8)
+              // without hand-writing the absolute value.
+              textAlign: TextAlign.end,
+              textDirection: TextDirection.ltr,
+              style: monoStyle.copyWith(color: roles.text3),
+            ),
           ),
         ),
         SizedBox(width: KitTokens.of(context).space2),

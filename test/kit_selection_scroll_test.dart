@@ -141,7 +141,7 @@ Future<void> _selectFromFirstToLastLine(
   expect(tester.takeException(), isNull);
   expect(_handleFinders(tester), isNotEmpty);
   final last = tester.getRect(lastLine);
-  await _dragEndHandle(tester, Offset(last.right + 2, last.center.dy));
+  await _dragEndHandle(tester, Offset(last.right + 2, last.bottom - 1));
   expect(tester.takeException(), isNull);
 }
 
@@ -193,7 +193,7 @@ void main() {
             final third = tester.getRect(thirdLine);
             await _dragEndHandle(
               tester,
-              Offset(third.right + 2, third.center.dy),
+              Offset(third.right + 2, third.bottom - 1),
             );
             expect(tester.takeException(), isNull);
 
@@ -207,7 +207,10 @@ void main() {
             if (_handleFinders(tester).isNotEmpty) {
               await _dragEndHandle(
                 tester,
-                tester.getCenter(lastLine) + const Offset(0, 12),
+                Offset(
+                  tester.getRect(lastLine).right + 2,
+                  tester.getRect(lastLine).bottom - 1,
+                ),
               );
             }
             expect(tester.takeException(), isNull);
@@ -313,7 +316,7 @@ void main() {
             final thirdRect = tester.getRect(third);
             await _dragEndHandle(
               tester,
-              Offset(thirdRect.right + 2, thirdRect.center.dy),
+              Offset(thirdRect.right + 2, thirdRect.bottom - 1),
             );
             expect(tester.takeException(), isNull);
 
@@ -325,7 +328,10 @@ void main() {
             if (_handleFinders(tester).isNotEmpty) {
               await _dragEndHandle(
                 tester,
-                tester.getCenter(last) + const Offset(0, 12),
+                Offset(
+                  tester.getRect(last).right + 2,
+                  tester.getRect(last).bottom - 1,
+                ),
               );
             }
             expect(tester.takeException(), isNull);
@@ -375,7 +381,7 @@ void main() {
         final thirdRect = tester.getRect(third);
         await _dragEndHandle(
           tester,
-          Offset(thirdRect.right + 2, thirdRect.center.dy),
+          Offset(thirdRect.right + 2, thirdRect.bottom - 1),
         );
         expect(tester.takeException(), isNull);
 
@@ -387,7 +393,10 @@ void main() {
         if (_handleFinders(tester).isNotEmpty) {
           await _dragEndHandle(
             tester,
-            tester.getCenter(last) + const Offset(0, 12),
+            Offset(
+              tester.getRect(last).right + 2,
+              tester.getRect(last).bottom - 1,
+            ),
           );
         }
         expect(tester.takeException(), isNull);
@@ -431,7 +440,7 @@ void main() {
           final third = tester.getRect(thirdLine);
           await _dragEndHandle(
             tester,
-            Offset(third.right + 2, third.center.dy),
+            Offset(third.right + 2, third.bottom - 1),
           );
           expect(tester.takeException(), isNull);
 
@@ -443,7 +452,10 @@ void main() {
           if (_handleFinders(tester).isNotEmpty) {
             await _dragEndHandle(
               tester,
-              tester.getCenter(lastLine) + const Offset(0, 12),
+              Offset(
+                tester.getRect(lastLine).right + 2,
+                tester.getRect(lastLine).bottom - 1,
+              ),
             );
           }
           expect(tester.takeException(), isNull);

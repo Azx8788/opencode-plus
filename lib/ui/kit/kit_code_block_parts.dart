@@ -84,13 +84,24 @@ class _CopiesSourceState extends State<_CopiesSource> {
 class _SourceSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
-    final content = super.getSelectedContent();
-    if (content == null || !content.plainText.contains(_zeroWidthSpace)) {
-      return content;
+    // Each line is its own RenderParagraph. Join selected lines with the
+    // newline that separates them in the source, while keeping pieces on
+    // one visual row (a hanging indent) contiguous.
+    final buffer = StringBuffer();
+    double? lastRow;
+    for (final selectable in selectables) {
+      final content = selectable.getSelectedContent();
+      if (content == null) continue;
+      final rowY = selectable.getTransformTo(null).getTranslation().y;
+      if (lastRow != null && (rowY - lastRow).abs() > 0.5) {
+        buffer.write('\n');
+      }
+      buffer.write(content.plainText);
+      lastRow = rowY;
     }
-    return SelectedContent(
-      plainText: content.plainText.replaceAll(_zeroWidthSpace, ''),
-    );
+    final text = buffer.toString();
+    if (text.isEmpty && lastRow == null) return null;
+    return SelectedContent(plainText: text.replaceAll(_zeroWidthSpace, ''));
   }
 }
 
