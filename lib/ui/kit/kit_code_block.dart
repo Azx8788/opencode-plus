@@ -1225,7 +1225,7 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
         overflow: wrap ? TextOverflow.clip : TextOverflow.ellipsis,
       );
     }
-    if (!_hasGutter) return text;
+    if (!_hasGutter) return _LineSelection(child: text);
     // A line that continues the command above (a heredoc body, a trailing
     // `\`) gets no prompt of its own.
     final gutterLabel = widget.kind == KitCodeKind.command
@@ -1261,7 +1261,8 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
         wrap ? Expanded(child: text) : text,
       ],
     );
-    return widget.hangingIndent ? IntrinsicHeight(child: row) : row;
+    final content = widget.hangingIndent ? IntrinsicHeight(child: row) : row;
+    return _LineSelection(child: content);
   }
 
   /// [line]'s spans: syntax-highlighted for `code` when [KitCodeBlock.highlight]

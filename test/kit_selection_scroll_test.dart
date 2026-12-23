@@ -103,10 +103,7 @@ Future<void> _dragEndHandle(WidgetTester tester, Offset target) async {
   final region = area.selectableRegion;
   final box = region.context.findRenderObject()! as RenderBox;
   final endpoints = region.selectionEndpoints;
-  final anchor = box.localToGlobal(endpoints.last.point);
-  // The Material handle's interactive box is centred on the leader anchor
-  // plus half the handle size, so this point hits the end handle.
-  final start = anchor + const Offset(12, 12);
+  final start = box.localToGlobal(endpoints.last.point);
   final gesture = await tester.startGesture(start);
   await tester.pump(const Duration(milliseconds: 20));
   const steps = 8;
