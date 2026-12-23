@@ -153,7 +153,7 @@ extension _ConnectionControllerEventsImpl on ConnectionController {
       onError: handleError,
     );
     if (_appBackgrounded && stream is BackgroundAwareEventChannel) {
-      stream.setHidden(true);
+      (stream as BackgroundAwareEventChannel).setHidden(true);
     }
     _events = stream;
     // A channel with a retry schedule says when its next try is; the
@@ -246,7 +246,7 @@ extension _ConnectionControllerEventsImpl on ConnectionController {
       onError: (_) {},
     );
     if (_appBackgrounded && stream is BackgroundAwareEventChannel) {
-      stream.setHidden(true);
+      (stream as BackgroundAwareEventChannel).setHidden(true);
     }
     _globalEvents = stream;
     _globalStreamStatus = StreamStatus.connecting;

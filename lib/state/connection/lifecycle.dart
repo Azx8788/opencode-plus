@@ -83,16 +83,24 @@ mixin _ConnectionControllerLifecycle on ChangeNotifier {
 extension _ConnectionControllerLifecycleImpl on ConnectionController {
   void _setEventStreamsHidden(bool hidden) {
     final events = _events;
-    if (events is BackgroundAwareEventChannel) events.setHidden(hidden);
+    if (events is BackgroundAwareEventChannel) {
+      (events as BackgroundAwareEventChannel).setHidden(hidden);
+    }
     final global = _globalEvents;
-    if (global is BackgroundAwareEventChannel) global.setHidden(hidden);
+    if (global is BackgroundAwareEventChannel) {
+      (global as BackgroundAwareEventChannel).setHidden(hidden);
+    }
   }
 
   void _wakeEventStreams() {
     final events = _events;
-    if (events is BackgroundAwareEventChannel) events.retryNow();
+    if (events is BackgroundAwareEventChannel) {
+      (events as BackgroundAwareEventChannel).retryNow();
+    }
     final global = _globalEvents;
-    if (global is BackgroundAwareEventChannel) global.retryNow();
+    if (global is BackgroundAwareEventChannel) {
+      (global as BackgroundAwareEventChannel).retryNow();
+    }
   }
 
   /// The body of [suspendForLifecycle].
