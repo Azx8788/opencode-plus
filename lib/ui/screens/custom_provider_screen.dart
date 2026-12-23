@@ -24,6 +24,7 @@ import '../../domain/provider_model_source.dart';
 import '../../domain/provider_tls.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/connection.dart';
+import '../../state/profiles.dart';
 import 'provider_test_screen.dart';
 import '../app_iconography.dart';
 import '../app_theme.dart' show AppStatusTone;
@@ -127,6 +128,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   bool _keyRingLoading = false;
   final Map<String, String> _pendingKeySecrets = {};
   late final String? _profileID;
+  late final String? _ownerProfileID;
 
   bool get _sameServer =>
       mounted && widget.controller.profile?.id == _profileID;
@@ -262,7 +264,11 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   @override
   void initState() {
     super.initState();
-    _profileID = widget.controller.profile?.id;
+    final profile = widget.controller.profile;
+    _profileID = profile?.id;
+    _ownerProfileID = profile == null
+        ? null
+        : widget.controller.store.phoneAgentOwnerProfile(profile).id;
     final editing = widget.editing;
     final template = widget.template;
     _keyMode = editing?.keyMode ?? ProviderKeyMode.plaintext;
@@ -411,12 +417,13 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       AgentEndpoint.claudeCodeBaseUrl(ClaudeGatewayAddresses.normalize(value));
 
   Future<void> _loadClaudeGateway() async {
-    final profileID = _profileID;
-    if (profileID == null || !_writable) return;
+    final ownerID = _ownerProfileID;
+    if (ownerID == null || !_writable) return;
     final providerID = _editing ? widget.editing!.id : _draft().id;
     final saved = await _gatewayStore.read(
-      profileID: profileID,
+      profileID: ownerID,
       providerID: providerID,
+      fallbackProfileID: _profileID,
     );
     if (!mounted || saved == null) return;
     var sameSource = false;
@@ -467,8 +474,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
     final l10n = _l10nOf(context);
     final model = await _pickClaudeProbeModel();
     if (!mounted || model == null || model.trim().isEmpty) return;
-    final profileID = _profileID;
-    if (profileID == null) {
+    final ownerID = _ownerProfileID;
+    if (ownerID == null) {
       setState(() => _saveError = l10n.claudeGatewayUnknownProfile);
       return;
     }
@@ -524,7 +531,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
           useNativeAnthropic: useNative,
         );
         await _gatewayStore.save(
-          profileID: profileID,
+          profileID: ownerID,
           providerID: draft.id,
           value: preference,
         );
@@ -733,9 +740,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   String? get _previewText {
     if (!_formReady) return '';
     try {
-      return const JsonEncoder.withIndent(
-        '  ',
-      ).convert(_draft().toDocument(_format));
+      return const JsonEncoder.withIndent('  ')
+          .convert(_draft().toDocument(_format));
     } catch (_) {
       return null;
     }
@@ -839,9 +845,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         _selected.removeWhere((id) => !offered.contains(id));
         _selected.addAll(offered.difference(listedBefore));
         _adoptedRoot = adopted;
-        _fetchInfo = _l10nOf(
-          context,
-        ).providerModelsFrom(listing.url.toString(), listing.models.length);
+        _fetchInfo = _l10nOf(context)
+            .providerModelsFrom(listing.url.toString(), listing.models.length);
       });
       await _finishFetch();
     } on ProviderModelFetchFailure catch (error) {
@@ -938,10 +943,11 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       widget.controller.providerTrustFor(providerOrigin(baseUrl));
 
   /// A stored fingerprint in the same readable grouping the trust sheet uses.
-  String _displayFingerprint(String fingerprint) => RegExp(r'.{2}')
-      .allMatches(fingerprint.toUpperCase())
-      .map((match) => match.group(0))
-      .join(':');
+  String _displayFingerprint(String fingerprint) =>
+      RegExp(r'.{2}')
+          .allMatches(fingerprint.toUpperCase())
+          .map((match) => match.group(0))
+          .join(':');
 
   Future<void> _revokeTrust() async {
     final base = CustomProviderDraft.normalizeBaseUrl(_baseUrl.text, _protocol);
@@ -1091,12 +1097,13 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         disabled: draft.effectiveDisabledModelIDs,
       );
       if (_protocol != ProviderProtocol.google && draft.models.isNotEmpty) {
-        final profileID = _profileID;
-        if (profileID != null) {
+        final ownerID = _ownerProfileID;
+        if (ownerID != null) {
           final probe = _claudeProbe;
           final previous = await _gatewayStore.read(
-            profileID: profileID,
+            profileID: ownerID,
             providerID: draft.id,
+            fallbackProfileID: _profileID,
           );
           final useNative = _useNativeAnthropic;
           final base = _anthropicBaseUrl.text.trim().isEmpty
@@ -1113,7 +1120,7 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
               ? probedModel
               : draft.models.first.id;
           await _gatewayStore.save(
-            profileID: profileID,
+            profileID: ownerID,
             providerID: draft.id,
             value: ClaudeGatewayPreference(
               providerBaseUrl: ClaudeGatewayAddresses.normalize(draft.baseUrl),
@@ -1186,10 +1193,11 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
         for (final key in keyRing) key.filePath,
         ?editing.secretPath,
       ]);
-      if (profileID != null) {
+      if (_ownerProfileID != null) {
         await _gatewayStore.delete(
-          profileID: profileID,
+          profileID: _ownerProfileID!,
           providerID: editing.id,
+          fallbackProfileID: profileID,
         );
         try {
           await _keyRingStore.save(
@@ -1206,9 +1214,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
       await widget.controller.setProviderHidden(editing.id, false);
       await widget.controller.setBalance(editing.id, const ProviderBalance());
       if (profileID != null && providerTemplateFor(editing.id) != null) {
-        await ProviderVisibilityStore(
-          widget.controller.store.prefs,
-        ).hide(profileID, editing.id);
+        await ProviderVisibilityStore(widget.controller.store.prefs)
+            .hide(profileID, editing.id);
       }
       final reloaded = await _tryReload();
       if (_sameServer && reloaded) await widget.controller.refreshCatalog();
@@ -1770,9 +1777,8 @@ class _CustomProviderScreenState extends State<CustomProviderScreen> {
   }
 
   void _say(String message) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _copySnippet() async {

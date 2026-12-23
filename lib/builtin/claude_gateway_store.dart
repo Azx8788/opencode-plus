@@ -109,20 +109,35 @@ class ClaudeGatewayStore {
   Future<ClaudeGatewayPreference?> read({
     required String profileID,
     required String providerID,
+    String? fallbackProfileID,
   }) async {
-    final raw = preferences.getString(_key(profileID, providerID));
-    if (raw == null) return null;
-    try {
-      return ClaudeGatewayPreference.fromJson(jsonDecode(raw));
-    } on FormatException {
-      return null;
+    final ids = <String>[
+      profileID,
+      if (fallbackProfileID != null && fallbackProfileID != profileID)
+        fallbackProfileID,
+    ];
+    for (final id in ids) {
+      final raw = preferences.getString(_key(id, providerID));
+      if (raw == null) continue;
+      try {
+        return ClaudeGatewayPreference.fromJson(jsonDecode(raw));
+      } on FormatException {
+        return null;
+      }
     }
+    return null;
   }
 
   Future<void> delete({
     required String profileID,
     required String providerID,
-  }) => preferences.remove(_key(profileID, providerID)).then((_) {});
+    String? fallbackProfileID,
+  }) async {
+    await preferences.remove(_key(profileID, providerID));
+    if (fallbackProfileID != null && fallbackProfileID != profileID) {
+      await preferences.remove(_key(fallbackProfileID, providerID));
+    }
+  }
 
   Future<void> save({
     required String profileID,
