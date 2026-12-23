@@ -105,8 +105,10 @@ CI 文件：.github/workflows/build.yml、engine.yml
   本地当前分支：docs/followup-plan-2026-12-23
     - 提交 1f19214：docs: add the upstream stability follow-up plan
     - 该分支只含 TXT 计划，没有开 PR，没有触发 CI。
-  工作区还有未跟踪目录 docs/research/：
-    - upstream-mobile-next-3.0.9-audit-2026-12-23.md（本次调查，建议读）
+  工作区还有 docs/research/：
+    - upstream-mobile-next-3.0.9-audit-2026-12-23.md（本次调查，
+      已提交到 docs/followup-plan-2026-12-23 分支；main 工作区可能
+      仍显示为未跟踪，内容相同）
     - upstream-2.6.7-audit-2026-12-23.md（另一个上游/任务的研究，
       不要删除、不要混入本任务提交）
   新会话开始前建议：
