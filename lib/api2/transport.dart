@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show HandshakeException;
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -133,6 +134,186 @@ class Api2Transport {
     cancelToken: cancelToken,
     receiveTimeout: receiveTimeout,
   );
+
+  /// Upper bound for one JSON response read by [getJsonBounded].
+  static const int defaultJsonByteLimit = 32 * 1024 * 1024;
+  static const int _errorBodyLimit = 256 * 1024;
+
+  /// GET JSON with a byte budget and no double copy of a declared body.
+  ///
+  /// A response with `Content-Length` inside [byteLimit] is read straight
+  /// into one array of that size; only a short or unexpectedly longer body
+  /// takes the fallback path. Over-limit responses are cancelled before JSON
+  /// decoding, so a large conversation page cannot allocate chunks + joined
+  /// body + string + tree all at once. Error envelopes are still decoded so
+  /// callers see the same typed [Api2Error] as [getJson].
+  Future<dynamic> getJsonBounded(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+    Duration? receiveTimeout,
+    int byteLimit = defaultJsonByteLimit,
+  }) async {
+    if (byteLimit <= 0) {
+      throw ArgumentError.value(byteLimit, 'byteLimit');
+    }
+    final known = _dialect;
+    final route = known == Api2Dialect.stable
+        ? stableRoute('GET', path, query: query)
+        : Api2Route('GET', path, query: query);
+    try {
+      final response = await _dio.request<ResponseBody>(
+        route.path,
+        queryParameters: _cleanQuery(route.query),
+        options: Options(
+          method: 'GET',
+          responseType: ResponseType.stream,
+          receiveTimeout: receiveTimeout ?? requestTimeout,
+          validateStatus: (_) => true,
+        ),
+        cancelToken: cancelToken,
+      );
+      final status = response.statusCode ?? 0;
+      if (status < 200 || status >= 300) {
+        final data = await _readErrorBody(response);
+        final errorResponse = Response<dynamic>(
+          requestOptions: response.requestOptions,
+          data: data,
+          statusCode: status,
+          statusMessage: response.statusMessage,
+          headers: response.headers,
+        );
+        throw mapError(
+          DioException(
+            requestOptions: response.requestOptions,
+            response: errorResponse,
+            type: DioExceptionType.badResponse,
+          ),
+          'GET ${route.path}',
+        );
+      }
+      final bytes = await _readBoundedBytes(response, byteLimit, cancelToken);
+      final dynamic decoded = jsonDecode(utf8.decode(bytes));
+      if (known == null && path == '/health') _dialect = Api2Dialect.beta;
+      return known == Api2Dialect.stable
+          ? stableResponse('GET', path, decoded)
+          : decoded;
+    } on DioException catch (e) {
+      if (known == null &&
+          e.response?.statusCode == 404 &&
+          _moved('GET', path, query: query) &&
+          await _detectStable()) {
+        return getJsonBounded(
+          path,
+          query: query,
+          cancelToken: cancelToken,
+          receiveTimeout: receiveTimeout,
+          byteLimit: byteLimit,
+        );
+      }
+      throw mapError(e, 'GET ${route.path}');
+    } on Api2Error {
+      rethrow;
+    } on FormatException catch (e) {
+      throw Api2RequestError(
+        'GET ${route.path} returned invalid JSON: ${e.message}',
+      );
+    }
+  }
+
+  Future<Uint8List> _readBoundedBytes(
+    Response<ResponseBody> response,
+    int byteLimit,
+    CancelToken? cancelToken,
+  ) async {
+    final stream = response.data?.stream;
+    if (stream == null) return Uint8List(0);
+    final declared = int.tryParse(
+      response.headers.value(Headers.contentLengthHeader) ?? '',
+    );
+    Api2RequestError tooLarge() {
+      cancelToken?.cancel('Response exceeds $byteLimit bytes');
+      return Api2RequestError('Response exceeds $byteLimit bytes');
+    }
+
+    if (declared != null && declared > byteLimit) {
+      final error = tooLarge();
+      await stream.listen((_) {}).cancel();
+      throw error;
+    }
+    if (declared != null && declared >= 0) {
+      final buffer = Uint8List(declared);
+      var offset = 0;
+      List<Uint8List>? chunks;
+      var total = 0;
+      await for (final chunk in stream) {
+        if (chunk.isEmpty) continue;
+        if (chunks != null) {
+          if (total + chunk.length > byteLimit) throw tooLarge();
+          chunks.add(chunk);
+          total += chunk.length;
+          continue;
+        }
+        if (offset + chunk.length <= declared) {
+          buffer.setRange(offset, offset + chunk.length, chunk);
+          offset += chunk.length;
+        } else {
+          total = offset + chunk.length;
+          if (total > byteLimit) throw tooLarge();
+          chunks = <Uint8List>[
+            if (offset > 0) Uint8List.sublistView(buffer, 0, offset),
+            chunk,
+          ];
+        }
+      }
+      if (chunks != null) return _joinChunks(chunks, total);
+      if (offset == declared) return buffer;
+      return Uint8List.sublistView(buffer, 0, offset);
+    }
+
+    final chunks = <Uint8List>[];
+    var total = 0;
+    await for (final chunk in stream) {
+      if (chunk.isEmpty) continue;
+      if (total + chunk.length > byteLimit) throw tooLarge();
+      chunks.add(chunk);
+      total += chunk.length;
+    }
+    if (chunks.isEmpty) return Uint8List(0);
+    if (chunks.length == 1) return chunks.single;
+    return _joinChunks(chunks, total);
+  }
+
+  static Uint8List _joinChunks(List<Uint8List> chunks, int total) {
+    final joined = Uint8List(total);
+    var offset = 0;
+    for (final chunk in chunks) {
+      joined.setRange(offset, offset + chunk.length, chunk);
+      offset += chunk.length;
+    }
+    return joined;
+  }
+
+  Future<dynamic> _readErrorBody(Response<ResponseBody> response) async {
+    final stream = response.data?.stream;
+    if (stream == null) return null;
+    final bytes = BytesBuilder(copy: false);
+    try {
+      await for (final chunk in stream) {
+        if (bytes.length + chunk.length > _errorBodyLimit) break;
+        bytes.add(chunk);
+      }
+    } catch (_) {
+      // Keep whatever the server sent before the stream broke.
+    }
+    if (bytes.isEmpty) return null;
+    final text = utf8.decode(bytes.takeBytes(), allowMalformed: true);
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return text;
+    }
+  }
 
   Future<dynamic> postJson(
     String path, {

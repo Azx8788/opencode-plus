@@ -111,7 +111,8 @@ mixin Api2GenUiHistory
       '/session/${Uri.encodeComponent(sessionID)}/message',
       query: {
         'limit': limit,
-        if (cursor == null) 'order': 'desc' else 'cursor': cursor,
+        'order': 'desc',
+        if (cursor != null) 'cursor': cursor,
       },
       byteLimit: byteLimit,
       timeout: timeout,
@@ -126,6 +127,10 @@ mixin Api2GenUiHistory
           (json['data'] as List).length > limit) {
         throw genUiHistoryFailure;
       }
+      final rawCursor = json['cursor'];
+      final rawNext = rawCursor is Map ? rawCursor['next'] : null;
+      if (rawNext != null && rawNext is! String) throw genUiHistoryFailure;
+      final next = rawNext as String?;
       final data = <Api2Message>[];
       for (final value in json['data']) {
         if (value is! Map<String, dynamic>) throw genUiHistoryFailure;
@@ -137,8 +142,6 @@ mixin Api2GenUiHistory
         }
         data.add(message);
       }
-      final page = Api2Page.fromJson(json, Api2Message.fromJson);
-      final next = page.nextCursor;
       if (next != null) {
         validateGenUiHistoryRequest(sessionID, next, limit);
         if (next == cursor) throw genUiHistoryFailure;

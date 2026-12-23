@@ -81,6 +81,20 @@ mixin _ConnectionControllerLifecycle on ChangeNotifier {
 }
 
 extension _ConnectionControllerLifecycleImpl on ConnectionController {
+  void _setEventStreamsHidden(bool hidden) {
+    final events = _events;
+    if (events is BackgroundAwareEventChannel) events.setHidden(hidden);
+    final global = _globalEvents;
+    if (global is BackgroundAwareEventChannel) global.setHidden(hidden);
+  }
+
+  void _wakeEventStreams() {
+    final events = _events;
+    if (events is BackgroundAwareEventChannel) events.retryNow();
+    final global = _globalEvents;
+    if (global is BackgroundAwareEventChannel) global.retryNow();
+  }
+
   /// The body of [suspendForLifecycle].
   void _suspendForLifecycle() {
     if (_disposed || isIsolated) return;
@@ -88,6 +102,7 @@ extension _ConnectionControllerLifecycleImpl on ConnectionController {
     _resetTurnStalls();
     _appBackgrounded = true;
     _lifecycleWasBackgrounded = true;
+    _setEventStreamsHidden(true);
     _usageSubscriptions?.setRuntime(
       foreground: false,
       backgroundAllowed: keepLiveInBackground && backgroundLive.active,
@@ -126,6 +141,8 @@ extension _ConnectionControllerLifecycleImpl on ConnectionController {
   Future<void> _resumeFromLifecycle() {
     if (_disposed || isIsolated) return Future.value();
     _appBackgrounded = false;
+    _setEventStreamsHidden(false);
+    _wakeEventStreams();
     _usageSubscriptions?.setRuntime(
       foreground: true,
       backgroundAllowed: keepLiveInBackground && backgroundLive.active,

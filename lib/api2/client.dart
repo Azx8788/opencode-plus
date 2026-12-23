@@ -239,16 +239,24 @@ class Api2Client {
     int? limit,
     String? order,
     String? cursor,
+    bool keepRaw = false,
+    int byteLimit = Api2Transport.defaultJsonByteLimit,
     CancelToken? cancelToken,
   }) async {
-    final json = await transport.getJson(
+    final json = await transport.getJsonBounded(
       '/session/$sessionID/message',
-      query: cursor != null
-          ? {'cursor': cursor}
-          : {'limit': limit, 'order': order},
+      query: {
+        'limit': limit,
+        'order': order,
+        if (cursor != null) 'cursor': cursor,
+      },
+      byteLimit: byteLimit,
       cancelToken: cancelToken,
     );
-    return Api2Page.fromJson(json, Api2Message.fromJson);
+    return Api2Page.fromJson(
+      json,
+      (value) => Api2Message.fromJson(value, keepRaw: keepRaw),
+    );
   }
 
   Future<Api2Message> message(String sessionID, String messageID) async {

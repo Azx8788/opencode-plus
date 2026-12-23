@@ -23,6 +23,18 @@ abstract interface class RetryingEventChannel {
   ValueListenable<DateTime?> get nextAttempt;
 }
 
+/// A [LiveEventChannel] whose retry cadence follows whether the app is hidden.
+/// The connection retires/recreates streams when background work stops, so
+/// only implementations that keep their stream alive in the background need
+/// this interface.
+abstract interface class BackgroundAwareEventChannel {
+  void setHidden(bool hidden, {bool batterySaver = false});
+
+  /// The app came back to the foreground: stop waiting on a long hidden
+  /// backoff and try immediately from a clean attempt count.
+  void retryNow();
+}
+
 enum VcsDiffMode { workingTree, branch }
 
 /// A server-owned continuation token. Consumers must not derive or order it.

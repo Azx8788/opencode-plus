@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart' show CancelToken;
@@ -117,6 +118,65 @@ class Sse2Parser {
   }
 }
 
+/// Retry cadence for [Api2EventStream].
+///
+/// Mirrors upstream RECON-01: only a connection that actually delivered bytes
+/// for [resetAfterStable] and then ended without stalling resets the attempt
+/// count. A stalled connection never looks stable, and a hidden app backs off
+/// much further than a foreground one after the first quick attempts.
+class Api2EventBackoff {
+  final Duration resetAfterStable;
+  final Duration stallTimeout;
+  final Duration baseDelay;
+  final Duration maxDelay;
+  final Duration hiddenMinDelay;
+  final Duration hiddenMaxDelay;
+  final int hiddenAfterAttempts;
+  final int giveUpVisualAfter;
+
+  const Api2EventBackoff({
+    this.resetAfterStable = const Duration(seconds: 30),
+    this.stallTimeout = const Duration(seconds: 45),
+    this.baseDelay = const Duration(milliseconds: 500),
+    this.maxDelay = const Duration(seconds: 16),
+    this.hiddenMinDelay = const Duration(seconds: 60),
+    this.hiddenMaxDelay = const Duration(seconds: 120),
+    this.hiddenAfterAttempts = 2,
+    this.giveUpVisualAfter = 6,
+  });
+
+  Duration foregroundDelay(int attempt) {
+    final shift = attempt.clamp(0, 5);
+    final maxMs = maxDelay.inMilliseconds;
+    final ms = baseDelay.inMilliseconds * (1 << shift);
+    return Duration(milliseconds: ms > maxMs ? maxMs : ms);
+  }
+
+  Duration delayFor({
+    required int attempt,
+    required bool hidden,
+    required bool batterySaver,
+    required int Function(int max) nextInt,
+  }) {
+    if (!hidden || (!batterySaver && attempt <= hiddenAfterAttempts)) {
+      return foregroundDelay(attempt);
+    }
+    final minMs = hiddenMinDelay.inMilliseconds;
+    final span = hiddenMaxDelay.inMilliseconds - minMs + 1;
+    if (span <= 1) return Duration(milliseconds: minMs);
+    return Duration(milliseconds: minMs + nextInt(span));
+  }
+}
+
+enum _PumpEnd { clean, failed, stalled, cancelled }
+
+class _PumpResult {
+  final _PumpEnd end;
+  final DateTime? connectedAt;
+  final DateTime? lastByteAt;
+  const _PumpResult(this.end, this.connectedAt, this.lastByteAt);
+}
+
 /// `GET /api/event` consumer with automatic reconnect + exponential backoff.
 ///
 /// The stream is volatile: events during a disconnect are lost. Callers must
@@ -129,6 +189,9 @@ class Api2EventStream {
   final void Function(Object error)? onError;
   final Map<String, dynamic> Function()? queryBuilder;
   final String path;
+  final Api2EventBackoff backoff;
+  final DateTime Function() _now;
+  final int Function(int max)? _nextInt;
 
   Api2EventStream({
     required this.transport,
@@ -137,19 +200,27 @@ class Api2EventStream {
     this.onError,
     this.queryBuilder,
     this.path = '/event',
-  });
-
-  static const _giveUpVisualAfter = 6;
-  static const _backoffResetAfter = Duration(seconds: 30);
+    Api2EventBackoff? backoff,
+    DateTime Function()? now,
+    int Function(int max)? nextInt,
+    bool hidden = false,
+  }) : backoff = backoff ?? const Api2EventBackoff(),
+       _now = now ?? DateTime.now,
+       _nextInt = nextInt,
+       _hidden = hidden;
 
   CancelToken? _cancelToken;
   StreamSubscription<Uint8List>? _subscription;
   Completer<void>? _streamDone;
   Timer? _retryTimer;
   bool _running = false;
+  bool _started = false;
   bool _disposed = false;
+  bool _hidden;
+  bool _batterySaver = false;
   int _attempt = 0;
   int _generation = 0;
+  final _random = Random();
   final _nextAttempt = ValueNotifier<DateTime?>(null);
 
   /// When the next automatic try is, set with the retry timer and kept
@@ -161,12 +232,32 @@ class Api2EventStream {
   void start() {
     assert(!_disposed);
     if (_disposed) return;
+    _started = true;
+    _connect();
+  }
+
+  /// Updates the visibility used for the next retry delay. Foreground attempts
+  /// stay fast; hidden/battery-saver attempts use the long jittered range.
+  void setHidden(bool hidden, {bool batterySaver = false}) {
+    _hidden = hidden;
+    _batterySaver = batterySaver;
+  }
+
+  /// A person or the foreground woke the stream: drop the waiting timer and
+  /// dial immediately from a clean attempt count.
+  void retryNow() {
+    if (_disposed || !_started || _running) return;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _nextAttempt.value = null;
+    _attempt = 0;
     _connect();
   }
 
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _started = false;
     _generation += 1;
     _retryTimer?.cancel();
     _retryTimer = null;
@@ -198,37 +289,68 @@ class Api2EventStream {
           : Api2StreamStatus.reconnecting,
     );
     unawaited(
-      _pump(generation).whenComplete(() {
-        if (!_isCurrent(generation)) return;
-        _running = false;
-        _attempt += 1;
-        final ms = (500 * (1 << _attempt.clamp(0, 5))).clamp(500, 16000);
-        // Known before the status goes out, so whoever hears "reconnecting"
-        // already reads when the next try is.
-        _nextAttempt.value = DateTime.now().add(Duration(milliseconds: ms));
-        onStatus(
-          _attempt >= _giveUpVisualAfter
-              ? Api2StreamStatus.disconnected
-              : Api2StreamStatus.reconnecting,
-        );
-        if (!_isCurrent(generation)) {
-          _nextAttempt.value = null;
-          return;
-        }
-        _retryTimer = Timer(Duration(milliseconds: ms), () {
-          _retryTimer = null;
-          if (_isCurrent(generation)) _connect();
-        });
-      }),
+      _pump(generation).then(
+        (result) => _finishPump(generation, result),
+        onError: (Object error, StackTrace stackTrace) {
+          _finishPump(
+            generation,
+            const _PumpResult(_PumpEnd.failed, null, null),
+          );
+        },
+      ),
     );
   }
 
-  Future<void> _pump(int generation) async {
+  void _finishPump(int generation, _PumpResult result) {
     if (!_isCurrent(generation)) return;
-    Timer? backoffResetTimer;
+    _running = false;
+    final connectedAt = result.connectedAt;
+    final lastByteAt = result.lastByteAt;
+    final stable =
+        result.end != _PumpEnd.stalled &&
+        result.end != _PumpEnd.cancelled &&
+        connectedAt != null &&
+        lastByteAt != null &&
+        lastByteAt.difference(connectedAt).inMilliseconds >=
+            backoff.resetAfterStable.inMilliseconds;
+    if (stable) _attempt = 0;
+    _attempt += 1;
+    final delay = backoff.delayFor(
+      attempt: _attempt,
+      hidden: _hidden,
+      batterySaver: _batterySaver,
+      nextInt: _nextInt ?? _random.nextInt,
+    );
+    // Known before the status goes out, so whoever hears "reconnecting"
+    // already reads when the next try is.
+    _nextAttempt.value = _now().add(delay);
+    onStatus(
+      _attempt >= backoff.giveUpVisualAfter
+          ? Api2StreamStatus.disconnected
+          : Api2StreamStatus.reconnecting,
+    );
+    if (!_isCurrent(generation)) {
+      _nextAttempt.value = null;
+      return;
+    }
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
+      if (_isCurrent(generation)) _connect();
+    });
+  }
+
+  Future<_PumpResult> _pump(int generation) async {
+    if (!_isCurrent(generation)) {
+      return const _PumpResult(_PumpEnd.cancelled, null, null);
+    }
+    Timer? stallTimer;
     CancelToken? requestCancelToken;
     StreamSubscription<Uint8List>? subscription;
     var subscriptionTerminated = false;
+    DateTime? connectedAt;
+    DateTime? lastByteAt;
+    var outcome = _PumpEnd.failed;
+    var stallTriggered = false;
     // Time from (re)connect to the first event: how long the live view
     // waits before anything can move.
     final connectStarted = PerfTrace.nowMicros;
@@ -243,12 +365,12 @@ class Api2EventStream {
         query: buildQuery(),
         cancelToken: cancelToken,
       );
-      if (!_isCurrent(generation)) return;
+      if (!_isCurrent(generation)) {
+        return const _PumpResult(_PumpEnd.cancelled, null, null);
+      }
+      connectedAt = _now();
       _nextAttempt.value = null;
       onStatus(Api2StreamStatus.connected);
-      backoffResetTimer = Timer(_backoffResetAfter, () {
-        if (_isCurrent(generation)) _attempt = 0;
-      });
 
       final done = Completer<void>();
       _streamDone = done;
@@ -260,6 +382,17 @@ class Api2EventStream {
         } else {
           done.completeError(error, stackTrace);
         }
+      }
+
+      void armStall() {
+        stallTimer?.cancel();
+        stallTimer = Timer(backoff.stallTimeout, () {
+          if (done.isCompleted || !_isCurrent(generation)) return;
+          stallTriggered = true;
+          outcome = _PumpEnd.stalled;
+          requestCancelToken?.cancel('Event stream stalled');
+          finish();
+        });
       }
 
       final parser = Sse2Parser((frame) {
@@ -290,27 +423,41 @@ class Api2EventStream {
       subscription = response.data!.stream.cast<Uint8List>().listen(
         (chunk) {
           if (!_isCurrent(generation)) return;
+          if (chunk.isNotEmpty) {
+            lastByteAt = _now();
+            armStall();
+          }
           parser.add(chunk);
         },
         onError: (Object error, StackTrace stackTrace) {
           subscriptionTerminated = true;
+          if (!stallTriggered) outcome = _PumpEnd.failed;
           finish(error, stackTrace);
         },
         onDone: () {
           subscriptionTerminated = true;
-          parser.flush();
+          if (!stallTriggered) {
+            if (_isCurrent(generation)) parser.flush();
+            outcome = _PumpEnd.clean;
+          }
           finish();
         },
         cancelOnError: true,
       );
       _subscription = subscription;
+      armStall();
       await done.future;
     } catch (e) {
-      if (_isCurrent(generation)) {
-        onError?.call(e is Api2Error ? e : Exception('Event stream lost: $e'));
+      if (!stallTriggered) {
+        outcome = _PumpEnd.failed;
+        if (_isCurrent(generation)) {
+          onError?.call(
+            e is Api2Error ? e : Exception('Event stream lost: $e'),
+          );
+        }
       }
     } finally {
-      backoffResetTimer?.cancel();
+      stallTimer?.cancel();
       if (!subscriptionTerminated) await subscription?.cancel();
       if (requestCancelToken != null && !requestCancelToken.isCancelled) {
         requestCancelToken.cancel('Event stream pump finished');
@@ -321,6 +468,7 @@ class Api2EventStream {
         _streamDone = null;
       }
     }
+    return _PumpResult(outcome, connectedAt, lastByteAt);
   }
 
   bool _isCurrent(int generation) => !_disposed && generation == _generation;
