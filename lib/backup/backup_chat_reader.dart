@@ -235,6 +235,7 @@ class BackupChatReader {
         sessionID,
         limit: messagePageSize,
         cursor: cursor,
+        keepRaw: true,
       );
       for (final message in page.data) {
         if (message.raw.isNotEmpty) messages.add(message.raw);

@@ -136,7 +136,9 @@ class BackgroundConnectionService : Service() {
         // The row says why, instead of vanishing: Android's background limit.
         StatusNotification.pausedByAndroid(this)
         notifyDartOfTimeout()
-        stopSelf(startId)
+        // Unconditional: stopSelf(startId) is ignored once a later start
+        // arrived, and Android then ends the app for an overdue service.
+        stopSelf()
     }
 
     /** Android 14 shortService timeout. Never change the permanent preference. */

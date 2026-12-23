@@ -1080,7 +1080,11 @@ class _ToolCall {
 /// directory (v2 has a single stream; events carry `location`). The global
 /// channel passes everything through and stamps the v1 envelope's
 /// `directory`/`workspace` from the v2 event location.
-class Api2LiveEventChannel implements LiveEventChannel, RetryingEventChannel {
+class Api2LiveEventChannel
+    implements
+        LiveEventChannel,
+        RetryingEventChannel,
+        BackgroundAwareEventChannel {
   final Api2EventStream _stream;
 
   Api2LiveEventChannel({
@@ -1149,6 +1153,13 @@ class Api2LiveEventChannel implements LiveEventChannel, RetryingEventChannel {
 
   @override
   ValueListenable<DateTime?> get nextAttempt => _stream.nextAttempt;
+
+  @override
+  void setHidden(bool hidden, {bool batterySaver = false}) =>
+      _stream.setHidden(hidden, batterySaver: batterySaver);
+
+  @override
+  void retryNow() => _stream.retryNow();
 
   @override
   Future<void> dispose() => _stream.dispose();

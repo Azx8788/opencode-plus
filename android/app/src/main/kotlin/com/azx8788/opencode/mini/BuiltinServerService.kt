@@ -105,10 +105,19 @@ class BuiltinServerService : Service() {
 
     // No foreground service has an unbounded lifetime, including specialUse.
     override fun onTimeout(startId: Int, fgsType: Int) {
-        stopRuntime(startId, "systemTimeout")
+        // Android gives only a few seconds: leave the foreground and stop
+        // unconditionally before any teardown. A stop bound to this start id
+        // does nothing once a later start arrived, and Android then ends the
+        // app for a timed-out service that did not stop.
         releaseStatus()
-        // Android gives only a few seconds: tree shutdown must not delay revocation.
-        try { stopSelf(startId) } catch (_: Throwable) { }
+        try { stopSelf() } catch (_: Throwable) { }
+        try {
+            Thread({
+                stopRuntime(startId, "systemTimeout")
+            }, "phone-service-timeout").start()
+        } catch (_: Throwable) {
+            // Stopped service: onDestroy revokes foreground work.
+        }
     }
 
     private fun stopRuntime(startId: Int, reason: String = "stopped") {

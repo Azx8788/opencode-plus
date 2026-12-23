@@ -2,6 +2,29 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.1+67 — 2026-12-23
+
+  * **Timed-out foreground services now stop unconditionally.** The phone
+    server, setup and background live services no longer call
+    `stopSelf(startId)` from `onTimeout`: a later start request makes that stop
+    a no-op and Android then ends the app. The server and setup services also
+    leave the foreground and stop before moving revocation work to a worker
+    thread.
+  * **Stalled background event streams stop redialing in a tight loop.**
+    Connections only reset the retry backoff after receiving bytes for 30
+    seconds and ending without a stall; a 45-second silence watchdog replaces
+    the old indefinite wait. Hidden apps use a 60–120 second jittered backoff
+    after the first two attempts and reconnect immediately when brought back
+    to the foreground.
+  * **Large conversation pages keep fewer copies in memory.** A single-text
+    tool result now shares its string with the stored segments, ordinary
+    page reads no longer retain the whole decoded JSON tree (backup export
+    opts in), the handoff reader parses a page once instead of twice, and the
+    message endpoint reads `Content-Length` bodies into one bounded array
+    after sending the page limit with cursors.
+  * **Corrupt phone-agent owner links fall back safely** instead of passing an
+    invalid profile id into the agent host.
+
 ## 4.1.0+66 — 2026-12-22
 
   * **Providers can turn off `prompt_cache_key`.** A new Advanced switch

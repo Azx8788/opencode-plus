@@ -67,8 +67,17 @@ sealed class Api2ToolState {
     };
   }
 
-  String get textOutput =>
-      content.whereType<Api2ToolResultText>().map((c) => c.text).join('\n');
+  String get textOutput {
+    // Keep a single text item's original string instead of join() creating a
+    // second copy of a large tool output.
+    final texts = content.whereType<Api2ToolResultText>().map(
+      (item) => item.text,
+    );
+    final list = texts.toList(growable: false);
+    if (list.isEmpty) return '';
+    if (list.length == 1) return list.first;
+    return list.join('\n');
+  }
 }
 
 class Api2ToolStreaming extends Api2ToolState {
@@ -230,27 +239,34 @@ sealed class Api2Message {
   final Api2MessageTime time;
   final Map<String, dynamic>? metadata;
   final Map<String, dynamic> raw;
+  final String? _wireType;
   const Api2Message({
     required this.id,
     required this.time,
     this.metadata,
     this.raw = const {},
-  });
+    String? type,
+  }) : _wireType = type;
 
-  String get type => _asString(raw['type']) ?? 'unknown';
+  String get type => _wireType ?? _asString(raw['type']) ?? 'unknown';
 
-  static Api2Message? fromJson(Map<String, dynamic> j) {
+  static Api2Message? fromJson(Map<String, dynamic> j, {bool keepRaw = false}) {
     final id = _asString(j['id']);
     if (id == null) return null;
     final time = Api2MessageTime.fromJson(j['time']);
     final metadata = _asMap(j['metadata']);
+    // The whole decoded JSON tree is not retained on the normal read path;
+    // backup export opts in because it needs the original wire objects.
+    final raw = keepRaw ? j : const <String, dynamic>{};
+    final wireType = _asString(j['type']);
     switch (_asString(j['type'])) {
       case 'user':
         return Api2UserMessage(
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           text: _asString(j['text']) ?? '',
           files: _mapList(j['files'], Api2FileAttachment.fromJson),
         );
@@ -259,7 +275,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           agent: _asString(j['agent']),
           model: Api2ModelRef.fromJson(j['model']),
           content: _mapList(j['content'], Api2AssistantContent.fromJson),
@@ -274,7 +291,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           text: _asString(j['text']) ?? '',
           description: _asString(j['description']),
         );
@@ -283,7 +301,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           text: _asString(j['text']) ?? '',
           description: _asString(j['description']),
         );
@@ -292,7 +311,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           skill: _asString(j['skill']) ?? '',
           name: _asString(j['name']) ?? '',
           text: _asString(j['text']) ?? '',
@@ -303,7 +323,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           shellID: _asString(j['shellID']),
           command: _asString(j['command']) ?? '',
           status: _asString(j['status']) ?? '',
@@ -316,7 +337,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           agent: _asString(j['agent']) ?? '',
           previous: _asString(j['previous']),
         );
@@ -325,7 +347,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           model: Api2ModelRef.fromJson(j['model']),
           previous: Api2ModelRef.fromJson(j['previous']),
         );
@@ -334,7 +357,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           location: Api2Location.fromJson(j['location']),
           projectID: _asString(j['projectID']),
           subpath: _asString(j['subpath']),
@@ -344,7 +368,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
           status: _asString(j['status']) ?? '',
           reason: _asString(j['reason']),
           summary: _asString(j['summary']),
@@ -355,7 +380,8 @@ sealed class Api2Message {
           id: id,
           time: time,
           metadata: metadata,
-          raw: j,
+          raw: raw,
+          type: wireType,
         );
     }
   }
@@ -369,6 +395,7 @@ class Api2UserMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     required this.text,
     this.files = const [],
   });
@@ -388,6 +415,7 @@ class Api2AssistantMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     this.agent,
     this.model,
     this.content = const [],
@@ -415,6 +443,7 @@ class Api2SyntheticMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     required this.text,
     this.description,
   });
@@ -428,6 +457,7 @@ class Api2SystemMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     required this.text,
     this.description,
   });
@@ -442,6 +472,7 @@ class Api2SkillMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     required this.skill,
     required this.name,
     required this.text,
@@ -460,6 +491,7 @@ class Api2ShellMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     this.shellID,
     required this.command,
     required this.status,
@@ -477,6 +509,7 @@ class Api2AgentSwitchedMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     required this.agent,
     this.previous,
   });
@@ -490,6 +523,7 @@ class Api2ModelSwitchedMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     this.model,
     this.previous,
   });
@@ -504,6 +538,7 @@ class Api2LocationSwitchedMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     this.location,
     this.projectID,
     this.subpath,
@@ -520,6 +555,7 @@ class Api2CompactionMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
     required this.status,
     this.reason,
     this.summary,
@@ -533,5 +569,6 @@ class Api2UnknownMessage extends Api2Message {
     required super.time,
     super.metadata,
     super.raw,
+    super.type,
   });
 }

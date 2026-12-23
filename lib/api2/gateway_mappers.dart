@@ -600,11 +600,7 @@ Map<String, dynamic> v1ToolStateJson(
     Api2ToolError() => {
       'status': 'error',
       'input': state.input,
-      'error':
-          state.error?.message ??
-          (_joinedToolText(state.content).isNotEmpty
-              ? _joinedToolText(state.content)
-              : 'Tool failed'),
+      'error': _toolErrorText(state),
       'attachments': _toolAttachments(state.content),
       'contentSegments': _contentSegments(state.content),
       if (state.metadata != null) 'metadata': state.metadata,
@@ -642,11 +638,23 @@ List<Map<String, dynamic>> _contentSegments(List<Api2ToolResultItem> content) =>
           },
     ];
 
-String _joinedToolText(List<Api2ToolResultItem> content) => content
-    .whereType<Api2ToolResultText>()
-    .map((item) => item.text)
-    .where((text) => text.isNotEmpty)
-    .join('\n');
+String _toolErrorText(Api2ToolError state) {
+  final output = _joinedToolText(state.content);
+  return state.error?.message ?? (output.isNotEmpty ? output : 'Tool failed');
+}
+
+String _joinedToolText(List<Api2ToolResultItem> content) {
+  final texts = content
+      .whereType<Api2ToolResultText>()
+      .map((item) => item.text)
+      .where((text) => text.isNotEmpty)
+      .toList(growable: false);
+  // A single text item shares the original string with contentSegments instead
+  // of join() allocating a second copy of a large tool output.
+  if (texts.isEmpty) return '';
+  if (texts.length == 1) return texts.first;
+  return texts.join('\n');
+}
 
 List<Map<String, dynamic>> _toolAttachments(List<Api2ToolResultItem> content) =>
     [

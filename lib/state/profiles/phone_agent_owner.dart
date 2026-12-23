@@ -10,8 +10,12 @@ extension PhoneAgentOwnership on ProfileStore {
       profile.backend == ServerBackend.openCode &&
       BuiltinLinux.managesServerUrl(profile.baseUrl);
 
-  String phoneAgentOwnerId(String profileId) =>
-      prefs.getString('$_ownerPrefix$profileId') ?? profileId;
+  static final _ownerPattern = RegExp(r'^[A-Za-z0-9_-]{1,80}$');
+
+  String phoneAgentOwnerId(String profileId) {
+    final saved = prefs.getString('$_ownerPrefix$profileId');
+    return saved != null && _ownerPattern.hasMatch(saved) ? saved : profileId;
+  }
 
   ServerProfile phoneAgentOwnerProfile(ServerProfile profile) {
     if (!_phoneProfile(profile)) return profile;
