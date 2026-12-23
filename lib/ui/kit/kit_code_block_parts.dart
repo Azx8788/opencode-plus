@@ -93,7 +93,9 @@ class _SourceSelectionDelegate extends StaticSelectionContainerDelegate {
       final content = selectable.getSelectedContent();
       if (content == null) continue;
       final rowY = getTransformFrom(selectable).getTranslation().y;
-      debugPrint('SELDEBUG y=\$rowY text=\${content.plainText}');
+      debugPrint(
+        'SELDEBUG y=' + rowY.toString() + ' text=' + content.plainText,
+      );
       if (lastRow != null && (rowY - lastRow).abs() > 0.5) {
         buffer.write('\n');
       }
