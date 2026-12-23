@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -86,9 +85,7 @@ void main() {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final opens = <DateTime>[];
       final held = <HttpResponse>[];
-      var index = 0;
       final subscription = server.listen((request) async {
-        index++;
         opens.add(DateTime.now());
         request.response.headers.contentType = ContentType(
           'text',
@@ -160,7 +157,6 @@ void main() {
     () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final reconnectingDelays = <int>[];
-      var index = 0;
       final subscription = server.listen((request) async {
         final i = index++;
         request.response.headers.contentType = ContentType(

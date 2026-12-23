@@ -245,11 +245,7 @@ class Api2Client {
   }) async {
     final json = await transport.getJsonBounded(
       '/session/$sessionID/message',
-      query: {
-        'limit': limit,
-        'order': order,
-        if (cursor != null) 'cursor': cursor,
-      },
+      query: {'limit': limit, 'order': order, 'cursor': ?cursor},
       byteLimit: byteLimit,
       cancelToken: cancelToken,
     );

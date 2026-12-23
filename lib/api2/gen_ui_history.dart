@@ -109,11 +109,7 @@ mixin Api2GenUiHistory
     final response = await readGenUiHistoryJson(
       transport.dio,
       '/session/${Uri.encodeComponent(sessionID)}/message',
-      query: {
-        'limit': limit,
-        'order': 'desc',
-        if (cursor != null) 'cursor': cursor,
-      },
+      query: {'limit': limit, 'order': 'desc', 'cursor': ?cursor},
       byteLimit: byteLimit,
       timeout: timeout,
     );
