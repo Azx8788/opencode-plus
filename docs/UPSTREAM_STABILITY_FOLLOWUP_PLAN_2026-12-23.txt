@@ -1,0 +1,242 @@
+OpenCode Plus 上游稳定性移植后续计划
+====================================
+
+日期：2026-12-23
+适用仓库：/root/projects/opencode（https://github.com/Azx8788/opencode-plus）
+当前版本：4.1.1+67（已发布）
+上游参考：Eslamasabry/opencode-mobile-next（master c9ef9ec1，3.0.9 未发布）
+本地基线：上游 Flutter 2.1.0+57（1617065），本地为 Flutter/Dart + Android Kotlin
+
+
+一、已完成（v4.1.1+67）
+-----------------------
+
+1. FGS-02：前台服务超时无条件停止
+   - BuiltinServerService / SetupService / BackgroundConnectionService
+     的 onTimeout 改为 stopSelf()，慢清理移到工作线程。
+   - 新增 android/app/src/test/.../ForegroundTimeoutStopTest.kt。
+
+2. RECON-01：后台事件流退避与停滞检测
+   - 30 秒真实稳定性判定、45 秒 stall watchdog、
+     隐藏状态 60-120 秒退避、前台 retryNow。
+   - 新增 test/api2_sse_retry_test.dart。
+
+3. MEM-01：大型会话读取降内存
+   - 单文本工具输出共享字符串；普通读取不再常驻 raw JSON 树
+     （备份导出显式保留）；handoff 单次解析；有界 JSON 读取；
+     cursor 分页继续携带 limit。
+   - 新增 test/api2_message_memory_test.dart。
+
+4. AUTH 同族健壮性：phoneAgentOwnerId 非法值回退。
+
+发布记录：
+  PR   https://github.com/Azx8788/opencode-plus/pull/17
+  CI   https://github.com/Azx8788/opencode-plus/actions/runs/51376047732
+  Tag  https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.1+67
+
+
+二、执行原则
+------------
+
+1. 每项工作一个独立分支和一个 PR，不把行为改动与验证测试混在同一个
+   大 PR 里。
+2. 顺序固定：测试 -> 构建 -> 发布；任何阶段失败不得进入下一阶段。
+3. 分支 PR 的 CI 全绿后再合入 main；main 完整 CI 成功后自动发布正式版。
+4. 发布前更新 pubspec.yaml 为未使用过的版本，并补充 CHANGELOG.md。
+5. 不直接 cherry-pick 上游 Kotlin/Compose 代码；按行为在本地
+   Flutter/Dart 或 Android Kotlin 中重写。
+6. 不在同一个 PR 里夹带其他未完成工作；失败时先修复，不跳过检查。
+
+
+三、工作项 A：SEL-01 长代码/文本选区滚动崩溃验证
+------------------------------------------------
+
+目标：
+  确认 Flutter 3.47.9 在“选区所在行被懒列表回收后再拖手柄”时是否
+  会抛异常；只有复现或需要主动对齐时才加防护，不直接移植 Compose 代码。
+
+现状与位置：
+  - lib/ui/kit/kit_code_block.dart:1080-1109（KitCodeBlock.fill，
+    ListView.builder + SelectionArea）
+  - lib/ui/kit/diff/kit_diff_chrome.dart:864-872（bounded diff 列表）
+  - lib/ui/kit/kit_log_panel.dart:886-892、922-923（日志面板）
+  - 本地没有 Compose SelectionState/LongIntMap，也没有自绘文本手柄。
+
+步骤：
+  1. 新建 test/kit_selection_scroll_test.dart，复用现有主题与字体
+     helper。
+  2. 场景一：KitCodeBlock.fill，code/text 两种，lineNumbers 开/关，
+     wrap 开/关；300x140 窗口、60 行；长按第 1 行选中，拖 end handle
+     到第 3 行；用 ScrollController 让第 1 行被回收；若手柄仍存在再拖
+     一次；断言 tester.takeException() 为 null，可见行仍正常渲染。
+  3. 场景二：选中可见第 2-4 行并复制，断言复制文本等于原行，不含
+     \u200B，不含行号。
+  4. 场景三：bounded KitDiffView（unified/split、readOnly true/false）
+     与 KitLogPanel（selectable/searchable）跑同样的“选中 -> 滚动回收
+     -> 再拖/复制”。
+  5. 场景四：KitViewer 的 code/text 入口各跑一遍。
+
+验收：
+  - 新测试通过；现有 test/conversation_process_cards_test.dart 通过。
+  - 若复现：实现共享 helper“选中行离开可见集合即清选区”，优先使用
+    Flutter 公开清选区 API；没有时才重建 SelectionArea（递增 ValueKey），
+    保留滚动偏移，且只在确实有选中行离开时触发。
+  - 若不复现：保留测试作为回归锁，不做行为改动。
+
+风险：
+  - 清选区会改变“边滚边调整选区”的体验，需覆盖“拖手柄自动滚动”
+    场景，避免误清。
+  - 重建 SelectionArea 可能丢失焦点、菜单和滚动位置。
+
+预计改动：1 个测试文件（可能加 1 个 helper）。
+
+
+四、工作项 B：ClaudeGatewayStore 按 agent owner 统一键
+------------------------------------------------------
+
+目标：
+  linked profile B 与 owner A 共享同一个 agent home；gateway 偏好
+  应读写 owner A 的键，避免 B 下看不到 A 的测试结果、保存时用默认值
+  覆盖 A 的别名/discovery/attribution 设置。
+
+现状与位置：
+  - lib/ui/screens/agents/agent_provider_sheet.dart:169-176
+    使用 chatsHostProvider.profileId（当前连接 profile）。
+  - lib/ui/screens/custom_provider_screen.dart:129、265
+    同样使用当前 profile id。
+  - lib/builtin/claude_gateway_store.dart:106-107
+    键为 oc.claudeGateway.v1.<profileID>.<providerID>。
+  - lib/state/profiles/phone_agent_owner.dart
+    phoneAgentOwnerId() 已解析 owner。
+
+步骤：
+  1. 在 ChatsHost 或 PhoneAgentsSource 暴露 agentOwnerProfileId
+     （store.phoneAgentOwnerId(profile.id)）。
+  2. 上述读取/保存改用 owner id；读取时先读 owner 键，未命中再读
+     旧 profile 键做兼容；写入只写 owner 键。
+  3. 测试：
+     - test/claude_gateway_store_test.dart 增加 owner 键读写用例。
+     - 验证 linked B 能读到 A 保存的偏好。
+     - 验证 B 保存不会产生 B 的孤立键。
+     - phoneAgentOwnerId 对空串、非法字符、自指的回退。
+  4. 审计 ProviderKeyRingStore 是否有同类按当前 profile 分键的问题，
+     如需要另开 PR。
+
+验收：
+  - 新测试通过；现有 provider/gateway 相关测试通过。
+  - 不删除旧键，仅兼容读取，避免升级丢数据。
+
+风险：
+  - 旧键与新键并存时的写入顺序；需要明确“只写新键”。
+  - 迁移只做读取回退，不自动删除，防止回滚版本丢配置。
+
+预计改动：2-4 个 Dart 文件 + 1 个测试文件。
+
+
+五、工作项 C：Flutter 2.1.1-2.1.5 遗漏移植
+------------------------------------------
+
+C1. proot 升级（最小、优先）
+  位置：tool/builtin_linux/fetch_proot.sh:29、33
+  现状：仍钉 proot 5.1.107.94。
+  步骤：
+    1. 升级到 5.1.107.102，更新两个架构的 URL 与 sha256。
+    2. 更新相关测试或校验脚本。
+    3. 验证内置 Linux 启动、安装、AI Team 入口。
+  验收：CI 构建通过；本地/真机内置 Linux 可启动。
+  风险：低；保留旧校验值回滚路径。
+
+C2. #117 curl 信号退出回退
+  位置：lib/builtin/setup/setup_scripts.dart 的 oc_download；
+        lib/builtin/setup/components.dart。
+  现状：只有 curl 重试，curl 被信号杀死（exit >= 128）时安装失败。
+  步骤：
+    1. oc_download 识别信号退出或特定崩溃输出。
+    2. 调用原生 ::oc fetch：Android 网络下载、pinned sha256、
+       断点续传、失败回退 curl --http1.1 / wget。
+    3. Kotlin 侧新增下载 bridge 与超时/取消处理。
+    4. 脚本层单测 + Kotlin 单测。
+  验收：模拟 curl 失败时仍能完成下载并校验 sha256。
+  风险：中；下载源与校验必须与现有 catalog 一致。
+
+C3. #117 tar 解包回退与安全规则
+  位置：lib/builtin/setup/components.dart:381-386、508-515。
+  现状：直接 tar -xzf，tar 崩溃时无回退。
+  步骤：
+    1. 失败后调用 ::oc unpack，由 App 解包。
+    2. 必须同时移植上游 5bab9d1504 的 symlink 拒绝规则：
+       目标与 marker 不允许跟随符号链接。
+    3. 信号失败步骤用 PROOT_NO_SECCOMP=1 /
+       GLIBC_TUNABLES=glibc.pthread.rseq=0 重试一次。
+    4. 失败文案写明“下载/解包工具崩溃”。
+  验收：tar 失败时安装继续；恶意 symlink 被拒绝。
+  风险：中高；解包安全规则必须有测试。
+
+C4. Node 安全/兼容模式与失败文案
+  位置：lib/builtin/setup/setup_scripts.dart、components.dart。
+  步骤：按上游 2.1.5 增加安全模式启动、兼容模式重试、
+        明确的失败阶段文案。
+  验收：Node 启动失败时可重试并给出可操作提示。
+
+C5. Android 16 AI Team 边界探针修复
+  位置：engine/phone/src/bin/oc-engine-boundary-probe.rs；
+        Android Kotlin 的 protected restart / 新项目创建。
+  现状：探针仍为本地 1617065 基线，缺 SIGSYS/hidepid 处理。
+  步骤：
+    1. 移植 SIGSYS 视为 denied、hidepid 下父进程 ENOENT 的处理。
+    2. 配套 protected restart、新项目由 App 创建、密码不进 argv。
+    3. 通过 engine.yml 或 CI 重新构建 aarch64 .so，更新 jniLibs。
+    4. 更新 engine/phone 相关测试。
+  验收：Android 16 真机 AI Team 可启动；探针测试通过。
+  风险：高；需要交叉编译与真机验证，单独排期。
+
+C6. 小项（按需）
+  - Termux 密码不进 argv：
+    lib/termux/scripts/manager_script.dart:175-180、840-848。
+  - Integrations #124：
+    lib/ui/screens/library/integrations_screen.dart:137-147，
+    新增 list_load_problem 等价分类。
+  - VPN 计量：
+    NetworkMonitor.kt:121、VoiceDownloadNotifications.kt:56。
+  - Antigravity 1.5.3：lib/domain/agent_catalog.dart，
+    需先决定是否继续支持 Gemini CLI。
+
+
+六、建议顺序与发布节奏
+----------------------
+
+1. A（SEL-01 测试）      风险最低，先确认是否真的需要改行为。
+2. B（owner 键）          确定性数据一致性修复。
+3. C1（proot）            改动小，直接提升安装成功率。
+4. C2 + C3（#117）        安装稳定性核心，分两个 PR。
+5. C4（Node 模式）        与 C2/C3 相邻，可合并到同一次发布。
+6. C5（Android 16）       最重，单独分支与发布，必须真机验证。
+7. C6（小项）             按需合并，不阻塞主线。
+
+每个发布 PR 的固定流程：
+  分支 -> 测试/静态检查 -> PR CI 全绿 -> 合 main ->
+  bump pubspec 版本 + CHANGELOG -> main CI 成功 -> 自动发正式版。
+
+注意：直接向 main 推送文档也会触发发布流水线，且同版本 tag 已存在
+时发布会失败；文档变更应走单独分支或不推送，除非同时准备新版本。
+
+
+七、本计划不包含
+----------------
+
+1. ROUTE-08：本地没有 OpenRouter 路由/确认状态机，N/A。
+2. AUTH-05 own agent：本地没有“添加自定义 ACP agent”功能，N/A。
+3. 上游 3.x Kotlin/Compose 源码整体同步：本地是 Flutter，无法直接合并。
+4. 桌面端、GUI 插件、Automations/artifacts 等 native 专属能力。
+
+
+八、参考
+--------
+
+- docs/research/upstream-mobile-next-3.0.9-audit-2026-12-23.md
+- docs/research/（子调查报告，当前未提交）
+- /tmp/opencode/research/01-upstream-status.md
+- /tmp/opencode/research/02-mem-recon.md
+- /tmp/opencode/research/03-fgs-sel.md
+- /tmp/opencode/research/04-auth-route.md
+- 上游补丁：/tmp/opencode/upstream-patches/*.patch
