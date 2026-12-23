@@ -96,12 +96,17 @@ List<Finder> _handleFinders(WidgetTester tester) {
   return [for (final handle in handles) handle.$2];
 }
 
-Future<void> _dragFinderTo(
-  WidgetTester tester,
-  Finder finder,
-  Offset target,
-) async {
-  final start = tester.getCenter(finder);
+Future<void> _dragEndHandle(WidgetTester tester, Offset target) async {
+  final area = tester.state<SelectionAreaState>(
+    find.byType(SelectionArea).first,
+  );
+  final region = area.selectableRegion;
+  final box = region.context.findRenderObject()! as RenderBox;
+  final endpoints = region.selectionEndpoints;
+  final anchor = box.localToGlobal(endpoints.last.point);
+  // The Material handle's interactive box is centred on the leader anchor
+  // plus half the handle size, so this point hits the end handle.
+  final start = anchor + const Offset(12, 12);
   final gesture = await tester.startGesture(start);
   await tester.pump(const Duration(milliseconds: 20));
   const steps = 8;
@@ -111,12 +116,6 @@ Future<void> _dragFinderTo(
   }
   await gesture.up();
   await tester.pumpAndSettle();
-}
-
-Future<void> _dragEndHandleTo(WidgetTester tester, Offset target) async {
-  final handles = _handleFinders(tester);
-  expect(handles, isNotEmpty);
-  await _dragFinderTo(tester, handles.last, target);
 }
 
 Future<void> _scrollToBottom(WidgetTester tester, Finder scope) async {
@@ -142,7 +141,7 @@ Future<void> _selectFromFirstToLastLine(
   expect(tester.takeException(), isNull);
   expect(_handleFinders(tester), isNotEmpty);
   final last = tester.getRect(lastLine);
-  await _dragEndHandleTo(tester, Offset(last.right + 2, last.center.dy));
+  await _dragEndHandle(tester, Offset(last.right + 2, last.center.dy));
   expect(tester.takeException(), isNull);
 }
 
@@ -192,7 +191,7 @@ void main() {
             expect(tester.takeException(), isNull);
 
             final third = tester.getRect(thirdLine);
-            await _dragEndHandleTo(
+            await _dragEndHandle(
               tester,
               Offset(third.right + 2, third.center.dy),
             );
@@ -205,12 +204,10 @@ void main() {
 
             // If the framework still exposes handles after the selected
             // line was recycled, dragging one must not throw either.
-            final handles = _handleFinders(tester);
-            if (handles.isNotEmpty) {
-              await _dragFinderTo(
+            if (_handleFinders(tester).isNotEmpty) {
+              await _dragEndHandle(
                 tester,
-                handles.last,
-                tester.getCenter(handles.last) + const Offset(0, 32),
+                tester.getCenter(lastLine) + const Offset(0, 12),
               );
             }
             expect(tester.takeException(), isNull);
@@ -314,7 +311,7 @@ void main() {
             expect(tester.takeException(), isNull);
 
             final thirdRect = tester.getRect(third);
-            await _dragEndHandleTo(
+            await _dragEndHandle(
               tester,
               Offset(thirdRect.right + 2, thirdRect.center.dy),
             );
@@ -325,12 +322,10 @@ void main() {
             expect(first, findsNothing);
             expect(last, findsOneWidget);
 
-            final handles = _handleFinders(tester);
-            if (handles.isNotEmpty) {
-              await _dragFinderTo(
+            if (_handleFinders(tester).isNotEmpty) {
+              await _dragEndHandle(
                 tester,
-                handles.last,
-                tester.getCenter(handles.last) + const Offset(0, 32),
+                tester.getCenter(last) + const Offset(0, 12),
               );
             }
             expect(tester.takeException(), isNull);
@@ -359,6 +354,7 @@ void main() {
             selectable: true,
             searchable: searchable,
             wrap: false,
+            size: KitLogSize.fill,
           ),
           size: const Size(320, 240),
         );
@@ -377,7 +373,7 @@ void main() {
         expect(tester.takeException(), isNull);
 
         final thirdRect = tester.getRect(third);
-        await _dragEndHandleTo(
+        await _dragEndHandle(
           tester,
           Offset(thirdRect.right + 2, thirdRect.center.dy),
         );
@@ -388,12 +384,10 @@ void main() {
         expect(first, findsNothing);
         expect(last, findsOneWidget);
 
-        final handles = _handleFinders(tester);
-        if (handles.isNotEmpty) {
-          await _dragFinderTo(
+        if (_handleFinders(tester).isNotEmpty) {
+          await _dragEndHandle(
             tester,
-            handles.last,
-            tester.getCenter(handles.last) + const Offset(0, 32),
+            tester.getCenter(last) + const Offset(0, 12),
           );
         }
         expect(tester.takeException(), isNull);
@@ -435,7 +429,7 @@ void main() {
           expect(tester.takeException(), isNull);
 
           final third = tester.getRect(thirdLine);
-          await _dragEndHandleTo(
+          await _dragEndHandle(
             tester,
             Offset(third.right + 2, third.center.dy),
           );
@@ -446,12 +440,10 @@ void main() {
           expect(firstLine, findsNothing);
           expect(lastLine, findsOneWidget);
 
-          final handles = _handleFinders(tester);
-          if (handles.isNotEmpty) {
-            await _dragFinderTo(
+          if (_handleFinders(tester).isNotEmpty) {
+            await _dragEndHandle(
               tester,
-              handles.last,
-              tester.getCenter(handles.last) + const Offset(0, 32),
+              tester.getCenter(lastLine) + const Offset(0, 12),
             );
           }
           expect(tester.takeException(), isNull);
