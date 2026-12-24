@@ -89,11 +89,16 @@ class _SourceSelectionDelegate extends StaticSelectionContainerDelegate {
     // one visual row (a hanging indent) contiguous.
     final buffer = StringBuffer();
     double? lastRow;
-    for (final selectable in selectables) {
+    debugPrint(
+      'SELDEBUG count=${selectables.length} types=${selectables.map((s) => s.runtimeType).toList()}',
+    );
+    for (var i = 0; i < selectables.length; i++) {
+      final selectable = selectables[i];
       final content = selectable.getSelectedContent();
+      debugPrint('SELDEBUG i=$i content=${content?.plainText}');
       if (content == null) continue;
       final rowY = getTransformFrom(selectable).getTranslation().y;
-      debugPrint('SELDEBUG y=$rowY text=${content.plainText}');
+      debugPrint('SELDEBUG i=$i y=$rowY');
       if (lastRow != null && (rowY - lastRow).abs() > 0.5) {
         buffer.write('\n');
       }
