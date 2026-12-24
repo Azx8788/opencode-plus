@@ -472,11 +472,11 @@ These files ship inside the APK as native libraries. They are unmodified
 binaries from the Termux package archive (`tool/builtin_linux/fetch_proot.sh`
 pins each download by SHA-256); their sources are published by their projects.
 
-- **PRoot** 5.1.107.94 (`libproot.so`, `libproot-loader.so`), the Termux fork
+- **PRoot** 5.1.107.102 (`libproot.so`, `libproot-loader.so`), the Termux fork
   of PRoot by STMicroelectronics and contributors. Licensed under the GNU
   General Public License, version 2 or later
   (`LICENSES/GPL-2.0.txt`). Source: https://github.com/termux/proot
-- **talloc** 2.4.3 (`libtalloc.so`), from the Samba project. Licensed under
+- **talloc** 2.5.0 (`libtalloc.so`), from the Samba project. Licensed under
   the GNU Lesser General Public License, version 3 or later
   (`LICENSES/LGPL-3.0.txt`). Source: https://gitlab.com/samba-team/samba
   (directory `lib/talloc`)
