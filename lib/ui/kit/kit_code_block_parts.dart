@@ -37,6 +37,9 @@ String kitCodeBreakable(String line) {
 
 const _zeroWidthSpace = '\u200B';
 
+/// Marks the end of a source line in a selectable line row.
+const _lineBreakMarker = '\u2060';
+
 /// Whether the word starting at [from] is at most four letters or digits
 /// and then ends (a space, the line's end or a closing mark), like a file
 /// extension: "dart", "md", "json".
@@ -85,11 +88,18 @@ class _SourceSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
     final content = super.getSelectedContent();
-    if (content == null || !content.plainText.contains(_zeroWidthSpace)) {
-      return content;
+    if (content == null) return null;
+    var text = content.plainText;
+    // A line ends with the zero-width marker only when the selection reaches
+    // the end of that line. It becomes the source newline; a marker at the
+    // very end of the selection is not an extra trailing blank line.
+    if (text.endsWith(_lineBreakMarker)) {
+      text = text.substring(0, text.length - _lineBreakMarker.length);
     }
     return SelectedContent(
-      plainText: content.plainText.replaceAll(_zeroWidthSpace, ''),
+      plainText: text
+          .replaceAll(_lineBreakMarker, '\n')
+          .replaceAll(_zeroWidthSpace, ''),
     );
   }
 }
