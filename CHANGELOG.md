@@ -2,6 +2,15 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.2+68 — 2026-12-24
+
+  * **Copying a multi-line selection from a virtualised code block keeps the
+    source's line breaks and leaves out line-number gutters.** Line rows carry
+    an invisible end-of-line marker that selection copy turns back into a
+    newline, and the gutter is excluded from selection. New widget tests cover
+    selection across recycled lines in `KitCodeBlock.fill`, bounded
+    `KitDiffView`, `KitLogPanel` and `KitViewer`.
+
 ## 4.1.1+67 — 2026-12-23
 
   * **Timed-out foreground services now stop unconditionally.** The phone

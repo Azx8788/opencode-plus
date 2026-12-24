@@ -1202,7 +1202,7 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
           ),
           Expanded(
             child: Text.rich(
-              _lineSpan(
+              _lineSpanWithBreak(
                 line.substring(indent),
                 lineStart + indent,
                 roles,
@@ -1218,7 +1218,7 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
       );
     } else {
       text = Text.rich(
-        _lineSpan(line, lineStart, roles, monoStyle, wrap: wrap),
+        _lineSpanWithBreak(line, lineStart, roles, monoStyle, wrap: wrap),
         key: key,
         textDirection: TextDirection.ltr,
         softWrap: wrap,
@@ -1239,14 +1239,16 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
       children: [
         SizedBox(
           width: gutterWidth,
-          child: Text(
-            gutterLabel,
-            // TextAlign.end, not .right: resolved against this Text's own
-            // forced ltr direction it is right, satisfying G7 (LAY-8)
-            // without hand-writing the absolute value.
-            textAlign: TextAlign.end,
-            textDirection: TextDirection.ltr,
-            style: monoStyle.copyWith(color: roles.text3),
+          child: SelectionContainer.disabled(
+            child: Text(
+              gutterLabel,
+              // TextAlign.end, not .right: resolved against this Text's own
+              // forced ltr direction it is right, satisfying G7 (LAY-8)
+              // without hand-writing the absolute value.
+              textAlign: TextAlign.end,
+              textDirection: TextDirection.ltr,
+              style: monoStyle.copyWith(color: roles.text3),
+            ),
           ),
         ),
         SizedBox(width: KitTokens.of(context).space2),
@@ -1261,6 +1263,22 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
     );
     return widget.hangingIndent ? IntrinsicHeight(child: row) : row;
   }
+
+  /// [_lineSpan] with the invisible end-of-line marker that lets selection
+  /// copy restore newlines between line rows.
+  TextSpan _lineSpanWithBreak(
+    String line,
+    int lineStart,
+    ThemeRoles roles,
+    TextStyle monoStyle, {
+    required bool wrap,
+  }) => TextSpan(
+    style: monoStyle,
+    children: [
+      _lineSpan(line, lineStart, roles, monoStyle, wrap: wrap),
+      const TextSpan(text: _lineBreakMarker),
+    ],
+  );
 
   /// [line]'s spans: syntax-highlighted for `code` when [KitCodeBlock.highlight]
   /// is on, plain otherwise, with find [KitCodeBlock.marks] painted on top.
