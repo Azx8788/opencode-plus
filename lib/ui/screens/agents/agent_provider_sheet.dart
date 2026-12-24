@@ -166,11 +166,17 @@ class _AgentProviderSheetState extends ConsumerState<AgentProviderSheet> {
       final resolved = await _store.resolve();
       final catalogue = await _store.readRecords(resolved: resolved);
       final built = <_ProviderChoice>[];
-      final profileID = ref.read(chatsHostProvider).profileId;
+      final host = ref.read(chatsHostProvider);
+      final profileID = host.profileId;
+      final ownerID = host.agentOwnerProfileId;
       for (final record in catalogue.records) {
-        final savedGateway = profileID == null
+        final savedGateway = ownerID == null
             ? null
-            : await _gateways.read(profileID: profileID, providerID: record.id);
+            : await _gateways.read(
+                profileID: ownerID,
+                providerID: record.id,
+                fallbackProfileID: profileID,
+              );
         final gateway =
             savedGateway != null &&
                 _sameProviderBase(savedGateway, record.baseUrl)

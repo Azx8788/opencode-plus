@@ -23,7 +23,7 @@ import '../project_hub_screen.dart' show projectForDirectory;
 import '../termux_processes_screen.dart' show TermuxProcessesScreen;
 import '../../../l10n/app_localizations.dart';
 import '../../../state/connection.dart';
-import '../../../state/profiles.dart' show ServerProfile;
+import '../../../state/profiles.dart' show PhoneAgentOwnership, ServerProfile;
 import '../../kit/kit.dart';
 import '../../widgets/agent_card_photos.dart';
 import '../../widgets/agent_card_view.dart';
@@ -140,6 +140,10 @@ abstract interface class ChatsHost {
   /// The connected server profile's id, which scopes what this screen keeps
   /// on the device (New conversation's unsent words); null keeps nothing.
   String? get profileId;
+
+  /// The profile that owns this phone's shared agent home: the linked owner
+  /// for an in-app OpenCode profile, otherwise [profileId] itself.
+  String? get agentOwnerProfileId;
 
   /// The connections whose conversations the list shows, and the person's
   /// choice of which; null when there is only the one.
@@ -497,6 +501,14 @@ class ConnectionChatsHost implements ChatsHost {
 
   @override
   String? get profileId => _conn.profile?.id;
+
+  @override
+  String? get agentOwnerProfileId {
+    final profile = _conn.profile;
+    return profile == null
+        ? null
+        : _conn.store.phoneAgentOwnerProfile(profile).id;
+  }
 
   @override
   Future<void> switchToBuiltIn(BuildContext context) async {
