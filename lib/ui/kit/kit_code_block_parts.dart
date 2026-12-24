@@ -37,6 +37,9 @@ String kitCodeBreakable(String line) {
 
 const _zeroWidthSpace = '\u200B';
 
+/// Marks the end of a source line in a selectable line row.
+const _lineBreakMarker = '\u2060';
+
 /// Whether the word starting at [from] is at most four letters or digits
 /// and then ends (a space, the line's end or a closing mark), like a file
 /// extension: "dart", "md", "json".
@@ -84,30 +87,20 @@ class _CopiesSourceState extends State<_CopiesSource> {
 class _SourceSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
-    // Each line is its own RenderParagraph. Join selected lines with the
-    // newline that separates them in the source, while keeping pieces on
-    // one visual row (a hanging indent) contiguous.
-    final buffer = StringBuffer();
-    double? lastRow;
-    debugPrint(
-      'SELDEBUG count=${selectables.length} types=${selectables.map((s) => s.runtimeType).toList()}',
-    );
-    for (var i = 0; i < selectables.length; i++) {
-      final selectable = selectables[i];
-      final content = selectable.getSelectedContent();
-      debugPrint('SELDEBUG i=$i content=${content?.plainText}');
-      if (content == null) continue;
-      final rowY = getTransformFrom(selectable).getTranslation().y;
-      debugPrint('SELDEBUG i=$i y=$rowY');
-      if (lastRow != null && (rowY - lastRow).abs() > 0.5) {
-        buffer.write('\n');
-      }
-      buffer.write(content.plainText);
-      lastRow = rowY;
+    final content = super.getSelectedContent();
+    if (content == null) return null;
+    var text = content.plainText;
+    // A line ends with the zero-width marker only when the selection reaches
+    // the end of that line. It becomes the source newline; a marker at the
+    // very end of the selection is not an extra trailing blank line.
+    if (text.endsWith(_lineBreakMarker)) {
+      text = text.substring(0, text.length - _lineBreakMarker.length);
     }
-    final text = buffer.toString();
-    if (text.isEmpty && lastRow == null) return null;
-    return SelectedContent(plainText: text.replaceAll(_zeroWidthSpace, ''));
+    return SelectedContent(
+      plainText: text
+          .replaceAll(_lineBreakMarker, '\n')
+          .replaceAll(_zeroWidthSpace, ''),
+    );
   }
 }
 

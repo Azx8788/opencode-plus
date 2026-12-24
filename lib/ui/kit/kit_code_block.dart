@@ -1202,7 +1202,7 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
           ),
           Expanded(
             child: Text.rich(
-              _lineSpan(
+              _lineSpanWithBreak(
                 line.substring(indent),
                 lineStart + indent,
                 roles,
@@ -1218,7 +1218,7 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
       );
     } else {
       text = Text.rich(
-        _lineSpan(line, lineStart, roles, monoStyle, wrap: wrap),
+        _lineSpanWithBreak(line, lineStart, roles, monoStyle, wrap: wrap),
         key: key,
         textDirection: TextDirection.ltr,
         softWrap: wrap,
@@ -1263,6 +1263,22 @@ class _KitCodeBlockState extends State<KitCodeBlock> {
     );
     return widget.hangingIndent ? IntrinsicHeight(child: row) : row;
   }
+
+  /// [_lineSpan] with the invisible end-of-line marker that lets selection
+  /// copy restore newlines between line rows.
+  TextSpan _lineSpanWithBreak(
+    String line,
+    int lineStart,
+    ThemeRoles roles,
+    TextStyle monoStyle, {
+    required bool wrap,
+  }) => TextSpan(
+    style: monoStyle,
+    children: [
+      _lineSpan(line, lineStart, roles, monoStyle, wrap: wrap),
+      const TextSpan(text: _lineBreakMarker),
+    ],
+  );
 
   /// [line]'s spans: syntax-highlighted for `code` when [KitCodeBlock.highlight]
   /// is on, plain otherwise, with find [KitCodeBlock.marks] painted on top.
