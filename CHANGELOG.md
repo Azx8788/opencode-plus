@@ -2,6 +2,15 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.3+69 — 2026-12-24
+
+  * **Linked profiles share Claude gateway preferences by agent owner.**
+    Saved gateway test results and model aliases now live under the shared
+    in-app Ubuntu owner key instead of the connected profile alias, so one
+    linked profile sees and updates what the other saved. Reads keep falling
+    back to the legacy profile key and saving never deletes it; removing a
+    provider clears both.
+
 ## 4.1.2+68 — 2026-12-24
 
   * **Copying a multi-line selection from a virtualised code block keeps the
