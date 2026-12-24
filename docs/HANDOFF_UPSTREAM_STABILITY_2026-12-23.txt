@@ -4,7 +4,7 @@ OpenCode Plus 上游稳定性移植交接文档
 文档版本：2026-12-23
 适用仓库：/root/projects/opencode
 GitHub：https://github.com/Azx8788/opencode-plus
-当前正式版：4.1.1+67（2026-12-23 发布）
+当前正式版：4.1.2+68（2026-12-24 发布）
 本文用途：新会话、新 Agent 从零接手剩余工作时的完整背景、现状、
          操作流程、已知坑和验收标准。
 配套简版计划：docs/UPSTREAM_STABILITY_FOLLOWUP_PLAN_2026-12-23.txt
@@ -88,6 +88,19 @@ CI 文件：.github/workflows/build.yml、engine.yml
 ======================================================================
 
 3.1 已发布
+  版本：4.1.2+68
+  PR：  https://github.com/Azx8788/opencode-plus/pull/18
+  合并：fd7cfcfbd22cea446db8ddf79f233dbd1dbfc239
+  CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51595482168
+  Release：
+    https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.2%2B68
+  产物：
+    opencode-plus-4.1.2+68-android-arm64-v8a.apk
+    SHA256SUMS
+  CI 结果：4 个 verify 分片、verify-compaction、native Gradle
+            单测、package、package-compaction、release 全绿；
+            Release draft=false、prerelease=false。
+
   版本：4.1.1+67
   PR：  https://github.com/Azx8788/opencode-plus/pull/17
   合并：a274d64181631cba0610e98127de55cbe087d8a0
@@ -101,26 +114,31 @@ CI 文件：.github/workflows/build.yml、engine.yml
             单测（127 个）、package、package-compaction、release 全绿。
 
 3.2 Git 状态
-  main = a274d64（已合入 PR #17）
+  main = fd7cfcf（已合入 PR #18，v4.1.2+68）
+  已合入/已发布分支：
+    test/kit-selection-scroll（PR #18，SEL-01 测试与选区复制修复）
+  待合并 PR：
+    PR #19 fix/claude-gateway-owner：ClaudeGatewayStore 按 agent owner
+      统一键；已合并最新 main 并更新到 4.1.3+69，分支 CI 进行中。
+    PR #20 fix/proot-5.1.107.102：proot 5.1.107.102 + talloc 2.5.0；
+      分支 CI 已绿（基于 4.1.2 前 main），合并前需合并最新 main、
+      更新到未使用版本（建议 4.1.4+70）并补 CHANGELOG。
   本地当前分支：docs/followup-plan-2026-12-23
     - 提交 1f19214：docs: add the upstream stability follow-up plan
-    - 该分支只含 TXT 计划，没有开 PR，没有触发 CI。
+    - 提交 c0e7c35：docs: add the upstream stability handoff and audit report
+    - 提交 350caf3：docs: note where the audit report is committed
+    - 本次更新提交 docs: record 4.1.2+68 release status
+    - 该分支只含文档，没有开 PR，没有触发 CI。
   工作区还有 docs/research/：
-    - upstream-mobile-next-3.0.9-audit-2026-12-23.md（本次调查，
-      已提交到 docs/followup-plan-2026-12-23 分支；main 工作区可能
-      仍显示为未跟踪，内容相同）
     - upstream-2.6.7-audit-2026-12-23.md（另一个上游/任务的研究，
       不要删除、不要混入本任务提交）
-  新会话开始前建议：
-    git switch main
-    git pull --ff-only origin main
-    git status   # 确认没有别人的未提交代码
 
 3.3 已完成修复摘要（详见第 5 节）
   FGS-02 前台服务超时无条件停止
   RECON-01 事件流真实稳定判定、45 秒 stall、隐藏退避
   MEM-01 大页读取降内存、raw 不再常驻、有界读取
   AUTH     phoneAgentOwnerId 非法值回退
+  SEL-01   选区滚动回归测试与多行复制修复（见 5.6）
 
 
 ======================================================================
@@ -300,6 +318,32 @@ CI 文件：.github/workflows/build.yml、engine.yml
     再次触发，此时 nextAttempt 是过去时间；只记录正延迟。
 
 
+5.6 SEL-01：选区滚动测试与多行复制修复（v4.1.2+68）
+----------------------------------------------------
+测试：test/kit_selection_scroll_test.dart
+  - KitCodeBlock.fill：code/text × lineNumbers 开/关 × wrap 开/关，
+    长按选中 → 拖手柄 → 滚动回收首行 → 若手柄仍在再拖，断言无异常
+    且底部行正常渲染；
+  - 可见第 2-4 行多行复制：断言结果等于源行换行拼接，不含 ​，
+    不含行号；
+  - bounded KitDiffView：unified/split × readOnly true/false；
+  - KitLogPanel：selectable、searchable false/true；
+  - KitViewer：code/text 入口。
+
+结论：
+  Flutter 3.47.9 的 SelectionArea 在选中行被 ListView.builder 回收后
+  未复现 Compose 的 NoSuchElementException；保留测试作为回归锁，
+  没有移植 Compose SelectionState 逻辑。
+
+修复：
+  测试发现多行选区复制会丢失换行并带入行号 gutter：
+  - lib/ui/kit/kit_code_block.dart：每个可选行文本末尾追加零宽
+    marker ⁠；行号/命令提示 gutter 用 SelectionContainer.disabled
+    排除选区。
+  - lib/ui/kit/kit_code_block_parts.dart：_SourceSelectionDelegate
+    将选区中的行尾 marker 还原为换行（去掉选区末尾多余 marker），
+    并继续剥离 kitCodeBreakable 插入的 ​。
+
 ======================================================================
 6. 调查结论总表（7 项）
 ======================================================================
@@ -336,6 +380,9 @@ ROUTE-08    添加 OpenRouter 路由前确认会话     本地没有路由功能
 ----------------------------------------------------------------------
 A. SEL-01：Flutter 选区滚动测试（先测试，后决定是否改代码）
 ----------------------------------------------------------------------
+
+状态：已完成（v4.1.2+68，PR #18）。测试未复现 Compose 同构崩溃，
+      保留为回归锁；另修复了测试发现的多行复制丢换行/带行号问题。
 
 目标：
   验证 Flutter 3.47.9 在“选中行被 ListView.builder 回收后再次拖
@@ -407,6 +454,9 @@ A. SEL-01：Flutter 选区滚动测试（先测试，后决定是否改代码）
 B. ClaudeGatewayStore 按 agent owner 统一键
 ----------------------------------------------------------------------
 
+状态：PR #19 已开，分支 fix/claude-gateway-owner 已合并最新 main、
+      更新到 4.1.3+69，等待 CI 全绿后合并发布。
+
 目标：
   linked profile B 与 owner A 共享同一个 agent home。gateway 测试
   偏好应按 owner A 存取，避免：
@@ -458,6 +508,9 @@ B. ClaudeGatewayStore 按 agent owner 统一键
 ----------------------------------------------------------------------
 C1. proot 升级到 5.1.107.102
 ----------------------------------------------------------------------
+
+状态：PR #20 已开，分支 fix/proot-5.1.107.102 的 CI 已绿；等待 B
+      发布后合并最新 main、更新版本（建议 4.1.4+70）并发布。
 
 目标：
   跟随上游 2.1.4 的 proot 版本，提升内置 Linux 兼容性。
