@@ -71,7 +71,8 @@ kill -SEGV \$\$
       () async {
         final archive = File('${home.path}/node.tar.gz')
           ..writeAsBytesSync([1, 2, 3]);
-        final dest = Directory('${home.path}/opt/node.new')..createSync();
+        final dest = Directory('${home.path}/opt/node.new')
+          ..createSync(recursive: true);
         var asked = 0;
         final result = await untar(
           args: [archive.path, dest.path, '1'],
@@ -95,7 +96,8 @@ kill -SEGV \$\$
     test('a named member is passed through to the app unpacker', () async {
       final archive = File('${home.path}/opencode.tgz')
         ..writeAsBytesSync([1, 2, 3]);
-      final dest = Directory('${home.path}/opt/opencode2.new')..createSync();
+      final dest = Directory('${home.path}/opt/opencode2.new')
+        ..createSync(recursive: true);
       var asked = 0;
       final result = await untar(
         args: [archive.path, dest.path, '0', 'package/bin/opencode'],
@@ -116,7 +118,8 @@ kill -SEGV \$\$
     test('when the app declines it reports the unpacking tool crash', () async {
       final archive = File('${home.path}/node.tar.gz')
         ..writeAsBytesSync([1, 2, 3]);
-      final dest = Directory('${home.path}/opt/node.new')..createSync();
+      final dest = Directory('${home.path}/opt/node.new')
+        ..createSync(recursive: true);
       final result = await untar(
         args: [archive.path, dest.path, '1'],
         ackPolls: 2,
@@ -138,7 +141,8 @@ exit 0
 ''');
       final archive = File('${home.path}/node.tar.gz')
         ..writeAsBytesSync([1, 2, 3]);
-      final dest = Directory('${home.path}/opt/node.new')..createSync();
+      final dest = Directory('${home.path}/opt/node.new')
+        ..createSync(recursive: true);
       final result = await untar(
         args: [archive.path, dest.path, '1'],
         ackPolls: 2,
