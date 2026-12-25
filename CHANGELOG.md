@@ -2,6 +2,16 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.7+73 — 2026-12-25
+
+  * **AI Team starts on Android 16 again (issue #111).** The boundary probe
+    now runs attack syscalls in a disposable child and counts a seccomp SIGSYS
+    death as denied, so `io_uring_setup` no longer kills the whole probe;
+    hidepid's ENOENT for `/proc/<parent>` paths is accepted only when the
+    parent is proven alive, and every other boundary check stays strict. The
+    arm64 engine, sandbox and probe binaries and their manifest were rebuilt
+    from the updated source.
+
 ## 4.1.6+72 — 2026-12-25
 
   * **Node.js setup retries in safe and compatibility modes on crashing
