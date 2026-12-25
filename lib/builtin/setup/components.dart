@@ -387,6 +387,10 @@ oc_untar "\$node_file" /opt/node.new 1
 rm -rf /opt/node
 mv /opt/node.new /opt/node
 for tool in node npm npx; do ln -sf /opt/node/bin/\$tool /usr/local/bin/\$tool; done
+oc_stage 'Checking that Node.js starts'
+OC_NODE_BIN=/opt/node/bin/node
+OC_NPM_BIN=/opt/node/bin/npm
+oc_node_adapt || exit 1
 npm config set prefix /usr/local
 rm -f "\$node_file"
 oc_version "\$(node --version | sed 's/^v//')"

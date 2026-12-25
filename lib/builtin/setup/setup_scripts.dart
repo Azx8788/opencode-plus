@@ -29,6 +29,9 @@ import 'component_updates.dart';
 ///   every case.
 /// - `oc_untar ARCHIVE DEST STRIP [MEMBER]`: `tar -xzf`; when tar dies from a
 ///   signal the app unpacks it (`::oc unpack`, see SetupAppUnpack.kt).
+/// - `oc_node_adapt`: proves Node.js and npm start; on failure retries once in
+///   a safe mode and then once in compatibility mode, saves the working mode
+///   and wraps the node program so later launches use it.
 /// - `oc_apt_install PKG…`: `apt-get install` whose own status stream
 ///   (`APT::Status-Fd`) becomes `::oc stage` + `::oc percent`. The package
 ///   lists are refreshed only when our stamp is older than a day, and once
@@ -156,6 +159,75 @@ oc_untar() {
     echo "[oc] Unpacking failed: the unpacking tool crashed and the app could not do it: $oc_ar" >&2
   fi
   return "$oc_tar_rc"
+}
+# Node.js startup checks (issue #117). Some ROMs crash threaded/OpenSSL
+# programs under proot, so try the plain way once, then a safe mode (OpenSSL
+# CPU-feature paths off, small V8 pool), then compatibility mode (also one
+# libuv worker). The mode is stored in oc_node_mode_file and a wrapper around
+# the node program applies it to every later launch (including npm/npx).
+oc_node_mode_file=${OC_NODE_MODE_FILE:-/etc/oc-setup/node-compat}
+oc_node_probe() {
+  case $1 in
+    normal)
+      "${OC_NODE_BIN:-node}" --version >/dev/null 2>&1 &&
+        "${OC_NPM_BIN:-npm}" --version >/dev/null 2>&1 ;;
+    safe)
+      env OPENSSL_armcap=0 NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1" \
+        "${OC_NODE_BIN:-node}" --version >/dev/null 2>&1 &&
+      env OPENSSL_armcap=0 NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1" \
+        "${OC_NPM_BIN:-npm}" --version >/dev/null 2>&1 ;;
+    compat)
+      env OPENSSL_armcap=0 UV_THREADPOOL_SIZE=1 NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1" \
+        "${OC_NODE_BIN:-node}" --version >/dev/null 2>&1 &&
+      env OPENSSL_armcap=0 UV_THREADPOOL_SIZE=1 NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1" \
+        "${OC_NPM_BIN:-npm}" --version >/dev/null 2>&1 ;;
+  esac
+}
+oc_node_wrap() {
+  oc_wrap_bin=$1 oc_wrap_mode=$2
+  if [ -e "$oc_wrap_bin" ] && [ ! -L "$oc_wrap_bin" ]; then
+    [ ! -e "$oc_wrap_bin.real" ] || return 1
+    mv -f "$oc_wrap_bin" "$oc_wrap_bin.real" || return 1
+  fi
+  {
+    echo '#!/bin/sh'
+    echo '# OpenCode Mobile: Node.js safe mode (issue #117).'
+    echo 'export OPENSSL_armcap=0'
+    echo 'export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1"'
+    if [ "$oc_wrap_mode" = compat ]; then
+      echo 'export UV_THREADPOOL_SIZE=1'
+    fi
+    printf 'exec "%s.real" "$@"\n' "$oc_wrap_bin"
+  } > "$oc_wrap_bin.new" || return 1
+  chmod 755 "$oc_wrap_bin.new" && mv -f "$oc_wrap_bin.new" "$oc_wrap_bin"
+}
+oc_node_adapt() {
+  if oc_node_probe normal; then
+    rm -f "$oc_node_mode_file" 2>/dev/null || true
+    return 0
+  fi
+  echo '[oc] Node.js did not start. Trying safe mode.'
+  if oc_node_probe safe; then
+    mkdir -p "$(dirname "$oc_node_mode_file")" || return 1
+    printf 'safe\n' > "$oc_node_mode_file" || return 1
+    if [ -n "${OC_NODE_BIN:-}" ] && [ -x "$OC_NODE_BIN" ] && [ ! -L "$OC_NODE_BIN" ]; then
+      oc_node_wrap "$OC_NODE_BIN" safe || return 1
+    fi
+    echo '[oc] Node.js started in safe mode. Setup can continue.'
+    return 0
+  fi
+  echo '[oc] Node.js still did not start. Trying compatibility mode.'
+  if oc_node_probe compat; then
+    mkdir -p "$(dirname "$oc_node_mode_file")" || return 1
+    printf 'compat\n' > "$oc_node_mode_file" || return 1
+    if [ -n "${OC_NODE_BIN:-}" ] && [ -x "$OC_NODE_BIN" ] && [ ! -L "$OC_NODE_BIN" ]; then
+      oc_node_wrap "$OC_NODE_BIN" compat || return 1
+    fi
+    echo '[oc] Node.js started in compatibility mode. Setup can continue.'
+    return 0
+  fi
+  echo '[oc] Node.js could not start on this phone, even in compatibility mode. Check Details for the log, then retry setup.' >&2
+  return 1
 }
 oc_restart_download() (
   oc_previous=$oc_file
