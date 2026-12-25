@@ -12,6 +12,7 @@ import org.json.JSONObject
  *     ::oc percent <0-100>
  *     ::oc version <text>
  *     ::oc fetch <https url> <absolute guest path> <sha256>
+ *     ::oc unpack <archive path> <dest folder> <strip count> <member or ->
  *
  * Anything else, including a malformed `::oc` line, is plain log text.
  */
@@ -23,6 +24,8 @@ object SetupProtocol {
         data class Version(val text: String) : Event()
         /** The script asks the app to download [url] to [dest] (a path inside Ubuntu). */
         data class Fetch(val url: String, val dest: String, val sha256: String) : Event()
+        /** The script asks the app to unpack the .tar.gz [archive] into [dest] (paths inside Ubuntu). */
+        data class Unpack(val archive: String, val dest: String, val strip: Int, val member: String?) : Event()
     }
 
     private const val PREFIX = "::oc "
@@ -45,6 +48,7 @@ object SetupProtocol {
                 ?.let { Event.Percent(it.coerceIn(0.0, 100.0)) }
             "version" -> args.takeIf { it.isNotEmpty() }?.let { Event.Version(it.take(80)) }
             "fetch" -> parseFetch(args)
+            "unpack" -> parseUnpack(args)
             else -> null
         }
     }
@@ -53,6 +57,14 @@ object SetupProtocol {
         val parts = args.split(Regex("\\s+"))
         return if (parts.size == 3 && parts.all { it.isNotEmpty() }) {
             Event.Fetch(parts[0], parts[1], parts[2])
+        } else null
+    }
+
+    private fun parseUnpack(args: String): Event? {
+        val parts = args.split(Regex("\\s+"))
+        val strip = parts.getOrNull(2)?.toIntOrNull()?.takeIf { it >= 0 }
+        return if (parts.size == 4 && parts[0].isNotEmpty() && parts[1].isNotEmpty() && strip != null) {
+            Event.Unpack(parts[0], parts[1], strip, parts[3].takeIf { it != "-" })
         } else null
     }
 }
@@ -89,7 +101,7 @@ class SetupComponentStatus(
             }
             is SetupProtocol.Event.Percent -> percent = event.value
             is SetupProtocol.Event.Version -> version = event.text
-            is SetupProtocol.Event.Fetch -> Unit
+            is SetupProtocol.Event.Fetch, is SetupProtocol.Event.Unpack -> Unit
         }
     }
 

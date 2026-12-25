@@ -27,6 +27,11 @@ import 'component_updates.dart';
 ///   `FILE.oc-fetch-ack` and `FILE.oc-fetch-done` marker files), then to
 ///   `curl --http1.1`, then to `wget`. The checksum is checked afterwards in
 ///   every case.
+/// - `oc_untar ARCHIVE DEST STRIP [MEMBER]`: `tar -xzf`; when tar dies from a
+///   signal the app unpacks it (`::oc unpack`, see SetupAppUnpack.kt).
+/// - `oc_node_adapt`: proves Node.js and npm start; on failure retries once in
+///   a safe mode and then once in compatibility mode, saves the working mode
+///   and wraps the node program so later launches use it.
 /// - `oc_apt_install PKG…`: `apt-get install` whose own status stream
 ///   (`APT::Status-Fd`) becomes `::oc stage` + `::oc percent`. The package
 ///   lists are refreshed only when our stamp is older than a day, and once
@@ -110,6 +115,119 @@ oc_crash_fallback() {
     oc_fetch
   fi
   oc_tool=curl oc_curl_opts=
+}
+# Asks the app to unpack the .tar.gz $oc_ar into $oc_dest (`::oc unpack`).
+# Same handshake as oc_app_fetch, with marker files next to the archive.
+oc_app_unpack() {
+  case $oc_ar in /*) oc_abs=$oc_ar ;; *) oc_abs=$(pwd)/$oc_ar ;; esac
+  case $oc_dest in /*) oc_dabs=$oc_dest ;; *) oc_dabs=$(pwd)/$oc_dest ;; esac
+  rm -f "$oc_abs.oc-unpack-ack" "$oc_abs.oc-unpack-done"
+  printf '::oc unpack %s %s %s %s\n' "$oc_abs" "$oc_dabs" "$oc_strip" "${oc_mem:--}"
+  oc_ack_left=${OC_ACK_POLLS:-20}
+  while [ ! -e "$oc_abs.oc-unpack-ack" ] && [ "$oc_ack_left" -gt 0 ]; do
+    sleep "${OC_POLL_SECONDS:-0.5}"
+    oc_ack_left=$((oc_ack_left - 1))
+  done
+  if [ ! -e "$oc_abs.oc-unpack-ack" ]; then
+    echo "[oc] The app did not take over the unpacking."
+    return 1
+  fi
+  while [ ! -s "$oc_abs.oc-unpack-done" ]; do
+    sleep "${OC_POLL_SECONDS:-0.5}"
+  done
+  oc_answer=$(cat "$oc_abs.oc-unpack-done")
+  rm -f "$oc_abs.oc-unpack-ack" "$oc_abs.oc-unpack-done"
+  [ "$oc_answer" = ok ] || echo "[oc] The app could not unpack it: ${oc_answer#fail }"
+  [ "$oc_answer" = ok ]
+}
+# oc_untar ARCHIVE DEST STRIP [MEMBER]: `tar -xzf ARCHIVE -C DEST`, removing STRIP
+# leading path parts and, with MEMBER, extracting only that path. ARCHIVE has
+# already passed its pinned checksum (oc_download). When tar dies from a signal
+# (exit 128 or more, e.g. the SIGSEGV of issue #117) the app unpacks it
+# instead. Any other tar failure is returned as it is.
+oc_untar() {
+  oc_ar=$1 oc_dest=$2 oc_strip=${3:-0} oc_mem=${4:-}
+  oc_tar_rc=0
+  if [ -n "$oc_mem" ]; then
+    tar -xzf "$oc_ar" -C "$oc_dest" --strip-components="$oc_strip" "$oc_mem" || oc_tar_rc=$?
+  else
+    tar -xzf "$oc_ar" -C "$oc_dest" --strip-components="$oc_strip" || oc_tar_rc=$?
+  fi
+  if [ "$oc_tar_rc" -ge 128 ]; then
+    echo "[oc] The unpacking tool crashed (signal $((oc_tar_rc - 128))). Trying another way."
+    if oc_app_unpack; then return 0; fi
+    echo "[oc] Unpacking failed: the unpacking tool crashed and the app could not do it: $oc_ar" >&2
+  fi
+  return "$oc_tar_rc"
+}
+# Node.js startup checks (issue #117). Some ROMs crash threaded/OpenSSL
+# programs under proot, so try the plain way once, then a safe mode (OpenSSL
+# CPU-feature paths off, small V8 pool), then compatibility mode (also one
+# libuv worker). The mode is stored in oc_node_mode_file and a wrapper around
+# the node program applies it to every later launch (including npm/npx).
+oc_node_mode_file=${OC_NODE_MODE_FILE:-/etc/oc-setup/node-compat}
+oc_node_probe() {
+  case $1 in
+    normal)
+      "${OC_NODE_BIN:-node}" --version >/dev/null 2>&1 &&
+        "${OC_NPM_BIN:-npm}" --version >/dev/null 2>&1 ;;
+    safe)
+      env OPENSSL_armcap=0 NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1" \
+        "${OC_NODE_BIN:-node}" --version >/dev/null 2>&1 &&
+      env OPENSSL_armcap=0 NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1" \
+        "${OC_NPM_BIN:-npm}" --version >/dev/null 2>&1 ;;
+    compat)
+      env OPENSSL_armcap=0 UV_THREADPOOL_SIZE=1 NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1" \
+        "${OC_NODE_BIN:-node}" --version >/dev/null 2>&1 &&
+      env OPENSSL_armcap=0 UV_THREADPOOL_SIZE=1 NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1" \
+        "${OC_NPM_BIN:-npm}" --version >/dev/null 2>&1 ;;
+  esac
+}
+oc_node_wrap() {
+  oc_wrap_bin=$1 oc_wrap_mode=$2
+  if [ -e "$oc_wrap_bin" ] && [ ! -L "$oc_wrap_bin" ]; then
+    [ ! -e "$oc_wrap_bin.real" ] || return 1
+    mv -f "$oc_wrap_bin" "$oc_wrap_bin.real" || return 1
+  fi
+  {
+    echo '#!/bin/sh'
+    echo '# OpenCode Mobile: Node.js safe mode (issue #117).'
+    echo 'export OPENSSL_armcap=0'
+    echo 'export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--v8-pool-size=1"'
+    if [ "$oc_wrap_mode" = compat ]; then
+      echo 'export UV_THREADPOOL_SIZE=1'
+    fi
+    printf 'exec "%s.real" "$@"\n' "$oc_wrap_bin"
+  } > "$oc_wrap_bin.new" || return 1
+  chmod 755 "$oc_wrap_bin.new" && mv -f "$oc_wrap_bin.new" "$oc_wrap_bin"
+}
+oc_node_adapt() {
+  if oc_node_probe normal; then
+    rm -f "$oc_node_mode_file" 2>/dev/null || true
+    return 0
+  fi
+  echo '[oc] Node.js did not start. Trying safe mode.'
+  if oc_node_probe safe; then
+    mkdir -p "$(dirname "$oc_node_mode_file")" || return 1
+    printf 'safe\n' > "$oc_node_mode_file" || return 1
+    if [ -n "${OC_NODE_BIN:-}" ] && [ -x "$OC_NODE_BIN" ] && [ ! -L "$OC_NODE_BIN" ]; then
+      oc_node_wrap "$OC_NODE_BIN" safe || return 1
+    fi
+    echo '[oc] Node.js started in safe mode. Setup can continue.'
+    return 0
+  fi
+  echo '[oc] Node.js still did not start. Trying compatibility mode.'
+  if oc_node_probe compat; then
+    mkdir -p "$(dirname "$oc_node_mode_file")" || return 1
+    printf 'compat\n' > "$oc_node_mode_file" || return 1
+    if [ -n "${OC_NODE_BIN:-}" ] && [ -x "$OC_NODE_BIN" ] && [ ! -L "$OC_NODE_BIN" ]; then
+      oc_node_wrap "$OC_NODE_BIN" compat || return 1
+    fi
+    echo '[oc] Node.js started in compatibility mode. Setup can continue.'
+    return 0
+  fi
+  echo '[oc] Node.js could not start on this phone, even in compatibility mode. Check Details for the log, then retry setup.' >&2
+  return 1
 }
 oc_restart_download() (
   oc_previous=$oc_file

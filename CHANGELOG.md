@@ -2,6 +2,36 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.7+73 — 2026-12-25
+
+  * **AI Team starts on Android 16 again (issue #111).** The boundary probe
+    now runs attack syscalls in a disposable child and counts a seccomp SIGSYS
+    death as denied, so `io_uring_setup` no longer kills the whole probe;
+    hidepid's ENOENT for `/proc/<parent>` paths is accepted only when the
+    parent is proven alive, and every other boundary check stays strict. The
+    arm64 engine, sandbox and probe binaries and their manifest were rebuilt
+    from the updated source.
+
+## 4.1.6+72 — 2026-12-25
+
+  * **Node.js setup retries in safe and compatibility modes on crashing
+    phones.** When Node or npm does not start normally (issue #117), setup
+    tries a safe mode (OpenSSL CPU-feature paths disabled, a small V8 pool)
+    and then compatibility mode (also one libuv worker). The working mode is
+    saved and a small node wrapper applies it to later node/npm/npx launches.
+    If every mode fails, setup stops at once and says to check Details and
+    retry instead of hanging.
+
+## 4.1.5+71 — 2026-12-25
+
+  * **Setup can unpack archives when tar crashes.** When tar dies from a
+    signal under some proot/ROM pairs (issue #117), `oc_untar` hands the
+    verified `.tar.gz` to the app (`::oc unpack`), whose Kotlin extractor
+    refuses path traversal, unsafe links and marker symlinks and cleans up a
+    failed unpack. A step that still ends with a segmentation fault is retried
+    once with `PROOT_NO_SECCOMP=1` and `GLIBC_TUNABLES=glibc.pthread.rseq=0`.
+    Node.js, OpenCode, AI Team and Paseo installer archives now use it.
+
 ## 4.1.4+70 — 2026-12-25
 
   * **Setup downloads keep going when the download tool crashes.** When curl
