@@ -2,6 +2,16 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.6+72 — 2026-12-25
+
+  * **Node.js setup retries in safe and compatibility modes on crashing
+    phones.** When Node or npm does not start normally (issue #117), setup
+    tries a safe mode (OpenSSL CPU-feature paths disabled, a small V8 pool)
+    and then compatibility mode (also one libuv worker). The working mode is
+    saved and a small node wrapper applies it to later node/npm/npx launches.
+    If every mode fails, setup stops at once and says to check Details and
+    retry instead of hanging.
+
 ## 4.1.5+71 — 2026-12-25
 
   * **Setup can unpack archives when tar crashes.** When tar dies from a
