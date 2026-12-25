@@ -3,12 +3,12 @@ OpenCode Plus 上游稳定性移植后续计划
 
 日期：2026-12-23
 适用仓库：/root/projects/opencode（https://github.com/Azx8788/opencode-plus）
-当前版本：4.1.2+68（已发布）
+当前版本：4.1.9+75（已发布）
 上游参考：Eslamasabry/opencode-mobile-next（master c9ef9ec1，3.0.9 未发布）
 本地基线：上游 Flutter 2.1.0+57（1617065），本地为 Flutter/Dart + Android Kotlin
 
 
-一、已完成（v4.1.1+67）
+一、已完成（截至 v4.1.9+75）
 -----------------------
 
 1. FGS-02：前台服务超时无条件停止
@@ -35,15 +35,44 @@ OpenCode Plus 上游稳定性移植后续计划
    - Flutter 3.47.9 未复现 Compose 同构崩溃，保留为回归锁。
    - 修复多行选区复制：保留源换行、去掉行号 gutter 和 \u200B。
 
-发布记录（最新）：
-  PR   https://github.com/Azx8788/opencode-plus/pull/18
-  CI   https://github.com/Azx8788/opencode-plus/actions/runs/51595482168
-  Tag  https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.2%2B68
+6. B：ClaudeGatewayStore 按 agent owner 统一键（4.1.3+69，PR #19）
+7. C1：proot 5.1.107.102 + talloc 2.5.0（4.1.3+69，PR #20，与 #19 同版发布）
+8. C2：curl 信号退出回退到 App 下载（4.1.4+70，PR #21）
+9. C3：tar 信号退出回退、安全 App 解包、compat 重试（4.1.5+71，PR #22）
+10. C4：Node 安全/兼容模式与失败文案（4.1.6+72，PR #23）
+11. C5：Android 16 边界探针修复与 arm64 engine 重建（4.1.7+73，PR #24）
+12. C6.1：Termux 服务器密码不进 argv（4.1.8+74，PR #25）
+13. C6.3：VPN 计量与未知网络文案（4.1.9+75，PR #26）
+未做：C6.2 Integrations #124、C6.4 Antigravity CLI 1.5.3。
 
-发布记录（4.1.1+67）：
-  PR   https://github.com/Azx8788/opencode-plus/pull/17
-  CI   https://github.com/Azx8788/opencode-plus/actions/runs/51376047732
-  Tag  https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.1%2B67
+发布记录（最新）：
+  4.1.9+75  PR #26  https://github.com/Azx8788/opencode-plus/pull/26
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51818673685
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.9%2B75
+  4.1.8+74  PR #25  https://github.com/Azx8788/opencode-plus/pull/25
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51815597381
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.8%2B74
+  4.1.7+73  PR #24  https://github.com/Azx8788/opencode-plus/pull/24
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51812627241
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.7%2B73
+  4.1.6+72  PR #23  https://github.com/Azx8788/opencode-plus/pull/23
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51809842702
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.6%2B72
+  4.1.5+71  PR #22  https://github.com/Azx8788/opencode-plus/pull/22
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51807410241
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.5%2B71
+  4.1.4+70  PR #21  https://github.com/Azx8788/opencode-plus/pull/21
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51802926682
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.4%2B70
+  4.1.3+69  PR #19/#20  https://github.com/Azx8788/opencode-plus/pull/19
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51605901163
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.3%2B69
+  4.1.2+68  PR #18  https://github.com/Azx8788/opencode-plus/pull/18
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51595482168
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.2%2B68
+  4.1.1+67  PR #17  https://github.com/Azx8788/opencode-plus/pull/17
+            CI      https://github.com/Azx8788/opencode-plus/actions/runs/51376047732
+            Tag     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.1%2B67
 
 
 二、执行原则
@@ -108,7 +137,7 @@ OpenCode Plus 上游稳定性移植后续计划
 四、工作项 B：ClaudeGatewayStore 按 agent owner 统一键
 ------------------------------------------------------
 
-状态：PR #19 已开，分支已更新到 4.1.3+69，等待 CI 全绿后合并发布。
+状态：已完成（4.1.3+69，PR #19；与 PR #20 同版发布）。
 
 目标：
   linked profile B 与 owner A 共享同一个 agent home；gateway 偏好
@@ -153,7 +182,7 @@ OpenCode Plus 上游稳定性移植后续计划
 ------------------------------------------
 
 C1. proot 升级（最小、优先）
-  状态：PR #20 已开，分支 CI 已绿；等待 B 发布后合并 main、更新版本发布。
+  状态：已完成（4.1.3+69，PR #20；与 PR #19 同版发布）。
   位置：tool/builtin_linux/fetch_proot.sh:29、33
   现状：仍钉 proot 5.1.107.94。
   步骤：
@@ -164,6 +193,7 @@ C1. proot 升级（最小、优先）
   风险：低；保留旧校验值回滚路径。
 
 C2. #117 curl 信号退出回退
+  状态：已完成（4.1.4+70，PR #21）。
   位置：lib/builtin/setup/setup_scripts.dart 的 oc_download；
         lib/builtin/setup/components.dart。
   现状：只有 curl 重试，curl 被信号杀死（exit >= 128）时安装失败。
@@ -177,6 +207,7 @@ C2. #117 curl 信号退出回退
   风险：中；下载源与校验必须与现有 catalog 一致。
 
 C3. #117 tar 解包回退与安全规则
+  状态：已完成（4.1.5+71，PR #22）。
   位置：lib/builtin/setup/components.dart:381-386、508-515。
   现状：直接 tar -xzf，tar 崩溃时无回退。
   步骤：
@@ -190,12 +221,14 @@ C3. #117 tar 解包回退与安全规则
   风险：中高；解包安全规则必须有测试。
 
 C4. Node 安全/兼容模式与失败文案
+  状态：已完成（4.1.6+72，PR #23）。
   位置：lib/builtin/setup/setup_scripts.dart、components.dart。
   步骤：按上游 2.1.5 增加安全模式启动、兼容模式重试、
         明确的失败阶段文案。
   验收：Node 启动失败时可重试并给出可操作提示。
 
 C5. Android 16 AI Team 边界探针修复
+  状态：已完成（4.1.7+73，PR #24；arm64 engine 已通过 engine.yml 重建并提交）。
   位置：engine/phone/src/bin/oc-engine-boundary-probe.rs；
         Android Kotlin 的 protected restart / 新项目创建。
   现状：探针仍为本地 1617065 基线，缺 SIGSYS/hidepid 处理。
@@ -209,13 +242,17 @@ C5. Android 16 AI Team 边界探针修复
 
 C6. 小项（按需）
   - Termux 密码不进 argv：
+    状态：已完成（4.1.8+74，PR #25）。
     lib/termux/scripts/manager_script.dart:175-180、840-848。
   - Integrations #124：
+    状态：未做（本地缺少上游大量 locale/测试文件）。
     lib/ui/screens/library/integrations_screen.dart:137-147，
     新增 list_load_problem 等价分类。
   - VPN 计量：
+    状态：已完成（4.1.9+75，PR #26）。
     NetworkMonitor.kt:121、VoiceDownloadNotifications.kt:56。
   - Antigravity 1.5.3：lib/domain/agent_catalog.dart，
+    状态：未做（需先做产品决定）。
     需先决定是否继续支持 Gemini CLI。
 
 

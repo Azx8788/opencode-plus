@@ -4,7 +4,7 @@ OpenCode Plus 上游稳定性移植交接文档
 文档版本：2026-12-23
 适用仓库：/root/projects/opencode
 GitHub：https://github.com/Azx8788/opencode-plus
-当前正式版：4.1.2+68（2026-12-24 发布）
+当前正式版：4.1.9+75（2026-12-25 发布）
 本文用途：新会话、新 Agent 从零接手剩余工作时的完整背景、现状、
          操作流程、已知坑和验收标准。
 配套简版计划：docs/UPSTREAM_STABILITY_FOLLOWUP_PLAN_2026-12-23.txt
@@ -87,19 +87,81 @@ CI 文件：.github/workflows/build.yml、engine.yml
 3. 当前状态（截至 2026-12-23 晚）
 ======================================================================
 
-3.1 已发布
+3.1 已发布（截至 2026-12-25）
+  版本：4.1.9+75
+  PR：  https://github.com/Azx8788/opencode-plus/pull/26
+  合并：d42477a505c87cb685b2cf32b448e45fb0a02680
+  CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51818673685
+  Release：
+    https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.9%2B75
+  产物：opencode-plus-4.1.9+75-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：verify ×4、verify-compaction、native、package、
+            package-compaction、release 全绿；VPN 计量修复。
+
+  版本：4.1.8+74
+  PR：  https://github.com/Azx8788/opencode-plus/pull/25
+  合并：ee0219f341edb16be2233d64dba82ab8019586ff
+  CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51815597381
+  Release：
+    https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.8%2B74
+  产物：opencode-plus-4.1.8+74-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：全绿；Termux 服务器密码不再进入 argv/环境参数。
+
+  版本：4.1.7+73
+  PR：  https://github.com/Azx8788/opencode-plus/pull/24
+  合并：89e2514a26f6ed988081684d2aea6a34ffa89b68
+  CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51812627241
+  Release：
+    https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.7%2B73
+  产物：opencode-plus-4.1.7+73-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：全绿；Android 16 边界探针修复与 arm64 engine 重建。
+  （engine.yml 运行 51802860153 构建产物，已提交并校验 manifest 哈希。）
+
+  版本：4.1.6+72
+  PR：  https://github.com/Azx8788/opencode-plus/pull/23
+  合并：76fa3bd998f02639008a2e0804fa81af7e7409f4
+  CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51809842702
+  Release：
+    https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.6%2B72
+  产物：opencode-plus-4.1.6+72-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：全绿；Node 安全/兼容模式重试。
+
+  版本：4.1.5+71
+  PR：  https://github.com/Azx8788/opencode-plus/pull/22
+  合并：426c91a8ddc76a0e3b80866e89094789aa521227
+  CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51807410241
+  Release：
+    https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.5%2B71
+  产物：opencode-plus-4.1.5+71-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：全绿；tar 信号退出回退、安全解包与 compat 重试。
+
+  版本：4.1.4+70
+  PR：  https://github.com/Azx8788/opencode-plus/pull/21
+  合并：473778ed0d5e81053bc9be3fafb4a851677c7b5b
+  CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51802926682
+  Release：
+    https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.4%2B70
+  产物：opencode-plus-4.1.4+70-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：全绿；curl 信号退出回退到 App 网络下载。
+
+  版本：4.1.3+69
+  PR：  #19 https://github.com/Azx8788/opencode-plus/pull/19 （76e7a19）
+        #20 https://github.com/Azx8788/opencode-plus/pull/20 （78fec8f）
+  CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51605901163
+  Release：
+    https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.3%2B69
+  产物：opencode-plus-4.1.3+69-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：全绿；ClaudeGatewayStore owner 键与 proot 5.1.107.102/
+            talloc 2.5.0 一起进入 4.1.3+69。
+
   版本：4.1.2+68
   PR：  https://github.com/Azx8788/opencode-plus/pull/18
   合并：fd7cfcfbd22cea446db8ddf79f233dbd1dbfc239
   CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51595482168
   Release：
     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.2%2B68
-  产物：
-    opencode-plus-4.1.2+68-android-arm64-v8a.apk
-    SHA256SUMS
-  CI 结果：4 个 verify 分片、verify-compaction、native Gradle
-            单测、package、package-compaction、release 全绿；
-            Release draft=false、prerelease=false。
+  产物：opencode-plus-4.1.2+68-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：全绿；SEL-01 选区测试与多行复制修复。
 
   版本：4.1.1+67
   PR：  https://github.com/Azx8788/opencode-plus/pull/17
@@ -107,28 +169,22 @@ CI 文件：.github/workflows/build.yml、engine.yml
   CI：  https://github.com/Azx8788/opencode-plus/actions/runs/51376047732
   Release：
     https://github.com/Azx8788/opencode-plus/releases/tag/v4.1.1%2B67
-  产物：
-    opencode-plus-4.1.1+67-android-arm64-v8a.apk
-    SHA256SUMS
-  CI 结果：4 个 verify 分片、verify-compaction、native Gradle
-            单测（127 个）、package、package-compaction、release 全绿。
+  产物：opencode-plus-4.1.1+67-android-arm64-v8a.apk、SHA256SUMS
+  CI 结果：全绿（前期 7 项基线修复）。
 
 3.2 Git 状态
-  main = fd7cfcf（已合入 PR #18，v4.1.2+68）
-  已合入/已发布分支：
-    test/kit-selection-scroll（PR #18，SEL-01 测试与选区复制修复）
-  待合并 PR：
-    PR #19 fix/claude-gateway-owner：ClaudeGatewayStore 按 agent owner
-      统一键；已合并最新 main 并更新到 4.1.3+69，分支 CI 进行中。
-    PR #20 fix/proot-5.1.107.102：proot 5.1.107.102 + talloc 2.5.0；
-      分支 CI 已绿（基于 4.1.2 前 main），合并前需合并最新 main、
-      更新到未使用版本（建议 4.1.4+70）并补 CHANGELOG。
+  main = d42477a（已合入 PR #26，v4.1.9+75）
+  已合入/已发布 PR：
+    #18 SEL-01；#19 gateway owner；#20 proot 5.1.107.102；
+    #21 fetch fallback；#22 unpack fallback；#23 Node compat；
+    #24 Android 16 probe；#25 Termux password；#26 VPN metering。
   本地当前分支：docs/followup-plan-2026-12-23
-    - 提交 1f19214：docs: add the upstream stability follow-up plan
-    - 提交 c0e7c35：docs: add the upstream stability handoff and audit report
-    - 提交 350caf3：docs: note where the audit report is committed
-    - 本次更新提交 docs: record 4.1.2+68 release status
+    - 1f19214 / c0e7c35 / 350caf3 / 07d3cf7
+    - 本次更新提交 docs: record 4.1.3+69 through 4.1.9+75 releases
     - 该分支只含文档，没有开 PR，没有触发 CI。
+  说明：PR #20（proot）在 PR #19 合并后随即合入 main，
+        因此 4.1.3+69 的构建实际同时包含 gateway owner 与 proot 两项；
+        CHANGELOG 4.1.3+69 只写了 gateway owner，proot 更新记录在计划文档。
   工作区还有 docs/research/：
     - upstream-2.6.7-audit-2026-12-23.md（另一个上游/任务的研究，
       不要删除、不要混入本任务提交）
@@ -139,6 +195,12 @@ CI 文件：.github/workflows/build.yml、engine.yml
   MEM-01 大页读取降内存、raw 不再常驻、有界读取
   AUTH     phoneAgentOwnerId 非法值回退
   SEL-01   选区滚动回归测试与多行复制修复（见 5.6）
+  C2       curl 信号退出回退到 App 网络下载（4.1.4+70）
+  C3       tar 信号退出回退、安全 App 解包与 compat 重试（4.1.5+71）
+  C4       Node 安全/兼容模式与失败文案（4.1.6+72）
+  C5       Android 16 边界探针修复与 arm64 engine 重建（4.1.7+73）
+  C6.1     Termux 服务器密码不进 argv（4.1.8+74）
+  C6.3     VPN 计量与未知网络文案（4.1.9+75）
 
 
 ======================================================================
@@ -344,6 +406,109 @@ CI 文件：.github/workflows/build.yml、engine.yml
     将选区中的行尾 marker 还原为换行（去掉选区末尾多余 marker），
     并继续剥离 kitCodeBreakable 插入的 ​。
 
+5.7 C2：curl 信号退出回退（v4.1.4+70，PR #21）
+----------------------------------------------------
+实现：
+  - lib/builtin/setup/setup_scripts.dart：oc_download 捕获 HEAD/传输的
+    信号退出码（>=128），跳过无效重试，按顺序回退：::oc fetch（App
+    网络栈）→ curl --http1.1 → wget；保留原 checksum、断点续传和
+    restart-on-range 策略；错误文案区分工具崩溃/网络失败/校验失败。
+  - android/.../SetupAppFetch.kt：处理 ::oc fetch，ack/done 标记文件、
+    HTTPS（测试可放宽）、Range 续传、超时/重试、SHA-256 校验失败删除；
+    RootfsPaths 拒绝路径穿越、符号链接/悬空链接、非规范路径，并把
+    agentUser 请求限制在 /home/oc/ 与 /opt/oc-claude/。
+  - SetupJob.kt 解析 Fetch；SetupRunner.kt 在脚本等待标记时用 Android
+    网络下载并上报 bytes；UI 网络错误正则补上 connection failed。
+测试：
+  - test/setup_download_fallback_test.dart：信号 curl 触发 App fetch、
+    命名参数传递、App 拒绝后 curl --http1.1→wget、全部失败文案、
+    错误校验删除文件。
+  - android/app/src/test/.../SetupAppFetchTest.kt：解析、下载、Range
+    续传、校验失败、拒绝 HTTP/rootfs 外/符号链接/悬空路径、取消清理、
+    agent 目录限制。
+
+5.8 C3：tar 信号退出回退 + 安全解包（v4.1.5+71，PR #22）
+----------------------------------------------------
+实现：
+  - setup_scripts.dart 新增 oc_untar / oc_app_unpack（::oc unpack）；
+    components.dart（Node、OpenCode）、paseo_scripts.dart（Paseo Node）
+    和 aiteam_scripts.dart（builtin 用 oc_untar，Termux 保留 tar 回退）
+    改用 oc_untar。
+  - android/.../SetupAppUnpack.kt：自实现 gzip tar 读取（ustar/pax/GNU
+    长名、strip、member）、安全拒绝绝对路径/../、符号链接与悬空链接、
+    标记文件链接、目录/入口链接跟随、硬链接读链接、越界 symlink 目标；
+    失败清理临时标记文件。
+  - SetupRunner.kt 处理 Unpack；SetupStepRetry.kt 与 BuiltinLinux.kt
+    支持 SIGSEGV 后一次兼容模式重试（PROOT_NO_SECCOMP=1，
+    GLIBC_TUNABLES=glibc.pthread.rseq=0）。
+测试：
+  - test/setup_unpack_fallback_test.dart：tar 信号转 App 解包、member
+    透传、App 拒绝报错、正常 tar。
+  - SetupAppUnpackTest.kt：解包/权限/strip/member、路径穿越、写出链接、
+    硬链接、标记链接、损坏包、agent 目录限制、协议解析、compat 规则。
+
+5.9 C4：Node 安全/兼容模式（v4.1.6+72，PR #23）
+----------------------------------------------------
+实现：
+  - setup_scripts.dart 新增 oc_node_adapt/oc_node_probe/oc_node_wrap：
+    先正常探测 node/npm，失败后 safe 模式（OPENSSL_armcap=0，
+    NODE_OPTIONS 加 --v8-pool-size=1），再 compat 模式（另加
+    UV_THREADPOOL_SIZE=1）；保存模式到 /etc/oc-setup/node-compat 并为
+    /opt/node/bin/node 生成包装脚本，让后续 node/npm/npx 继承。
+  - components.dart nodeInstall 在配置 npm 前调用适配器；全部失败立即
+    停止并提示查看 Details、重试，不无限循环。
+测试：
+  - test/setup_node_compat_test.dart：正常不重试、safe 保存与包装环境、
+    compat 保存与降低并发、全部失败只探测 3 次并返回明确文案。
+
+5.10 C5：Android 16 AI Team 边界探针（v4.1.7+73，PR #24）
+----------------------------------------------------
+实现：
+  - engine/phone/src/bin/oc-engine-boundary-probe.rs 移植上游
+    v2.1.1+59：攻击 syscall 在 disposable child 执行；seccomp SIGSYS
+    计为 denied；hidepid 下父进程 /proc/<pid> ENOENT 仅在 getsid 证明
+    父存活时接受；其余边界检查保持严格。
+  - engine/phone/tests/boundary_proof.rs 增加 Android app-seccomp trap
+    测试（以及 ignored OS boundary 测试）。
+  - 通过 .github/workflows/engine.yml（workflow_dispatch，运行
+    51802860153）在 CI 跑 host cargo test 并构建 arm64：
+    libaiteam_engine.so、libaiteam_sandbox.so、
+    libaiteam_boundary_probe.so、aiteam-engine-manifest.json 和
+    LICENSES/Rust-Phone-Engine.txt；已提交并核对 manifest SHA-256。
+说明：
+  - 本地 Kotlin 已有 protected restart 与原生 ServerPasswordWriter
+    （密码不进 argv）；Termux 路径的密码 argv 修复在 C6.1（4.1.8+74）。
+
+5.11 C6.1：Termux 服务器密码不进 argv（v4.1.8+74，PR #25）
+----------------------------------------------------
+实现：
+  - lib/termux/scripts/manager_script.dart 移植上游 v2.1.1+59：服务器
+    runner 在 Ubuntu 内从 stdin 读 0600 密码文件并 export 后 exec；
+    readiness 检查用 `curl -K -` 从 stdin 读配置，不用 `-u`；缺失/空/
+    空行密码文件以 78 停止启动。
+测试：
+  - test/server_password_argv_test.dart：脚本形状断言、实际沙盒运行
+    检查 /proc/*/cmdline 无密码且服务器收到环境变量、缺失/空/空行
+    密码以 78 退出且不启动。
+
+5.12 C6.3：VPN 计量与未知网络文案（v4.1.9+75，PR #26）
+----------------------------------------------------
+实现：
+  - 新增 android/.../VpnMetering.kt，NetworkMonitor.kt 与
+    VoiceDownloadNotifications.kt 使用 classify(notMeteredCapability,
+    activeNetworkMetered)：VPN 底层非计量则 unmetered，计量则 metered，
+    有 NOT_METERED 且活跃网络不计量则 unmetered，其余 unknown。
+  - lib/voice/voice_ui.dart 只在 metered 时显示移动数据文案和下载按钮，
+    unknown 显示“无法判断是否计费”的新文案与普通下载按钮；app_en/
+    app_zh ARB 与生成文件同步（zh 保留翻译键）。
+测试：
+  - android/.../VpnMeteringTest.kt 覆盖 unmetered/metered/unknown 三种分支。
+
+未完成的 C6 小项：
+  - C6.2 Integrations #124（MCP-only 重载与 404/405/501 分类）尚未移植；
+    上游补丁涉及本地不存在的大量 locale/测试文件，工作量超过小项。
+  - C6.4 Antigravity CLI 1.5.3 尚未做产品决策与移植。
+
 ======================================================================
 6. 调查结论总表（7 项）
 ======================================================================
@@ -454,8 +619,7 @@ A. SEL-01：Flutter 选区滚动测试（先测试，后决定是否改代码）
 B. ClaudeGatewayStore 按 agent owner 统一键
 ----------------------------------------------------------------------
 
-状态：PR #19 已开，分支 fix/claude-gateway-owner 已合并最新 main、
-      更新到 4.1.3+69，等待 CI 全绿后合并发布。
+状态：已完成（4.1.3+69，PR #19；与 PR #20 一起合入发布）。
 
 目标：
   linked profile B 与 owner A 共享同一个 agent home。gateway 测试
@@ -509,8 +673,7 @@ B. ClaudeGatewayStore 按 agent owner 统一键
 C1. proot 升级到 5.1.107.102
 ----------------------------------------------------------------------
 
-状态：PR #20 已开，分支 fix/proot-5.1.107.102 的 CI 已绿；等待 B
-      发布后合并最新 main、更新版本（建议 4.1.4+70）并发布。
+状态：已完成（4.1.3+69，PR #20；与 PR #19 一起合入发布）。
 
 目标：
   跟随上游 2.1.4 的 proot 版本，提升内置 Linux 兼容性。
@@ -538,6 +701,8 @@ C1. proot 升级到 5.1.107.102
 ----------------------------------------------------------------------
 C2. #117 curl 信号退出回退
 ----------------------------------------------------------------------
+
+状态：已完成（4.1.4+70，PR #21）。
 
 背景：
   部分手机 ROM/PRoot 下 curl 会被信号杀死（exit >= 128 或无输出
@@ -585,6 +750,8 @@ C2. #117 curl 信号退出回退
 C3. #117 tar 解包回退 + symlink 安全
 ----------------------------------------------------------------------
 
+状态：已完成（4.1.5+71，PR #22）。
+
 背景：
   tar 在部分 ROM 上崩溃（SIGSEGV/信号），现有代码直接 tar -xzf，
   没有回退。
@@ -622,6 +789,8 @@ C3. #117 tar 解包回退 + symlink 安全
 C4. Node 安全/兼容模式与失败文案
 ----------------------------------------------------------------------
 
+状态：已完成（4.1.6+72，PR #23）。
+
 背景：
   上游 2.1.5 为 Node 启动失败增加安全模式/兼容重试，并给出可操作
   文案；本地只有普通启动。
@@ -647,6 +816,8 @@ C4. Node 安全/兼容模式与失败文案
 ----------------------------------------------------------------------
 C5. Android 16 AI Team 边界探针修复
 ----------------------------------------------------------------------
+
+状态：已完成（4.1.7+73，PR #24；arm64 engine 已重建并提交）。
 
 背景：
   上游 2.1.1+59 修复 Android 16 上 AI Team 启动失败（issue #111）：
@@ -686,12 +857,14 @@ C6. 小项（按需，不阻塞主线）
 ----------------------------------------------------------------------
 
 C6.1 Termux 密码不进 argv
+  状态：已完成（4.1.8+74，PR #25）。
   位置：lib/termux/scripts/manager_script.dart:175-180、840-848。
   现状：密码通过 env 参数和 curl -u 命令行传递。
   做法：改为文件/stdin/私有 curl config；readiness 不把真实密码放 argv。
   参考：上游 2.1.1+59（manager_script.dart +34 -13）。
 
 C6.2 Integrations #124
+  状态：未做（本地缺少上游大量 locale/测试文件；后续按需单独立项）。
   位置：lib/ui/screens/library/integrations_screen.dart:137-147
         lib/ui/screens/library/integrations_mcp.dart:409-416、455-456。
   问题：重连/切项目后 MCP-only 页不重载；404/405/501 被当错误。
@@ -700,6 +873,7 @@ C6.2 Integrations #124
   参考：上游提交 8e5951c956。
 
 C6.3 VPN 计量
+  状态：已完成（4.1.9+75，PR #26）。
   位置：android/.../NetworkMonitor.kt:121、
         VoiceDownloadNotifications.kt:56。
   问题：VPN 一律归 unknown，Wi-Fi+VPN 下载语音仍提示可能计费。
@@ -708,6 +882,7 @@ C6.3 VPN 计量
   参考：上游提交 d9db2c9aeb。
 
 C6.4 Antigravity CLI 1.5.3
+  状态：未做（需先做产品决定是否继续支持 Gemini CLI/Antigravity）。
   位置：lib/domain/agent_catalog.dart:257-263、353-363。
   现状：仍只有 Gemini CLI 0.63.0，没有 agy/Antigravity。
   做法：先做产品决定是否继续支持 Gemini CLI；若做，新增 catalog
