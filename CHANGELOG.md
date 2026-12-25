@@ -2,6 +2,14 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.8+74 — 2026-12-25
+
+  * **The Termux server password stays out of process arguments.** The
+    managed server runner now reads the 0600 password file over stdin inside
+    Ubuntu and exports it there; the readiness check passes curl its config
+    over stdin instead of `-u`. A missing, empty or blank password file stops
+    the start with exit 78 instead of running a server without its password.
+
 ## 4.1.7+73 — 2026-12-25
 
   * **AI Team starts on Android 16 again (issue #111).** The boundary probe
