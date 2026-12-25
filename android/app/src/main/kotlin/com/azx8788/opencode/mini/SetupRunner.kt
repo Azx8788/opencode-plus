@@ -435,6 +435,10 @@ class SetupRunner private constructor(private val context: Context) {
             started.inputStream.bufferedReader().forEachLine { line ->
                 if (completion.accept(line)) return@forEachLine
                 val parsed = SetupProtocol.parse(line)
+                if (parsed is SetupProtocol.Event.Fetch) {
+                    appFetch(component, parsed, spec.agentUser)
+                    return@forEachLine
+                }
                 val event = installerEvent(spec, parsed)
                 if (event == null) {
                     if (!spec.agentUser) {
@@ -462,6 +466,22 @@ class SetupRunner private constructor(private val context: Context) {
         else installerFailure(spec, component, code, last)
     }
 
+    /**
+     * The script's download tool crashed and it asked us to download instead
+     * (issue #117). Android's own networking fills the file the script then
+     * checks against its pinned checksum.
+     */
+    private fun appFetch(component: SetupComponentStatus, request: SetupProtocol.Event.Fetch, agentUser: Boolean) {
+        logLine("==> The app is downloading this itself")
+        SetupAppFetch(linux.rootfs, allowed = agentFolders(agentUser)).run(request, { cancelled }) { done, total ->
+            event(component, SetupProtocol.Event.Bytes(done, total))
+        }
+    }
+
+    /** A step running as the agent user may only have the app write where agents install. */
+    private fun agentFolders(agentUser: Boolean): List<String>? =
+        if (agentUser) RootfsPaths.AGENT_USER_FOLDERS else null
+
     private fun installerFailure(spec: Spec, component: SetupComponentStatus, code: Int, last: String?): String? =
         if (code == 0) null else if (spec.agentUser) {
             if (spec.id == "agent-paseo") when (component.stage) {
@@ -482,6 +502,7 @@ class SetupRunner private constructor(private val context: Context) {
                 },
             )
             is SetupProtocol.Event.Version -> if (parsed.text == spec.version) parsed else null
+            is SetupProtocol.Event.Fetch -> parsed
             else -> parsed
         }
 

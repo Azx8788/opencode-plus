@@ -2,6 +2,17 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.4+70 — 2026-12-25
+
+  * **Setup downloads keep going when the download tool crashes.** When curl
+    dies from a signal under some proot/ROM pairs (issue #117), `oc_download`
+    now hands the pinned download to the app's own networking (`::oc fetch`),
+    then retries with `curl --http1.1` and `wget`. The app verifies the pinned
+    SHA-256, resumes partial files, checks timeouts, and refuses links or paths
+    outside the guest rootfs (and outside an agent step's own folders). Errors
+    now distinguish a crashed download tool, a failed connection and a
+    checksum mismatch.
+
 ## 4.1.3+69 — 2026-12-24
 
   * **Linked profiles share Claude gateway preferences by agent owner.**
