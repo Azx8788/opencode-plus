@@ -360,7 +360,7 @@ String setupAddingTitle(
 final _offline = RegExp(
   r'Could not resolve|Temporary failure resolving|Unable to resolve host|'
   r'No address associated|Network is unreachable|Could not connect to|'
-  r'Failed to connect|Connection timed out|timed out after|'
+  r'Failed to connect|Connection timed out|Connection failed|timed out after|'
   r'curl: \((6|7|28|35|52|56)\)|curl exit (6|7|28|35|52|56)\)|'
   r'UnknownHostException|SocketTimeoutException|ConnectException|'
   r'ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|Failed to fetch',

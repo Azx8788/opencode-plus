@@ -99,7 +99,7 @@ class SetupProgressView extends StatefulWidget {
   static final networkError = RegExp(
     r'could not resolve|resolve host|name resolution|temporary failure resolving'
     r'|\bdns\b|network is unreachable|no route to host|failed to connect'
-    r'|connection (?:refused|timed out|reset)|couldn.t connect'
+    r'|connection (?:refused|timed out|reset|failed)|couldn.t connect'
     r'|curl: \((?:6|7|28|35|52|56)\)|operation timed out|unable to connect'
     r'|no internet|offline',
     caseSensitive: false,
