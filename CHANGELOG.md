@@ -2,6 +2,15 @@
 
 This project is in public alpha. Use the latest official release unless you are testing a branch preview.
 
+## 4.1.9+75 — 2026-12-25
+
+  * **A VPN over Wi-Fi is not treated as mobile data.** VPN metering now
+    follows Android's underlying active network: an unmetered VPN is treated
+    as a normal unmetered link and shows the plain voice-model download
+    button, while a metered VPN or an unknown network keeps the correct
+    warning. Unknown networks now say the phone cannot tell whether the
+    connection costs data.
+
 ## 4.1.8+74 — 2026-12-25
 
   * **The Termux server password stays out of process arguments.** The
