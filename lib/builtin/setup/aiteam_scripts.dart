@@ -304,9 +304,15 @@ exec /usr/local/bin/opencode2 "$@"
       ..writeln('mkdir -p $home.new/bin');
     for (final tool in tools) {
       buffer.writeln(
-        'tar -xzf $cache/$tool.tar.gz -C $home.new/bin '
+        'if command -v oc_untar >/dev/null 2>&1; then\n'
+        '  oc_untar $cache/$tool.tar.gz $home.new/bin '
+        '"\$(printf %s "\$${tool}_member" | tr -cd / | wc -c)" '
+        '"\$${tool}_member"\n'
+        'else\n'
+        '  tar -xzf $cache/$tool.tar.gz -C $home.new/bin '
         '--strip-components="\$(printf %s "\$${tool}_member" | tr -cd / | wc -c)" '
-        '"\$${tool}_member"',
+        '"\$${tool}_member"\n'
+        'fi',
       );
     }
     buffer
